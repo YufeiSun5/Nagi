@@ -1,0 +1,78 @@
+{
+  "name": "nagi",
+  "version": "0.1.1",
+  "private": true,
+  "description": "静航浏览器 · Local Chromium workspace for Codex",
+  "author": "Nagi",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "start": "electron-vite preview",
+    "build": "electron-vite build",
+    "typecheck": "tsc --noEmit",
+    "package:mac:signed": "node scripts/package-mac-signed.mjs",
+    "package:mac": "npm run build && electron-builder --mac dir --arm64",
+    "test:unit": "node --experimental-strip-types --test tests/unit/*.test.ts tests/unit/*.test.mjs",
+    "wos:check-page": "node scripts/wos-check-page-materials.mjs",
+    "verify:wos-seat": "node scripts/verify-wos-seat.mjs",
+    "diagnose:wos-login": "node scripts/wos-login-diagnostic.mjs",
+    "test:app": "node tests/e2e/app.mjs",
+    "test:vertical": "node tests/e2e/app.mjs --vertical",
+    "test:codex": "node tests/e2e/codex.mjs",
+    "build:codex-plugin": "node scripts/build-codex-plugin.mjs",
+    "test:codex-plugin": "node tests/e2e/codex-plugin.mjs"
+  },
+  "dependencies": {
+    "@babel/parser": "7.29.14",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "ws": "8.23.0",
+    "yauzl": "3.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@types/ws": "8.18.2",
+    "@types/yauzl": "3.4.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "ace-builds": "1.45.2",
+    "ace-builds-legacy": "npm:ace-builds@1.2.9",
+    "electron": "45.3.4",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "jquery": "3.7.1",
+    "js-tiktoken": "1.0.21",
+    "jsgrid": "1.5.3",
+    "monaco-editor": "0.57.0",
+    "playwright": "1.65.1",
+    "pngjs": "7.0.0",
+    "tabulator-tables": "6.3.1",
+    "typescript": "7.0.2",
+    "vite": "8.3.8"
+  },
+  "build": {
+    "appId": "com.yufei.nagi",
+    "productName": "Nagi",
+    "asar": true,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "icon": "build/icon.icns",
+      "target": [
+        "dir"
+      ],
+      "category": "public.app-category.developer-tools",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "npmRebuild": false
+  }
+}

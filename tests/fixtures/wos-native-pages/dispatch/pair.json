@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "scenario": "dispatch",
+  "brief": "../dispatch-brief.md",
+  "inputs": {
+    "old": "ecf05c530c581557dc446ad1ae9564c0b3388b127cf25761dd8457e7d8f35545",
+    "new": "ecf05c530c581557dc446ad1ae9564c0b3388b127cf25761dd8457e7d8f35545"
+  },
+  "assets": {
+    "layout_sha256": "d11e2b590d5b294e96f1bd1b0ff7ea966393b1cd8d7732e32ee623c5facb558d",
+    "static_sha256": "1a672f1e634b4e2cfcf6533c820fe31d3845d49591bfc0a294647750d3a9d224",
+    "variables_sha256": "db74fded0745935dcb1adc01a005460abcc934d9cd39c4be52e1cdfc5b9d694f",
+    "behavior_sha256": "7d2c7d931e54e09c7a23b75b11553e9ada86a83988f7335a0f1fd3e3252ebae1",
+    "bindings_sha256": "24091c2d9b9a6692a063ec825bed681160e87ff2cc0257d850bfd2c69c18481c"
+  }
+}

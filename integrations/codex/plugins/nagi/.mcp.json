@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "nagi_browser": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/nagi-mcp-stdio.mjs"],
+      "startup_timeout_sec": 10,
+      "tool_timeout_sec": 90
+    }
+  }
+}

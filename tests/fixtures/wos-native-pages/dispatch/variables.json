@@ -1,0 +1,71 @@
+{
+  "variables": [
+    {
+      "name": "dispatchRequest",
+      "guid": "kd29aca3334db74e4e430cf5c68b53a4",
+      "type": 2,
+      "default": "{\"page\":1,\"pageSize\":20,\"sortBy\":\"createdAt\",\"sortDirection\":\"desc\"}"
+    },
+    {
+      "name": "dispatchLastPage",
+      "guid": "kb742dbc41c7c22a0c13ece23479a669",
+      "type": 1,
+      "default": 1
+    },
+    {
+      "name": "dispatchActionTick",
+      "guid": "ked2d3179e0f5af325da9eed2ee485a5",
+      "type": 1,
+      "default": 0
+    },
+    {
+      "name": "dispatchAction",
+      "guid": "k3276582b1f8f9cd639f98ab3a4c8ef2",
+      "type": 2,
+      "default": "query"
+    },
+    {
+      "name": "dispatchSelectedId",
+      "guid": "k3bfb3607a477c8d046a14575328b48c",
+      "type": 2,
+      "default": ""
+    }
+  ],
+  "native": [
+    {
+      "KSCGUID": "kd29aca3334db74e4e430cf5c68b53a4",
+      "varName": "dispatchRequest",
+      "varType": 2,
+      "varDefaultValue": "{\"page\":1,\"pageSize\":20,\"sortBy\":\"createdAt\",\"sortDirection\":\"desc\"}",
+      "varValue": "{\"page\":1,\"pageSize\":20,\"sortBy\":\"createdAt\",\"sortDirection\":\"desc\"}"
+    },
+    {
+      "KSCGUID": "kb742dbc41c7c22a0c13ece23479a669",
+      "varName": "dispatchLastPage",
+      "varType": 1,
+      "varDefaultValue": 1,
+      "varValue": 1
+    },
+    {
+      "KSCGUID": "ked2d3179e0f5af325da9eed2ee485a5",
+      "varName": "dispatchActionTick",
+      "varType": 1,
+      "varDefaultValue": 0,
+      "varValue": 0
+    },
+    {
+      "KSCGUID": "k3276582b1f8f9cd639f98ab3a4c8ef2",
+      "varName": "dispatchAction",
+      "varType": 2,
+      "varDefaultValue": "query",
+      "varValue": "query"
+    },
+    {
+      "KSCGUID": "k3bfb3607a477c8d046a14575328b48c",
+      "varName": "dispatchSelectedId",
+      "varType": 2,
+      "varDefaultValue": "",
+      "varValue": ""
+    }
+  ]
+}

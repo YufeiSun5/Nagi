@@ -1,0 +1,45 @@
+{
+  "variables": [
+    {
+      "name": "inspectionRequestTick",
+      "guid": "kebd3b384c935e42c43516118b4f8b82",
+      "type": 1,
+      "default": 0
+    },
+    {
+      "name": "inspectionRequest",
+      "guid": "k69f1c4db5c5ae5873760dd51accd323",
+      "type": 2,
+      "default": ""
+    },
+    {
+      "name": "inspectionDraft",
+      "guid": "k0a62e01c5ed2520d5f078150dfa7c79",
+      "type": 2,
+      "default": ""
+    }
+  ],
+  "native": [
+    {
+      "KSCGUID": "kebd3b384c935e42c43516118b4f8b82",
+      "varName": "inspectionRequestTick",
+      "varType": 1,
+      "varDefaultValue": 0,
+      "varValue": 0
+    },
+    {
+      "KSCGUID": "k69f1c4db5c5ae5873760dd51accd323",
+      "varName": "inspectionRequest",
+      "varType": 2,
+      "varDefaultValue": "",
+      "varValue": ""
+    },
+    {
+      "KSCGUID": "k0a62e01c5ed2520d5f078150dfa7c79",
+      "varName": "inspectionDraft",
+      "varType": 2,
+      "varDefaultValue": "",
+      "varValue": ""
+    }
+  ]
+}

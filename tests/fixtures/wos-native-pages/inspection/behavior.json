@@ -1,0 +1,33 @@
+{
+  "events": [
+    {
+      "file": "InspectionOpen",
+      "component": null,
+      "event": "创建时",
+      "source": "inspection_receipt.setProperty('value', '从设备树选择一个设备节点');",
+      "sourceSha256": "94a2b1e83d5ecca2da4aff7d901a754c569207a25c1bdac988673292d4032140"
+    },
+    {
+      "file": "InspectionConfirm",
+      "component": "inspection_confirm",
+      "event": "OnClick",
+      "source": "const selected = inspection_tree.getProperty('value');\n$Variable.inspectionRequest = JSON.stringify({\n  deviceId: typeof selected === 'string' ? selected : selected?.id,\n  inspector: inspection_operator.getProperty('value'),\n  outcome: inspection_outcome.getProperty('selectValue'),\n  notes: inspection_notes.getProperty('value')\n});\n$Variable.inspectionRequestTick++;",
+      "sourceSha256": "75f576868f1522c6f408072b1167951430af8dc7823f7208abfa6dfdcfe3fd7e"
+    },
+    {
+      "file": "InspectionClear",
+      "component": "inspection_clear",
+      "event": "OnClick",
+      "source": "inspection_operator.setProperty('value', '');\ninspection_outcome.setSelectValue('');\ninspection_notes.setProperty('value', '');\n$Variable.inspectionRequest = '';\n$Variable.inspectionDraft = '';\ninspection_receipt.setProperty('value', '表单已清空');",
+      "sourceSha256": "862e5940bef20fc21675b20e8978cfb1ccdffb6182c7ce0ad4324763934a1fac"
+    },
+    {
+      "file": "InspectionValidate",
+      "component": null,
+      "event": "inspectionRequestTick",
+      "source": "const result = (function inspectionDraft(devices, fields) {\n  const find = (nodes, id) => {\n    for (const node of nodes) {\n      if (node.children) {\n        const child = find(node.children, id)\n        if (child) return child\n      } else if (node.id === id) return node\n    }\n    return null\n  }\n  const selected = find(devices, fields.deviceId)\n  if (!selected) return { ok: false, field: 'deviceId', message: '请选择设备节点' }\n  const inspector = typeof fields.inspector === 'string' ? fields.inspector.trim() : ''\n  const notes = typeof fields.notes === 'string' ? fields.notes.trim() : ''\n  if (!inspector || inspector.length > 24) return { ok: false, field: 'inspector', message: '请填写巡检员（1–24 字）' }\n  if (!['normal', 'attention'].includes(fields.outcome)) return { ok: false, field: 'outcome', message: '请选择巡检结论' }\n  if (notes.length > 120) return { ok: false, field: 'notes', message: '备注不能超过 120 字' }\n  if (fields.outcome === 'attention' && !notes) return { ok: false, field: 'notes', message: '需关注的设备必须记录异常' }\n  return { ok: true, draft: { deviceId: selected.id, deviceLabel: selected.label, inspector, outcome: fields.outcome, notes } }\n})([{\"id\":\"plant-north\",\"label\":\"北区示范厂\",\"children\":[{\"id\":\"area-water\",\"label\":\"循环水站\",\"children\":[{\"id\":\"NW-P02\",\"label\":\"循环泵 02\"},{\"id\":\"NW-G04\",\"label\":\"格栅 04\"}]},{\"id\":\"area-power\",\"label\":\"配电室\",\"children\":[{\"id\":\"NP-C01\",\"label\":\"变频柜 01\"}]}]},{\"id\":\"plant-south\",\"label\":\"南区示范厂\",\"children\":[{\"id\":\"area-cooling\",\"label\":\"冷却区\",\"children\":[{\"id\":\"SC-F03\",\"label\":\"冷却风机 03\"}]}]}], JSON.parse($Variable.inspectionRequest));\nif (result.ok) {\n  $Variable.inspectionDraft = JSON.stringify(result.draft);\n  inspection_receipt.setProperty('value', '草稿 · ' + result.draft.deviceLabel + ' · ' + result.draft.inspector + ' · ' + result.draft.notes);\n} else {\n  $Variable.inspectionDraft = '';\n  inspection_receipt.setProperty('value', result.message);\n}",
+      "sourceSha256": "30cd2737254a6a079d99ac605739178a26ead40b7fbe0bf2cb12a92100924bf1"
+    }
+  ],
+  "componentConfigs": {}
+}

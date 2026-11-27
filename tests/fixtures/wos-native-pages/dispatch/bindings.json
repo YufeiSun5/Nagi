@@ -1,0 +1,84 @@
+{
+  "connections": [
+    {
+      "file": "DispatchOpen",
+      "component": null,
+      "event": "创建时",
+      "sourceSha256": "9d071d0922adb36b8813f423565f25148983dc22e246347919a684423b2d01dc"
+    },
+    {
+      "file": "DispatchUpdate",
+      "component": null,
+      "event": "dispatchActionTick",
+      "sourceSha256": "6f91696888cb47c9dcad366384174c0f618290c0e223c76f9cd2d78475dbc86a"
+    },
+    {
+      "file": "DispatchApply",
+      "component": "dispatch_apply",
+      "event": "OnClick",
+      "sourceSha256": "1cbddbc0b1fa72081df535a49a1d4e8a74a6fb6ab114ffc8f2def6e26c1e2263"
+    },
+    {
+      "file": "DispatchPreset",
+      "component": "dispatch_preset",
+      "event": "OnClick",
+      "sourceSha256": "817eb6533650be39e812df41401f986ae4bfc8018e5a20c7b6815baf1d3218ed"
+    },
+    {
+      "file": "DispatchReset",
+      "component": "dispatch_reset",
+      "event": "OnClick",
+      "sourceSha256": "d6af07f8a3e666466ba7da7177931db5b1a478bd5fb865717c70caa71e178f77"
+    },
+    {
+      "file": "DispatchPrevious",
+      "component": "dispatch_previous",
+      "event": "OnClick",
+      "sourceSha256": "a21920cb7aa2b8e520462ecbf2849a2d30074794aa4f80242cd65918804b40e4"
+    },
+    {
+      "file": "DispatchNext",
+      "component": "dispatch_next",
+      "event": "OnClick",
+      "sourceSha256": "76c5d5eadfaecf4e2f6541e5e565ebd23eace1704ffc45b937335459e14e3e57"
+    },
+    {
+      "file": "DispatchShow",
+      "component": "dispatch_show",
+      "event": "OnClick",
+      "sourceSha256": "66d015e45f4356354b97d01efc97f8065a48ff2b604f0b32b3e1e544df0f1861"
+    }
+  ],
+  "render": [
+    {
+      "component": "dispatch_orders",
+      "method": "SetData",
+      "input": "dispatchActionTick",
+      "adapter": "DispatchUpdate"
+    },
+    {
+      "component": "dispatch_status_chart",
+      "method": "SetOption",
+      "input": "dispatchActionTick",
+      "adapter": "DispatchUpdate"
+    },
+    {
+      "component": "dispatch_downtime_chart",
+      "method": "SetOption",
+      "input": "dispatchActionTick",
+      "adapter": "DispatchUpdate"
+    }
+  ],
+  "nativeInputOutput": {},
+  "toolkits": {
+    "dispatch_plant": "select",
+    "dispatch_area": "select",
+    "dispatch_status": "select",
+    "dispatch_priority": "select",
+    "dispatch_keyword": "input",
+    "dispatch_from": "datepicker",
+    "dispatch_to": "datepicker",
+    "dispatch_sort": "select",
+    "dispatch_page_size": "select"
+  }
+}

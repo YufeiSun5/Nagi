@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "method": "IQueryWorkOrders",
+  "parameter": "stringMap<var> request",
+  "returns": "string",
+  "dataset_sha256": "1aec09159faa203e93f26187e71195f039ce05ce31776b962b296312bb2874e3",
+  "notice": "WOS native candidates. Static checks do not establish compilation or runtime execution.",
+  "stages": {
+    "baseline": {
+      "path": "baseline/IQueryWorkOrders.txt",
+      "bytes": 31135,
+      "sha256": "7aac51b667b6e3d56727a7cfe3a8ad7510473ed3007b4a1878bae466e3179e60",
+      "revision": "baseline"
+    },
+    "candidate": {
+      "path": "candidate/IQueryWorkOrders.txt",
+      "bytes": 36758,
+      "sha256": "483814721b878d605e2f3550af6b2865da2282e2790087e317b2c86f3e3b66e3",
+      "revision": "native-v1"
+    }
+  },
+  "samples": {
+    "normal": {
+      "path": "self-debug/normal.txt",
+      "sha256": "304a6ec09001fc491591b541a10e78566d859b584fcb6522285b68ee9d5c0597",
+      "request": {
+        "requestid": "native-workorders-normal",
+        "operation": "query",
+        "plant": "P02",
+        "area": "A05",
+        "statuses": "NEW,ASSIGNED,IN_PROGRESS,COMPLETED",
+        "priorities": "P1,P2,P3",
+        "from": "2026-01-15",
+        "to": "2026-06-15",
+        "keyword": "检修",
+        "page": 2,
+        "pagesize": 3,
+        "sortby": "downtimeMinutes",
+        "sortdirection": "desc"
+      },
+      "pause_line": 23
+    },
+    "empty": {
+      "path": "self-debug/empty.txt",
+      "sha256": "a4af083fdca73a5343cb53724786093d52e28a463c5bb69bdf347b1ddb1370ef",
+      "request": {
+        "requestid": "native-workorders-empty",
+        "operation": "query",
+        "page": 1,
+        "pagesize": 20,
+        "sortby": "createdAt",
+        "sortdirection": "desc",
+        "keyword": "不存在的设备-99999"
+      },
+      "pause_line": 17
+    },
+    "invalid": {
+      "path": "self-debug/invalid.txt",
+      "sha256": "9ca9b94ece730e2187f1336902780834850f35b7694455fa2c4cb06a6c72ce80",
+      "request": {
+        "requestid": "native-workorders-invalid",
+        "operation": "query",
+        "page": 1,
+        "pagesize": 20,
+        "sortby": "createdAt",
+        "sortdirection": "desc",
+        "keyword": "泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵"
+      },
+      "pause_line": 17
+    },
+    "detail": {
+      "path": "self-debug/detail.txt",
+      "sha256": "5975a4b79ebd9c6632c9593fcf8661e0f87d57d11da4510d30409db062bea86e",
+      "request": {
+        "requestid": "native-workorders-detail",
+        "operation": "detail",
+        "id": "WO-0329"
+      },
+      "pause_line": 13
+    }
+  },
+  "suite": {
+    "path": "self-debug/suite.txt",
+    "bytes": 2429,
+    "sha256": "a95d77ea48476643812428816d70e740043878179995b3762e03862464be0e82",
+    "pause_line": 49,
+    "cases": {
+      "normal": {
+        "requestid": "native-workorders-normal",
+        "operation": "query",
+        "plant": "P02",
+        "area": "A05",
+        "statuses": "NEW,ASSIGNED,IN_PROGRESS,COMPLETED",
+        "priorities": "P1,P2,P3",
+        "from": "2026-01-15",
+        "to": "2026-06-15",
+        "keyword": "检修",
+        "page": 2,
+        "pagesize": 3,
+        "sortby": "downtimeMinutes",
+        "sortdirection": "desc"
+      },
+      "empty": {
+        "requestid": "native-workorders-empty",
+        "operation": "query",
+        "page": 1,
+        "pagesize": 20,
+        "sortby": "createdAt",
+        "sortdirection": "desc",
+        "keyword": "不存在的设备-99999"
+      },
+      "invalid": {
+        "requestid": "native-workorders-invalid",
+        "operation": "query",
+        "page": 1,
+        "pagesize": 20,
+        "sortby": "createdAt",
+        "sortdirection": "desc",
+        "keyword": "泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵"
+      },
+      "detail": {
+        "requestid": "native-workorders-detail",
+        "operation": "detail",
+        "id": "WO-0329"
+      }
+    }
+  }
+}

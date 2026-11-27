@@ -1,0 +1,157 @@
+import type { Area, Connection, DeskState, SlotState, StartRequest } from './contracts'
+
+export const browserToolbarHeight = 90
+export const browserFrameInset = 4
+export const browserChromeSize = {
+  width: 2 * browserFrameInset,
+  height: browserToolbarHeight + browserFrameInset
+}
+
+export function browserPageBounds(width: number, height: number): Area {
+  return { x: browserFrameInset, y: browserToolbarHeight,
+    width: Math.max(1, width - browserChromeSize.width),
+    height: Math.max(1, height - browserChromeSize.height) }
+}
+export type BrowserExtension = {
+  id: string
+  name: string
+  version: string
+  path?: string
+  store_id?: string
+  pinned?: boolean
+  icon_data_url?: string
+  has_popup?: boolean
+  has_options?: boolean
+}
+export type InstalledExtensionInfo = {
+  id: string
+  name: string
+  version: string
+  enabled: boolean
+  pinned: boolean
+  icon_data_url?: string
+  has_popup?: boolean
+  has_options?: boolean
+  has_new_tab?: boolean
+}
+export type ChromeExtensionCandidate = { chrome_id: string; name: string; version: string; path: string; icon_data_url?: string }
+export type DownloadInfo = {
+  id: string
+  filename: string
+  received_bytes: number
+  total_bytes: number
+  state: 'progressing' | 'completed' | 'cancelled' | 'interrupted'
+  extension?: 'checking' | 'recognized' | 'other' | 'unreadable'
+  installation?: { state: 'installing' | 'installed' | 'failed'; message?: string }
+}
+export type BrowserAction = 'back' | 'forward' | 'reload'
+export type WorkflowPlugin = {
+  id: string; name: string; number: string; version?: string
+  tools: string[]; status: 'ready' | 'previous_version_active' | 'unavailable'
+}
+export type SettingsSection = 'plugins' | 'extensions' | 'mcp' | 'workspace'
+export type DesktopContext =
+  | { slotId: string; pageId: string }
+  | { popover: 'extensions'; slotId: string; pageId: string }
+  | { popover: 'downloads' }
+  | { popover: 'viewport'; slotId: string; pageId: string }
+  | null
+export type ThemeMode = 'system' | 'light' | 'dark'
+export type DesktopPreferences = { temporary_start_url: string; personal_start_extension?: string; theme: ThemeMode }
+export type DesktopPreferencesPatch = Omit<Partial<DesktopPreferences>, 'personal_start_extension'> & {
+  personal_start_extension?: string | null
+}
+export type ExtensionSettingsPatch = { enabled?: boolean; pinned?: boolean }
+export type RecordingTarget =
+  | { kind: 'window'; label?: string; extension?: 'mp4' | 'webm' }
+  | { kind: 'page'; slotId: string; pageId: string; label?: string; extension?: 'mp4' | 'webm' }
+export type RecordingSessionInfo = {
+  id: string
+  capture_mode: 'tab' | 'canvas'
+  source_id: string
+  width: number
+  height: number
+  filename: string
+  path: string
+}
+export type RecordingSavedInfo = {
+  id: string
+  filename: string
+  path: string
+  bytes: number
+  duration_ms: number
+}
+export type RecordingRemoteCommand =
+  | { request_id: string; action: 'start'; target: RecordingTarget }
+  | { request_id: string; action: 'stop'; recording_id?: string }
+export type RecordingCommandResult =
+  | { ok: true; data?: unknown }
+  | { ok: false; error: string }
+
+export interface Desktop {
+  context(): Promise<DesktopContext>
+  state(): Promise<DeskState>
+  subscribe(listener: (state: DeskState) => void): () => void
+  preferences(): Promise<DesktopPreferences>
+  settingsLayout(open: boolean): Promise<{ overviewWidth: number } | null>
+  savePreferences(preferences: DesktopPreferencesPatch): Promise<DesktopPreferences>
+  subscribePreferences(listener: (preferences: DesktopPreferences) => void): () => void
+  resolvedTheme(): Promise<'light' | 'dark'>
+  subscribeTheme(listener: (theme: 'light' | 'dark') => void): () => void
+  connection(): Promise<Pick<Connection, 'url'>>
+  copyConnection(): Promise<void>
+  extensions(slotId: string): Promise<BrowserExtension[]>
+  workflowPlugins(): Promise<WorkflowPlugin[]>
+  openWorkflowDirectory(): Promise<void>
+  installedExtensions(): Promise<InstalledExtensionInfo[]>
+  pickAndInstallExtension(): Promise<InstalledExtensionInfo | null>
+  discoverChromeExtensions(): Promise<ChromeExtensionCandidate[]>
+  importChromeExtension(path: string): Promise<InstalledExtensionInfo>
+  toggleExtension(id: string, enabled: boolean): Promise<InstalledExtensionInfo[]>
+  pinExtension(id: string, pinned: boolean): Promise<InstalledExtensionInfo[]>
+  removeExtension(id: string): Promise<InstalledExtensionInfo[]>
+  subscribeExtensions(listener: () => void): () => void
+  start(request: StartRequest): Promise<SlotState>
+  startPersonal(url?: string): Promise<SlotState>
+  stop(slotId: string): Promise<void>
+  viewFrame(slotId: string, pageId: string, thumbnail?: boolean): Promise<string | null>
+  openSeat(slotId: string, pageId: string, takeover: boolean): Promise<void>
+  closeSeat(): Promise<void>
+  closeTab(slotId: string, pageId: string): Promise<string | null>
+  openBlankTab(slotId: string, pageId: string, area: Area): Promise<void>
+  extensionMenu(slotId: string, pageId: string, extensionId?: string): Promise<void>
+  openExtensionsPopover(slotId: string, pageId: string, anchorX?: number): Promise<void>
+  openExtensionPopup(slotId: string, pageId: string, extensionId: string, anchorX?: number): Promise<void>
+  openExtensionOptions(slotId: string, pageId: string, extensionId: string): Promise<void>
+  openSettingsFromPopover(section?: SettingsSection): Promise<void>
+  subscribeOpenSettings(listener: (section: SettingsSection) => void): () => void
+  resizePopover(height: number): Promise<void>
+  downloads(): Promise<DownloadInfo[]>
+  subscribeDownloads(listener: (items: DownloadInfo[]) => void): () => void
+  downloadMenu(): Promise<void>
+  openDownloadsPopover(anchorX?: number): Promise<void>
+  openViewportPopover(slotId: string, pageId: string, anchorX?: number): Promise<void>
+  downloadAction(action: 'open' | 'reveal' | 'install' | 'folder' | 'cancel', id?: string): Promise<void>
+  copyAddress(slotId: string, pageId: string): Promise<void>
+  addressMenu(slotId: string, pageId: string): Promise<string | null>
+  navigate(slotId: string, pageId: string, url: string): Promise<void>
+  browserAction(slotId: string, pageId: string, action: BrowserAction): Promise<void>
+  takeover(slotId: string, pageId: string, area: Area): Promise<void>
+  choosePage(slotId: string, pageId: string, area: Area): Promise<void>
+  release(): Promise<void>
+  resize(area: Area): Promise<void>
+  setViewport(mode: 'fixed' | 'adaptive', scale?: number | 'fit' | 'fill', size?: { width: number; height: number }): Promise<void>
+  startRecording(target: RecordingTarget): Promise<RecordingSessionInfo>
+  recordingFrame(slotId: string, pageId: string): Promise<Uint8Array | null>
+  writeRecordingChunk(id: string, chunk: Uint8Array): Promise<void>
+  finishRecording(id: string): Promise<RecordingSavedInfo>
+  cancelRecording(id: string): Promise<void>
+  recordingAction(action: 'reveal' | 'open' | 'folder', path?: string): Promise<void>
+  subscribeRecordingCommand(listener: (command: RecordingRemoteCommand) => void): () => void
+  reportRecordingCommandResult(requestId: string, result: RecordingCommandResult): Promise<void>
+  notifyRecordingReady(): void
+}
+
+declare global {
+  interface Window { nagi: Desktop }
+}

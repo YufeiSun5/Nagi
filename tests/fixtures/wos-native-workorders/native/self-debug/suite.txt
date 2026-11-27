@@ -1,0 +1,49 @@
+// 修改人：S01孙宇飞
+// 任务包：tests/fixtures/wos-native-workorders/native
+// 目的：使用原生临时 App 执行冻结的只读样例。
+// [伪代码-1] 组装同一组 StringMap 并调用同一公开业务方法。
+int32 observationBoundary;
+stringMap<var> testRequestNormal;
+string resultTextNormal;
+testRequestNormal["requestid"] = "native-workorders-normal";
+testRequestNormal["operation"] = "query";
+testRequestNormal["plant"] = "P02";
+testRequestNormal["area"] = "A05";
+testRequestNormal["statuses"] = "NEW,ASSIGNED,IN_PROGRESS,COMPLETED";
+testRequestNormal["priorities"] = "P1,P2,P3";
+testRequestNormal["from"] = "2026-01-15";
+testRequestNormal["to"] = "2026-06-15";
+testRequestNormal["keyword"] = "检修";
+testRequestNormal["page"] = (int32)2;
+testRequestNormal["pagesize"] = (int32)3;
+testRequestNormal["sortby"] = "downtimeMinutes";
+testRequestNormal["sortdirection"] = "desc";
+resultTextNormal = IQueryWorkOrders(testRequestNormal);
+stringMap<var> testRequestEmpty;
+string resultTextEmpty;
+testRequestEmpty["requestid"] = "native-workorders-empty";
+testRequestEmpty["operation"] = "query";
+testRequestEmpty["page"] = (int32)1;
+testRequestEmpty["pagesize"] = (int32)20;
+testRequestEmpty["sortby"] = "createdAt";
+testRequestEmpty["sortdirection"] = "desc";
+testRequestEmpty["keyword"] = "不存在的设备-99999";
+resultTextEmpty = IQueryWorkOrders(testRequestEmpty);
+stringMap<var> testRequestInvalid;
+string resultTextInvalid;
+testRequestInvalid["requestid"] = "native-workorders-invalid";
+testRequestInvalid["operation"] = "query";
+testRequestInvalid["page"] = (int32)1;
+testRequestInvalid["pagesize"] = (int32)20;
+testRequestInvalid["sortby"] = "createdAt";
+testRequestInvalid["sortdirection"] = "desc";
+testRequestInvalid["keyword"] = "泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵泵";
+resultTextInvalid = IQueryWorkOrders(testRequestInvalid);
+stringMap<var> testRequestDetail;
+string resultTextDetail;
+testRequestDetail["requestid"] = "native-workorders-detail";
+testRequestDetail["operation"] = "detail";
+testRequestDetail["id"] = "WO-0329";
+resultTextDetail = IQueryWorkOrders(testRequestDetail);
+// [伪代码-2] 只在所有返回值赋值后暂停读取当前变量。
+observationBoundary = 1;

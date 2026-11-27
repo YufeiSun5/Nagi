@@ -1,0 +1,53 @@
+{
+  "fixtureSha256": "1aec09159faa203e93f26187e71195f039ce05ce31776b962b296312bb2874e3",
+  "taskChangeSha256": "cb8f3a39d1a23ae52f93b52926b3ec62791a9ddbcac95aaeaefce8d9bfcde6da",
+  "initial": {
+    "total": 480,
+    "statusCounts": [99, 96, 87, 103, 95],
+    "pageIds": ["WO-0172", "WO-0186", "WO-0288", "WO-0344", "WO-0462", "WO-0047", "WO-0408", "WO-0426", "WO-0022", "WO-0041", "WO-0042", "WO-0152", "WO-0182", "WO-0250", "WO-0258", "WO-0291", "WO-0061", "WO-0131", "WO-0007", "WO-0323"],
+    "areaCountsAndDowntime": [["A01", 54, 4932], ["A02", 53, 3668], ["A03", 53, 5039], ["A04", 54, 4219], ["A05", 53, 4197], ["A06", 53, 5048], ["A07", 54, 4756], ["A08", 53, 5155], ["A09", 53, 4987]]
+  },
+  "mixed": {
+    "total": 11,
+    "statusCounts": [2, 3, 2, 4, 0],
+    "pageIds": ["WO-0329", "WO-0266", "WO-0005"],
+    "orderedIds": ["WO-0401", "WO-0068", "WO-0419", "WO-0329", "WO-0266", "WO-0005", "WO-0149", "WO-0212", "WO-0239", "WO-0167", "WO-0230"],
+    "areaCountsAndDowntime": [["A05", 11, 796]]
+  },
+  "crossArea": {
+    "request": {"plant": "P02", "statuses": ["ASSIGNED", "IN_PROGRESS"], "priorities": ["P1", "P2"], "from": "2026-03-01", "to": "2026-05-31", "keyword": "泵", "page": 1, "pageSize": 8, "sortBy": "priority", "sortDirection": "asc"},
+    "total": 5,
+    "statusCounts": [0, 2, 3, 0, 0],
+    "pageIds": ["WO-0065", "WO-0233", "WO-0272", "WO-0329", "WO-0386"],
+    "areaCountsAndDowntime": [["A04", 2, 326], ["A05", 1, 98], ["A06", 2, 50]]
+  },
+  "detail": {
+    "id": "WO-0329",
+    "plant": "P02",
+    "area": "A05",
+    "equipment": "A05-01 换热泵",
+    "title": "换热泵检修后复测",
+    "status": "IN_PROGRESS",
+    "priority": "P2",
+    "createdAt": "2026-04-07",
+    "updatedAt": "2026-04-13",
+    "downtimeMinutes": 98,
+    "estimatedMinutes": 85
+  },
+  "emptyRequest": {"plant": "P02", "area": "A05", "keyword": "不存在的设备-99999"},
+  "invalidCases": [
+    {"request": null, "code": "INVALID_REQUEST", "field": "request"},
+    {"request": {"unsupported": true}, "code": "INVALID_REQUEST", "field": "request"},
+    {"request": {"plant": "P04"}, "code": "INVALID_FILTER", "field": "plant"},
+    {"request": {"plant": "P01", "area": "A05"}, "code": "INVALID_FILTER", "field": "area"},
+    {"request": {"statuses": ["NEW", "NEW"]}, "code": "INVALID_FILTER", "field": "statuses"},
+    {"request": {"priorities": ["P0"]}, "code": "INVALID_FILTER", "field": "priorities"},
+    {"request": {"from": "2026-02-29"}, "code": "INVALID_DATE_RANGE", "field": "from"},
+    {"request": {"from": "2026-07-01", "to": "2026-01-01"}, "code": "INVALID_DATE_RANGE", "field": "to"},
+    {"request": {"keyword": 42}, "code": "INVALID_FILTER", "field": "keyword"},
+    {"request": {"page": 0}, "code": "INVALID_PAGINATION", "field": "page"},
+    {"request": {"pageSize": 51}, "code": "INVALID_PAGINATION", "field": "pageSize"},
+    {"request": {"sortBy": "description"}, "code": "INVALID_SORT", "field": "sortBy"},
+    {"request": {"sortDirection": "down"}, "code": "INVALID_SORT", "field": "sortDirection"}
+  ]
+}

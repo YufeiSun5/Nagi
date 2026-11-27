@@ -1,0 +1,13 @@
+// 修改人：S01孙宇飞
+// 任务包：tests/fixtures/wos-native-workorders/native
+// 目的：使用原生临时 App 执行冻结的只读样例。
+// [伪代码-1] 组装同一组 StringMap 并调用同一公开业务方法。
+int32 observationBoundary;
+stringMap<var> testRequest;
+string resultText;
+testRequest["requestid"] = "native-workorders-detail";
+testRequest["operation"] = "detail";
+testRequest["id"] = "WO-0329";
+resultText = IQueryWorkOrders(testRequest);
+// [伪代码-2] 只在所有返回值赋值后暂停读取当前变量。
+observationBoundary = 1;

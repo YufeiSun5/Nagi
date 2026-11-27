@@ -1,0 +1,12 @@
+{
+  "name": "nagi",
+  "version": "0.2.0",
+  "description": "连接本机正在运行的静航浏览器，按席位观察和操作页面，查询可续跑的操作记录。",
+  "author": {"name": "Nagi"},
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "静航浏览器",
+    "shortDescription": "连接本机静航浏览器",
+    "longDescription": "查看受管席位和页面，按当前席位的控制权执行浏览器操作。"
+  }
+}

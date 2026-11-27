@@ -1,0 +1,1666 @@
+{
+  "objects": [
+    {
+      "prototypeName": "layer",
+      "UIName": "mainLayer",
+      "KSCGUID": "a0e85e61_00de_4d02_8bc5_3ab99aedb7bd",
+      "layerType": 0,
+      "index": 0,
+      "visible": true,
+      "runVisible": true,
+      "lock": false,
+      "object": {
+        "prototypeName": "RContainer",
+        "UIName": "dispatch_root",
+        "KSCGUID": "kfdd480106669289d35f82628492d7f5",
+        "visible": true,
+        "runVisible": true,
+        "lock": false,
+        "linkList": [],
+        "uiInputLinkList": [],
+        "uiOutputLinkList": [],
+        "objectType": 1,
+        "isRoot": true,
+        "width": 1920,
+        "height": 1080,
+        "layoutType": 1,
+        "displayType": "xl",
+        "ResponseLayoutId": "response_layout_root",
+        "rowsNumber": 6,
+        "backgroundColor": "#f4f7fc",
+        "rowsManager": [
+          {
+            "prototypeName": "RRow",
+            "UIName": "dispatch_heading",
+            "KSCGUID": "k6a928b16ff7baa21f3ea0099020fac8",
+            "visible": true,
+            "runVisible": true,
+            "lock": false,
+            "linkList": [],
+            "uiInputLinkList": [],
+            "uiOutputLinkList": [],
+            "objectType": 5,
+            "height": 60,
+            "origHeight": 60,
+            "heightStrategy": "fixedsize",
+            "colStrategy": "fixedsize",
+            "autoHeight": 5.555555555555555,
+            "origAutoHeight": 5.555555555555555,
+            "colsGap": 0,
+            "colsAutoGap": 0,
+            "colsNumber": 1,
+            "rowGap": {
+              "top": 0,
+              "right": 24,
+              "bottom": 0,
+              "left": 24,
+              "autotop": 0,
+              "autoright": 0,
+              "autobottom": 0,
+              "autoleft": 0
+            },
+            "colsManager": [
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_heading_col",
+                "KSCGUID": "k64f73baa9933659d5dfae133da105e3",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 0,
+                "parentGUID": "k6a928b16ff7baa21f3ea0099020fac8",
+                "widthStrategy": "autosize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 0,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 100,
+                "smWidth": 100,
+                "mdWidth": 100,
+                "lgWidth": 100,
+                "xlWidth": 100,
+                "object": [
+                  {
+                    "prototypeName": "ElementText",
+                    "UIName": "dispatch_title",
+                    "KSCGUID": "k14cc12766d57bb14e27187468cf55d6",
+                    "visible": true,
+                    "runVisible": true,
+                    "lock": false,
+                    "linkList": [],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "elementuiType": "ElementText",
+                    "objectType": 2,
+                    "leftTopPt": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "value": "检修派工看板 · 合成数据",
+                    "fontFamily": "sans-serif",
+                    "color": "#223653",
+                    "fontSize": 27,
+                    "lineFeed": true,
+                    "fontWeight": 700,
+                    "parentGUID": "k64f73baa9933659d5dfae133da105e3"
+                  }
+                ]
+              }
+            ],
+            "parentGUID": "kfdd480106669289d35f82628492d7f5",
+            "index": 0
+          },
+          {
+            "prototypeName": "RRow",
+            "UIName": "dispatch_filters",
+            "KSCGUID": "k672b4f13b42535b3adf302f9a895e71",
+            "visible": true,
+            "runVisible": true,
+            "lock": false,
+            "linkList": [],
+            "uiInputLinkList": [],
+            "uiOutputLinkList": [],
+            "objectType": 5,
+            "height": 63,
+            "origHeight": 63,
+            "heightStrategy": "fixedsize",
+            "colStrategy": "fixedsize",
+            "autoHeight": 5.833333333333333,
+            "origAutoHeight": 5.833333333333333,
+            "colsGap": 0,
+            "colsAutoGap": 0,
+            "colsNumber": 5,
+            "rowGap": {
+              "top": 0,
+              "right": 24,
+              "bottom": 0,
+              "left": 24,
+              "autotop": 0,
+              "autoright": 0,
+              "autobottom": 0,
+              "autoleft": 0
+            },
+            "colsManager": [
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_plant_col",
+                "KSCGUID": "k405b98e736ef44cc146c02fef55b24d",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 0,
+                "parentGUID": "k672b4f13b42535b3adf302f9a895e71",
+                "widthStrategy": "fixedsize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 0,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 325,
+                "smWidth": 325,
+                "mdWidth": 325,
+                "lgWidth": 325,
+                "xlWidth": 325,
+                "object": [
+                  {
+                    "prototypeName": "ElementSelect",
+                    "UIName": "dispatch_plant",
+                    "KSCGUID": "k1d5ded799c964a88fee8ff82b18416c",
+                    "linkList": [],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "placeholder": "工厂",
+                    "selectData": [
+                      {
+                        "label": "北区示范厂",
+                        "value": "P01"
+                      },
+                      {
+                        "label": "中区示范厂",
+                        "value": "P02"
+                      },
+                      {
+                        "label": "南区示范厂",
+                        "value": "P03"
+                      }
+                    ],
+                    "selectValue": "",
+                    "clearable": true,
+                    "multiple": false,
+                    "parentGUID": "k405b98e736ef44cc146c02fef55b24d"
+                  }
+                ]
+              },
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_area_col",
+                "KSCGUID": "k11a4183221e31637ff3ef42d655fc9c",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 1,
+                "parentGUID": "k672b4f13b42535b3adf302f9a895e71",
+                "widthStrategy": "fixedsize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 16,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 325,
+                "smWidth": 325,
+                "mdWidth": 325,
+                "lgWidth": 325,
+                "xlWidth": 325,
+                "object": [
+                  {
+                    "prototypeName": "ElementSelect",
+                    "UIName": "dispatch_area",
+                    "KSCGUID": "k3215b7141506e9456a521491669ff8f",
+                    "linkList": [],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "placeholder": "区域",
+                    "selectData": [
+                      {
+                        "label": "北区示范厂 · 循环水站",
+                        "value": "A01"
+                      },
+                      {
+                        "label": "北区示范厂 · 空压站",
+                        "value": "A02"
+                      },
+                      {
+                        "label": "北区示范厂 · 配电室",
+                        "value": "A03"
+                      },
+                      {
+                        "label": "中区示范厂 · 供水车间",
+                        "value": "A04"
+                      },
+                      {
+                        "label": "中区示范厂 · 动力车间",
+                        "value": "A05"
+                      },
+                      {
+                        "label": "中区示范厂 · 装配车间",
+                        "value": "A06"
+                      },
+                      {
+                        "label": "南区示范厂 · 输送工段",
+                        "value": "A07"
+                      },
+                      {
+                        "label": "南区示范厂 · 冷却塔区",
+                        "value": "A08"
+                      },
+                      {
+                        "label": "南区示范厂 · 污水处理区",
+                        "value": "A09"
+                      }
+                    ],
+                    "selectValue": "",
+                    "clearable": true,
+                    "multiple": false,
+                    "parentGUID": "k11a4183221e31637ff3ef42d655fc9c"
+                  }
+                ]
+              },
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_status_col",
+                "KSCGUID": "k27c3cf06c4499b0192622a25db7b5b9",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 2,
+                "parentGUID": "k672b4f13b42535b3adf302f9a895e71",
+                "widthStrategy": "fixedsize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 16,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 452,
+                "smWidth": 452,
+                "mdWidth": 452,
+                "lgWidth": 452,
+                "xlWidth": 452,
+                "object": [
+                  {
+                    "prototypeName": "ElementSelect",
+                    "UIName": "dispatch_status",
+                    "KSCGUID": "kd41521627192db7a57bf3abbe3591ac",
+                    "linkList": [],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "placeholder": "状态（多选）",
+                    "selectData": [
+                      {
+                        "label": "待派工",
+                        "value": "NEW"
+                      },
+                      {
+                        "label": "已派工",
+                        "value": "ASSIGNED"
+                      },
+                      {
+                        "label": "检修中",
+                        "value": "IN_PROGRESS"
+                      },
+                      {
+                        "label": "已完工",
+                        "value": "COMPLETED"
+                      },
+                      {
+                        "label": "已取消",
+                        "value": "CANCELLED"
+                      }
+                    ],
+                    "selectValue": [],
+                    "clearable": true,
+                    "multiple": true,
+                    "parentGUID": "k27c3cf06c4499b0192622a25db7b5b9"
+                  }
+                ]
+              },
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_priority_col",
+                "KSCGUID": "k73d4f6034e7e14bc9c72ff9848873db",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 3,
+                "parentGUID": "k672b4f13b42535b3adf302f9a895e71",
+                "widthStrategy": "fixedsize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 16,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 398,
+                "smWidth": 398,
+                "mdWidth": 398,
+                "lgWidth": 398,
+                "xlWidth": 398,
+                "object": [
+                  {
+                    "prototypeName": "ElementSelect",
+                    "UIName": "dispatch_priority",
+                    "KSCGUID": "ka2b2bc118609839acff4dc265a47165",
+                    "linkList": [],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "placeholder": "优先级（多选）",
+                    "selectData": [
+                      {
+                        "label": "P1",
+                        "value": "P1"
+                      },
+                      {
+                        "label": "P2",
+                        "value": "P2"
+                      },
+                      {
+                        "label": "P3",
+                        "value": "P3"
+                      },
+                      {
+                        "label": "P4",
+                        "value": "P4"
+                      }
+                    ],
+                    "selectValue": [],
+                    "clearable": true,
+                    "multiple": true,
+                    "parentGUID": "k73d4f6034e7e14bc9c72ff9848873db"
+                  }
+                ]
+              },
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_keyword_col",
+                "KSCGUID": "ke420208132236e650a61ae4dae1037a",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 4,
+                "parentGUID": "k672b4f13b42535b3adf302f9a895e71",
+                "widthStrategy": "autosize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 16,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 100,
+                "smWidth": 100,
+                "mdWidth": 100,
+                "lgWidth": 100,
+                "xlWidth": 100,
+                "object": [
+                  {
+                    "prototypeName": "ElementInput",
+                    "UIName": "dispatch_keyword",
+                    "KSCGUID": "k7dcd84495fcdcfcfdc49b58480873a2",
+                    "linkList": [],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "type": "text",
+                    "placeholder": "关键字、工单号或设备",
+                    "clearable": true,
+                    "value": "",
+                    "parentGUID": "ke420208132236e650a61ae4dae1037a"
+                  }
+                ]
+              }
+            ],
+            "parentGUID": "kfdd480106669289d35f82628492d7f5",
+            "index": 1
+          },
+          {
+            "prototypeName": "RRow",
+            "UIName": "dispatch_dates_sort_actions",
+            "KSCGUID": "k6684abfc2b08f84fc4a30bacd2831ca",
+            "visible": true,
+            "runVisible": true,
+            "lock": false,
+            "linkList": [],
+            "uiInputLinkList": [],
+            "uiOutputLinkList": [],
+            "objectType": 5,
+            "height": 63,
+            "origHeight": 63,
+            "heightStrategy": "fixedsize",
+            "colStrategy": "fixedsize",
+            "autoHeight": 5.833333333333333,
+            "origAutoHeight": 5.833333333333333,
+            "colsGap": 0,
+            "colsAutoGap": 0,
+            "colsNumber": 7,
+            "rowGap": {
+              "top": 0,
+              "right": 24,
+              "bottom": 0,
+              "left": 24,
+              "autotop": 0,
+              "autoright": 0,
+              "autobottom": 0,
+              "autoleft": 0
+            },
+            "colsManager": [
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_from_col",
+                "KSCGUID": "kf8bbf5525e0b82ab37e7ebcd062dea2",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 0,
+                "parentGUID": "k6684abfc2b08f84fc4a30bacd2831ca",
+                "widthStrategy": "fixedsize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 0,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 302,
+                "smWidth": 302,
+                "mdWidth": 302,
+                "lgWidth": 302,
+                "xlWidth": 302,
+                "object": [
+                  {
+                    "prototypeName": "ElementDateTimePicker",
+                    "UIName": "dispatch_from",
+                    "KSCGUID": "k77f41d87f256a6f0b1145f5e17ea492",
+                    "linkList": [],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "type": "date",
+                    "value": "",
+                    "placeholder": "报修起日",
+                    "clearable": true,
+                    "format": "yyyy-MM-dd",
+                    "valueFormat": "yyyy-MM-dd",
+                    "parentGUID": "kf8bbf5525e0b82ab37e7ebcd062dea2"
+                  }
+                ]
+              },
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_to_col",
+                "KSCGUID": "k1f6f3221d925c9494eababd4a417709",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 1,
+                "parentGUID": "k6684abfc2b08f84fc4a30bacd2831ca",
+                "widthStrategy": "fixedsize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 16,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 302,
+                "smWidth": 302,
+                "mdWidth": 302,
+                "lgWidth": 302,
+                "xlWidth": 302,
+                "object": [
+                  {
+                    "prototypeName": "ElementDateTimePicker",
+                    "UIName": "dispatch_to",
+                    "KSCGUID": "k325b2bdc9a8e4234ade9716aa9ddee5",
+                    "linkList": [],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "type": "date",
+                    "value": "",
+                    "placeholder": "报修止日",
+                    "clearable": true,
+                    "format": "yyyy-MM-dd",
+                    "valueFormat": "yyyy-MM-dd",
+                    "parentGUID": "k1f6f3221d925c9494eababd4a417709"
+                  }
+                ]
+              },
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_sort_col",
+                "KSCGUID": "k92154caa4e597f3492ad658030276f6",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 2,
+                "parentGUID": "k6684abfc2b08f84fc4a30bacd2831ca",
+                "widthStrategy": "fixedsize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 16,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 320,
+                "smWidth": 320,
+                "mdWidth": 320,
+                "lgWidth": 320,
+                "xlWidth": 320,
+                "object": [
+                  {
+                    "prototypeName": "ElementSelect",
+                    "UIName": "dispatch_sort",
+                    "KSCGUID": "kcc975412a74bddfc7d35f8e2cdf1fb1",
+                    "linkList": [],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "placeholder": "默认按报修时间降序",
+                    "selectData": [
+                      {
+                        "label": "报修日期 ↓",
+                        "value": "createdAt:desc"
+                      },
+                      {
+                        "label": "报修日期 ↑",
+                        "value": "createdAt:asc"
+                      },
+                      {
+                        "label": "停机分钟 ↓",
+                        "value": "downtimeMinutes:desc"
+                      },
+                      {
+                        "label": "停机分钟 ↑",
+                        "value": "downtimeMinutes:asc"
+                      },
+                      {
+                        "label": "优先级 ↑",
+                        "value": "priority:asc"
+                      }
+                    ],
+                    "selectValue": "",
+                    "clearable": true,
+                    "multiple": false,
+                    "parentGUID": "k92154caa4e597f3492ad658030276f6"
+                  }
+                ]
+              },
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_page_size_col",
+                "KSCGUID": "k7c1ad649bccd90ceee00d0534e9bfb3",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 3,
+                "parentGUID": "k6684abfc2b08f84fc4a30bacd2831ca",
+                "widthStrategy": "fixedsize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 16,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 213,
+                "smWidth": 213,
+                "mdWidth": 213,
+                "lgWidth": 213,
+                "xlWidth": 213,
+                "object": [
+                  {
+                    "prototypeName": "ElementSelect",
+                    "UIName": "dispatch_page_size",
+                    "KSCGUID": "k80d5efdea91f87f5000b00545c5fdf2",
+                    "linkList": [],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "placeholder": "每页 20 条",
+                    "selectData": [
+                      {
+                        "label": "3 条",
+                        "value": "3"
+                      },
+                      {
+                        "label": "10 条",
+                        "value": "10"
+                      },
+                      {
+                        "label": "20 条",
+                        "value": "20"
+                      },
+                      {
+                        "label": "50 条",
+                        "value": "50"
+                      }
+                    ],
+                    "selectValue": "",
+                    "clearable": true,
+                    "multiple": false,
+                    "parentGUID": "k7c1ad649bccd90ceee00d0534e9bfb3"
+                  }
+                ]
+              },
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_apply_col",
+                "KSCGUID": "kdeb627c81d7d0d5e10a4bc19c0ed4be",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 4,
+                "parentGUID": "k6684abfc2b08f84fc4a30bacd2831ca",
+                "widthStrategy": "fixedsize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 16,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 178,
+                "smWidth": 178,
+                "mdWidth": 178,
+                "lgWidth": 178,
+                "xlWidth": 178,
+                "object": [
+                  {
+                    "prototypeName": "ElementButton",
+                    "UIName": "dispatch_apply",
+                    "KSCGUID": "k6ff25f02f82e8d2b0104fd5ea498e7c",
+                    "visible": true,
+                    "runVisible": true,
+                    "lock": false,
+                    "linkList": [
+                      {
+                        "KSCGUID": "kb91428c4674edd81b46722dac524d76",
+                        "linkId": 200001,
+                        "name": "OnClick",
+                        "linkName": "OnClick",
+                        "script": "",
+                        "enable": false
+                      }
+                    ],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "elementuiType": "ElementButton",
+                    "objectType": 2,
+                    "leftTopPt": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "text": "查询",
+                    "langKeys": [
+                      "查询"
+                    ],
+                    "parentGUID": "kdeb627c81d7d0d5e10a4bc19c0ed4be"
+                  }
+                ]
+              },
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_preset_col",
+                "KSCGUID": "k1047afb80f8e21c535057b061315852",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 5,
+                "parentGUID": "k6684abfc2b08f84fc4a30bacd2831ca",
+                "widthStrategy": "fixedsize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 16,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 266,
+                "smWidth": 266,
+                "mdWidth": 266,
+                "lgWidth": 266,
+                "xlWidth": 266,
+                "object": [
+                  {
+                    "prototypeName": "ElementButton",
+                    "UIName": "dispatch_preset",
+                    "KSCGUID": "k61cb782afb5807735d07afd834ef7ea",
+                    "visible": true,
+                    "runVisible": true,
+                    "lock": false,
+                    "linkList": [
+                      {
+                        "KSCGUID": "kc03d13c32e25d1b60448bb983749d0d",
+                        "linkId": 200001,
+                        "name": "OnClick",
+                        "linkName": "OnClick",
+                        "script": "",
+                        "enable": false
+                      }
+                    ],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "elementuiType": "ElementButton",
+                    "objectType": 2,
+                    "leftTopPt": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "text": "载入复合条件",
+                    "langKeys": [
+                      "载入复合条件"
+                    ],
+                    "parentGUID": "k1047afb80f8e21c535057b061315852"
+                  }
+                ]
+              },
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_reset_col",
+                "KSCGUID": "k70e00c5046a3bf437ebfa85c0865a31",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 6,
+                "parentGUID": "k6684abfc2b08f84fc4a30bacd2831ca",
+                "widthStrategy": "autosize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 16,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 100,
+                "smWidth": 100,
+                "mdWidth": 100,
+                "lgWidth": 100,
+                "xlWidth": 100,
+                "object": [
+                  {
+                    "prototypeName": "ElementButton",
+                    "UIName": "dispatch_reset",
+                    "KSCGUID": "k3d419a23e5983b512432d88fd6400f4",
+                    "visible": true,
+                    "runVisible": true,
+                    "lock": false,
+                    "linkList": [
+                      {
+                        "KSCGUID": "k6cca6ab9d8ffda53fced0006e452289",
+                        "linkId": 200001,
+                        "name": "OnClick",
+                        "linkName": "OnClick",
+                        "script": "",
+                        "enable": false
+                      }
+                    ],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "elementuiType": "ElementButton",
+                    "objectType": 2,
+                    "leftTopPt": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "text": "重置",
+                    "langKeys": [
+                      "重置"
+                    ],
+                    "parentGUID": "k70e00c5046a3bf437ebfa85c0865a31"
+                  }
+                ]
+              }
+            ],
+            "parentGUID": "kfdd480106669289d35f82628492d7f5",
+            "index": 2
+          },
+          {
+            "prototypeName": "RRow",
+            "UIName": "dispatch_charts",
+            "KSCGUID": "k8838b98b5c5548763835a87e22890a5",
+            "visible": true,
+            "runVisible": true,
+            "lock": false,
+            "linkList": [],
+            "uiInputLinkList": [],
+            "uiOutputLinkList": [],
+            "objectType": 5,
+            "height": 250,
+            "origHeight": 250,
+            "heightStrategy": "fixedsize",
+            "colStrategy": "fixedsize",
+            "autoHeight": 23.148148148148145,
+            "origAutoHeight": 23.148148148148145,
+            "colsGap": 0,
+            "colsAutoGap": 0,
+            "colsNumber": 2,
+            "rowGap": {
+              "top": 0,
+              "right": 24,
+              "bottom": 0,
+              "left": 24,
+              "autotop": 0,
+              "autoright": 0,
+              "autobottom": 0,
+              "autoleft": 0
+            },
+            "colsManager": [
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_status_chart_col",
+                "KSCGUID": "k0d2f1f4db5e720604a76e221699c470",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 0,
+                "parentGUID": "k8838b98b5c5548763835a87e22890a5",
+                "widthStrategy": "fixedsize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 0,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 928,
+                "smWidth": 928,
+                "mdWidth": 928,
+                "lgWidth": 928,
+                "xlWidth": 928,
+                "object": [
+                  {
+                    "prototypeName": "ElementChart",
+                    "UIName": "dispatch_status_chart",
+                    "KSCGUID": "ka46d11eb3d5b001c7afb9567a5700fd",
+                    "visible": true,
+                    "runVisible": true,
+                    "lock": false,
+                    "linkList": [],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "elementuiType": "ElementChart",
+                    "objectType": 2,
+                    "leftTopPt": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "id": "UI_e2d025f3beed7580253e3e16fb10d5eb",
+                    "chartName": "折线图",
+                    "groupName": "折线图",
+                    "height": 230,
+                    "option": {
+                      "animation": false,
+                      "title": {
+                        "text": "各状态工单数（筛选全集）",
+                        "left": 12,
+                        "top": 8
+                      },
+                      "tooltip": {
+                        "trigger": "axis"
+                      },
+                      "grid": {
+                        "left": 55,
+                        "right": 22,
+                        "top": 50,
+                        "bottom": 30
+                      },
+                      "xAxis": {
+                        "type": "category",
+                        "data": [
+                          "待派工",
+                          "已派工",
+                          "检修中",
+                          "已完工",
+                          "已取消"
+                        ]
+                      },
+                      "yAxis": {
+                        "type": "value",
+                        "name": "单",
+                        "minInterval": 1
+                      },
+                      "series": [
+                        {
+                          "type": "bar",
+                          "data": [
+                            0,
+                            0,
+                            0,
+                            0,
+                            0
+                          ],
+                          "itemStyle": {
+                            "color": "#2563eb"
+                          },
+                          "lineStyle": {
+                            "color": "#2563eb",
+                            "width": 3
+                          }
+                        }
+                      ]
+                    },
+                    "detailConfig": "option={\"animation\":false,\"title\":{\"text\":\"各状态工单数（筛选全集）\",\"left\":12,\"top\":8},\"tooltip\":{\"trigger\":\"axis\"},\"grid\":{\"left\":55,\"right\":22,\"top\":50,\"bottom\":30},\"xAxis\":{\"type\":\"category\",\"data\":[\"待派工\",\"已派工\",\"检修中\",\"已完工\",\"已取消\"]},\"yAxis\":{\"type\":\"value\",\"name\":\"单\",\"minInterval\":1},\"series\":[{\"type\":\"bar\",\"data\":[0,0,0,0,0],\"itemStyle\":{\"color\":\"#2563eb\"},\"lineStyle\":{\"color\":\"#2563eb\",\"width\":3}}]}",
+                    "parentGUID": "k0d2f1f4db5e720604a76e221699c470"
+                  }
+                ]
+              },
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_downtime_chart_col",
+                "KSCGUID": "k895d231fd53985b6b00b10610ccf1f3",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 1,
+                "parentGUID": "k8838b98b5c5548763835a87e22890a5",
+                "widthStrategy": "autosize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 16,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 100,
+                "smWidth": 100,
+                "mdWidth": 100,
+                "lgWidth": 100,
+                "xlWidth": 100,
+                "object": [
+                  {
+                    "prototypeName": "ElementChart",
+                    "UIName": "dispatch_downtime_chart",
+                    "KSCGUID": "k07919fe8ad614e640452b04cd3358f9",
+                    "visible": true,
+                    "runVisible": true,
+                    "lock": false,
+                    "linkList": [],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "elementuiType": "ElementChart",
+                    "objectType": 2,
+                    "leftTopPt": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "id": "UI_cd3f59efa4627126781a0fa4f8c38231",
+                    "chartName": "折线图",
+                    "groupName": "折线图",
+                    "height": 230,
+                    "option": {
+                      "animation": false,
+                      "title": {
+                        "text": "各区域累计停机（筛选全集）",
+                        "left": 12,
+                        "top": 8
+                      },
+                      "tooltip": {
+                        "trigger": "axis"
+                      },
+                      "grid": {
+                        "left": 55,
+                        "right": 22,
+                        "top": 50,
+                        "bottom": 30
+                      },
+                      "xAxis": {
+                        "type": "category",
+                        "data": []
+                      },
+                      "yAxis": {
+                        "type": "value",
+                        "name": "分钟",
+                        "minInterval": 1
+                      },
+                      "series": [
+                        {
+                          "type": "line",
+                          "data": [],
+                          "itemStyle": {
+                            "color": "#087f78"
+                          },
+                          "lineStyle": {
+                            "color": "#087f78",
+                            "width": 3
+                          }
+                        }
+                      ]
+                    },
+                    "detailConfig": "option={\"animation\":false,\"title\":{\"text\":\"各区域累计停机（筛选全集）\",\"left\":12,\"top\":8},\"tooltip\":{\"trigger\":\"axis\"},\"grid\":{\"left\":55,\"right\":22,\"top\":50,\"bottom\":30},\"xAxis\":{\"type\":\"category\",\"data\":[]},\"yAxis\":{\"type\":\"value\",\"name\":\"分钟\",\"minInterval\":1},\"series\":[{\"type\":\"line\",\"data\":[],\"itemStyle\":{\"color\":\"#087f78\"},\"lineStyle\":{\"color\":\"#087f78\",\"width\":3}}]}",
+                    "parentGUID": "k895d231fd53985b6b00b10610ccf1f3"
+                  }
+                ]
+              }
+            ],
+            "parentGUID": "kfdd480106669289d35f82628492d7f5",
+            "index": 3
+          },
+          {
+            "prototypeName": "RRow",
+            "UIName": "dispatch_main",
+            "KSCGUID": "k1c22a403899854a9960b48afe173a8e",
+            "visible": true,
+            "runVisible": true,
+            "lock": false,
+            "linkList": [],
+            "uiInputLinkList": [],
+            "uiOutputLinkList": [],
+            "objectType": 5,
+            "height": 540,
+            "origHeight": 540,
+            "heightStrategy": "fixedsize",
+            "colStrategy": "fixedsize",
+            "autoHeight": 50,
+            "origAutoHeight": 50,
+            "colsGap": 0,
+            "colsAutoGap": 0,
+            "colsNumber": 2,
+            "rowGap": {
+              "top": 0,
+              "right": 24,
+              "bottom": 0,
+              "left": 24,
+              "autotop": 0,
+              "autoright": 0,
+              "autobottom": 0,
+              "autoleft": 0
+            },
+            "colsManager": [
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_orders_col",
+                "KSCGUID": "k4693b8ef2c1085e574c148fb86f3ed0",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 0,
+                "parentGUID": "k1c22a403899854a9960b48afe173a8e",
+                "widthStrategy": "fixedsize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 0,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 1299,
+                "smWidth": 1299,
+                "mdWidth": 1299,
+                "lgWidth": 1299,
+                "xlWidth": 1299,
+                "object": [
+                  {
+                    "prototypeName": "ElementTable",
+                    "UIName": "dispatch_orders",
+                    "KSCGUID": "k69545331f7d3617dec90a4c7de48e18",
+                    "visible": true,
+                    "runVisible": true,
+                    "lock": false,
+                    "linkList": [],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "elementuiType": "ElementTable",
+                    "objectType": 2,
+                    "leftTopPt": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "height": 520,
+                    "highlightCurrentRow": true,
+                    "singleSelect": true,
+                    "pagination": false,
+                    "detailConfig": "",
+                    "columns": [],
+                    "parentGUID": "k4693b8ef2c1085e574c148fb86f3ed0"
+                  }
+                ]
+              },
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_detail_col",
+                "KSCGUID": "ke5b4a574abaaeb8af805ac3fa23dc0f",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 1,
+                "parentGUID": "k1c22a403899854a9960b48afe173a8e",
+                "widthStrategy": "autosize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 16,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 100,
+                "smWidth": 100,
+                "mdWidth": 100,
+                "lgWidth": 100,
+                "xlWidth": 100,
+                "object": [
+                  {
+                    "prototypeName": "ElementText",
+                    "UIName": "dispatch_detail",
+                    "KSCGUID": "kd8d1c8085b53770fdffec114dba741a",
+                    "visible": true,
+                    "runVisible": true,
+                    "lock": false,
+                    "linkList": [],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "elementuiType": "ElementText",
+                    "objectType": 2,
+                    "leftTopPt": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "value": "选中工单后查看详情",
+                    "fontFamily": "sans-serif",
+                    "color": "#223653",
+                    "fontSize": 16,
+                    "lineFeed": true,
+                    "parentGUID": "ke5b4a574abaaeb8af805ac3fa23dc0f"
+                  }
+                ]
+              }
+            ],
+            "parentGUID": "kfdd480106669289d35f82628492d7f5",
+            "index": 4
+          },
+          {
+            "prototypeName": "RRow",
+            "UIName": "dispatch_navigation",
+            "KSCGUID": "kd1fb7f505efda267251f3502d2ce870",
+            "visible": true,
+            "runVisible": true,
+            "lock": false,
+            "linkList": [],
+            "uiInputLinkList": [],
+            "uiOutputLinkList": [],
+            "objectType": 5,
+            "height": 65,
+            "origHeight": 65,
+            "heightStrategy": "fixedsize",
+            "colStrategy": "fixedsize",
+            "autoHeight": 6.018518518518518,
+            "origAutoHeight": 6.018518518518518,
+            "colsGap": 0,
+            "colsAutoGap": 0,
+            "colsNumber": 4,
+            "rowGap": {
+              "top": 0,
+              "right": 24,
+              "bottom": 0,
+              "left": 24,
+              "autotop": 0,
+              "autoright": 0,
+              "autobottom": 0,
+              "autoleft": 0
+            },
+            "colsManager": [
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_status_text_col",
+                "KSCGUID": "kb00fdb467fb9c6029f5680dcc84ad59",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 0,
+                "parentGUID": "kd1fb7f505efda267251f3502d2ce870",
+                "widthStrategy": "fixedsize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 0,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 948,
+                "smWidth": 948,
+                "mdWidth": 948,
+                "lgWidth": 948,
+                "xlWidth": 948,
+                "object": [
+                  {
+                    "prototypeName": "ElementText",
+                    "UIName": "dispatch_summary",
+                    "KSCGUID": "k4afd4a296fd6d5ab12d0ecd69280a2d",
+                    "visible": true,
+                    "runVisible": true,
+                    "lock": false,
+                    "linkList": [],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "elementuiType": "ElementText",
+                    "objectType": 2,
+                    "leftTopPt": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "value": "加载本地合成工单",
+                    "fontFamily": "sans-serif",
+                    "color": "#223653",
+                    "fontSize": 16,
+                    "lineFeed": true,
+                    "parentGUID": "kb00fdb467fb9c6029f5680dcc84ad59"
+                  }
+                ]
+              },
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_previous_col",
+                "KSCGUID": "k0f8ec41e9a4031279f9847a5452200c",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 1,
+                "parentGUID": "kd1fb7f505efda267251f3502d2ce870",
+                "widthStrategy": "fixedsize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 16,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 255,
+                "smWidth": 255,
+                "mdWidth": 255,
+                "lgWidth": 255,
+                "xlWidth": 255,
+                "object": [
+                  {
+                    "prototypeName": "ElementButton",
+                    "UIName": "dispatch_previous",
+                    "KSCGUID": "kdd78834c44c2f257790a635a5f14f9c",
+                    "visible": true,
+                    "runVisible": true,
+                    "lock": false,
+                    "linkList": [
+                      {
+                        "KSCGUID": "kf480dc644ef2b943a08318f7948668f",
+                        "linkId": 200001,
+                        "name": "OnClick",
+                        "linkName": "OnClick",
+                        "script": "",
+                        "enable": false
+                      }
+                    ],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "elementuiType": "ElementButton",
+                    "objectType": 2,
+                    "leftTopPt": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "text": "上一页",
+                    "langKeys": [
+                      "上一页"
+                    ],
+                    "parentGUID": "k0f8ec41e9a4031279f9847a5452200c"
+                  }
+                ]
+              },
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_next_col",
+                "KSCGUID": "k81d9f64b159be358e49ebf705368698",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 2,
+                "parentGUID": "kd1fb7f505efda267251f3502d2ce870",
+                "widthStrategy": "fixedsize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 16,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 255,
+                "smWidth": 255,
+                "mdWidth": 255,
+                "lgWidth": 255,
+                "xlWidth": 255,
+                "object": [
+                  {
+                    "prototypeName": "ElementButton",
+                    "UIName": "dispatch_next",
+                    "KSCGUID": "ke1a09a7a6df858cd238ae293f16cc9b",
+                    "visible": true,
+                    "runVisible": true,
+                    "lock": false,
+                    "linkList": [
+                      {
+                        "KSCGUID": "k04a1be0e8a19df8036e98f1815446fc",
+                        "linkId": 200001,
+                        "name": "OnClick",
+                        "linkName": "OnClick",
+                        "script": "",
+                        "enable": false
+                      }
+                    ],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "elementuiType": "ElementButton",
+                    "objectType": 2,
+                    "leftTopPt": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "text": "下一页",
+                    "langKeys": [
+                      "下一页"
+                    ],
+                    "parentGUID": "k81d9f64b159be358e49ebf705368698"
+                  }
+                ]
+              },
+              {
+                "prototypeName": "RCol",
+                "UIName": "dispatch_show_col",
+                "KSCGUID": "k55b9098ddbbdcbd119107c5863d601a",
+                "visible": true,
+                "runVisible": true,
+                "lock": false,
+                "linkList": [],
+                "uiInputLinkList": [],
+                "uiOutputLinkList": [],
+                "objectType": 6,
+                "index": 3,
+                "parentGUID": "kd1fb7f505efda267251f3502d2ce870",
+                "widthStrategy": "autosize",
+                "heightStrategy": "percentage",
+                "colHeight": 58,
+                "autoHeight": 100,
+                "horinzontal": "left",
+                "vertical": "center",
+                "offsetStrategy": "fixedsize",
+                "offset": 16,
+                "offsetRight": 0,
+                "xsAutoWidth": 100,
+                "smAutoWidth": 100,
+                "mdAutoWidth": 100,
+                "lgAutoWidth": 100,
+                "xlAutoWidth": 100,
+                "xsWidth": 100,
+                "smWidth": 100,
+                "mdWidth": 100,
+                "lgWidth": 100,
+                "xlWidth": 100,
+                "object": [
+                  {
+                    "prototypeName": "ElementButton",
+                    "UIName": "dispatch_show",
+                    "KSCGUID": "k334e4d9a24692bf2548eeba338c03d1",
+                    "visible": true,
+                    "runVisible": true,
+                    "lock": false,
+                    "linkList": [
+                      {
+                        "KSCGUID": "k92b729ceabbd70c1ea2803a9bde93b6",
+                        "linkId": 200001,
+                        "name": "OnClick",
+                        "linkName": "OnClick",
+                        "script": "",
+                        "enable": false
+                      }
+                    ],
+                    "uiInputLinkList": [],
+                    "uiOutputLinkList": [],
+                    "elementuiType": "ElementButton",
+                    "objectType": 2,
+                    "leftTopPt": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "text": "查看选中工单",
+                    "langKeys": [
+                      "查看选中工单"
+                    ],
+                    "parentGUID": "k55b9098ddbbdcbd119107c5863d601a"
+                  }
+                ]
+              }
+            ],
+            "parentGUID": "kfdd480106669289d35f82628492d7f5",
+            "index": 5
+          }
+        ],
+        "parentGUID": "a0e85e61_00de_4d02_8bc5_3ab99aedb7bd"
+      }
+    }
+  ],
+  "currentLayer": "a0e85e61_00de_4d02_8bc5_3ab99aedb7bd",
+  "variable": [],
+  "dataLink": [],
+  "linkMng": {
+    "linkList": []
+  },
+  "pageProperty": {
+    "name": "检修派工看板",
+    "pageSize": {
+      "width": 1920,
+      "height": 1080
+    },
+    "windowStyle": "ratating",
+    "pageAdaptiveFlag": "close"
+  }
+}

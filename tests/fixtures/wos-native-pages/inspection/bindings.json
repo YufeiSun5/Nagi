@@ -1,0 +1,36 @@
+{
+  "connections": [
+    {
+      "file": "InspectionOpen",
+      "component": null,
+      "event": "创建时",
+      "sourceSha256": "94a2b1e83d5ecca2da4aff7d901a754c569207a25c1bdac988673292d4032140"
+    },
+    {
+      "file": "InspectionConfirm",
+      "component": "inspection_confirm",
+      "event": "OnClick",
+      "sourceSha256": "75f576868f1522c6f408072b1167951430af8dc7823f7208abfa6dfdcfe3fd7e"
+    },
+    {
+      "file": "InspectionClear",
+      "component": "inspection_clear",
+      "event": "OnClick",
+      "sourceSha256": "862e5940bef20fc21675b20e8978cfb1ccdffb6182c7ce0ad4324763934a1fac"
+    },
+    {
+      "file": "InspectionValidate",
+      "component": null,
+      "event": "inspectionRequestTick",
+      "sourceSha256": "30cd2737254a6a079d99ac605739178a26ead40b7fbe0bf2cb12a92100924bf1"
+    }
+  ],
+  "render": [],
+  "nativeInputOutput": {},
+  "toolkits": {
+    "inspection_tree": "tree",
+    "inspection_operator": "input",
+    "inspection_outcome": "select",
+    "inspection_notes": "input"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "scenario": "inspection",
+  "brief": "../inspection-brief.md",
+  "inputs": {
+    "old": "a95f7e3ed408d7e4538dc3c1235b2184452d23effb694c819904702bc7cb5016",
+    "new": "a95f7e3ed408d7e4538dc3c1235b2184452d23effb694c819904702bc7cb5016"
+  },
+  "assets": {
+    "layout_sha256": "a70c8075560c7b97f7464d22173e0290957f06d79bd4fb06b5362a53723d6a35",
+    "static_sha256": "da94d12c702c3f0980cd2e4c83611bb977e4bc480844afdde0b3bfdf9bf10609",
+    "variables_sha256": "b1dce5cb9ca4e80e827dedfe631e539e680c681531fae72096597d3fac21e132",
+    "behavior_sha256": "908b7dbdc6f4c684e3da7523217976bcb43d0aa38d6d6c9ab36202272883c25a",
+    "bindings_sha256": "d7a5d427e4314f787739e5736cb256fb980292fff7a9be22e8bf7c5dde9cc7a3"
+  }
+}

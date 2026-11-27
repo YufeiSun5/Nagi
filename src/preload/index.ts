@@ -1,0 +1,101 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { Desktop, DownloadInfo, SettingsSection } from '../shared/desktop'
+import type { DeskState } from '../shared/contracts'
+
+const desktop: Desktop = {
+  context: () => ipcRenderer.invoke('desk:context'),
+  state: () => ipcRenderer.invoke('desk:state'),
+  subscribe: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, state: DeskState) => listener(state)
+    ipcRenderer.on('desk:change', handler)
+    return () => ipcRenderer.off('desk:change', handler)
+  },
+  preferences: () => ipcRenderer.invoke('desk:preferences'),
+  settingsLayout: (open) => ipcRenderer.invoke('desk:settings-layout', open),
+  savePreferences: (preferences) => ipcRenderer.invoke('desk:save-preferences', preferences),
+  subscribePreferences: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, value: Awaited<ReturnType<Desktop['preferences']>>) => listener(value)
+    ipcRenderer.on('desk:preferences-changed', handler)
+    return () => ipcRenderer.off('desk:preferences-changed', handler)
+  },
+  resolvedTheme: () => ipcRenderer.invoke('desk:resolved-theme'),
+  subscribeTheme: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, theme: 'light' | 'dark') => listener(theme)
+    ipcRenderer.on('desk:theme', handler)
+    return () => ipcRenderer.off('desk:theme', handler)
+  },
+  connection: () => ipcRenderer.invoke('desk:connection'),
+  copyConnection: () => ipcRenderer.invoke('desk:copy-connection'),
+  extensions: (slotId) => ipcRenderer.invoke('desk:extensions', slotId),
+  workflowPlugins: () => ipcRenderer.invoke('desk:workflow-plugins'),
+  openWorkflowDirectory: () => ipcRenderer.invoke('desk:workflow-directory'),
+  installedExtensions: () => ipcRenderer.invoke('desk:installed-extensions'),
+  pickAndInstallExtension: () => ipcRenderer.invoke('desk:pick-install-extension'),
+  discoverChromeExtensions: () => ipcRenderer.invoke('desk:discover-chrome-extensions'),
+  importChromeExtension: (path) => ipcRenderer.invoke('desk:import-chrome-extension', path),
+  toggleExtension: (id, enabled) => ipcRenderer.invoke('desk:toggle-extension', id, enabled),
+  pinExtension: (id, pinned) => ipcRenderer.invoke('desk:pin-extension', id, pinned),
+  removeExtension: (id) => ipcRenderer.invoke('desk:remove-extension', id),
+  subscribeExtensions: (listener) => {
+    const handler = () => listener()
+    ipcRenderer.on('desk:extensions-changed', handler)
+    return () => ipcRenderer.off('desk:extensions-changed', handler)
+  },
+  start: (request) => ipcRenderer.invoke('desk:start', request),
+  startPersonal: (url) => ipcRenderer.invoke('desk:start-personal', url),
+  stop: (slotId) => ipcRenderer.invoke('desk:stop', slotId),
+  viewFrame: (slotId, pageId, thumbnail) => ipcRenderer.invoke('desk:view-frame', slotId, pageId, thumbnail),
+  openSeat: (slotId, pageId, takeover) => ipcRenderer.invoke('desk:open-seat', slotId, pageId, takeover),
+  closeSeat: () => ipcRenderer.invoke('desk:close-seat'),
+  openBlankTab: (slotId, pageId, area) => ipcRenderer.invoke('desk:open-blank-tab', slotId, pageId, area),
+  closeTab: (slotId, pageId) => ipcRenderer.invoke('desk:close-tab', slotId, pageId),
+  extensionMenu: (slotId, pageId, extensionId) => ipcRenderer.invoke('desk:extension-menu', slotId, pageId, extensionId),
+  openExtensionsPopover: (slotId, pageId, anchorX) =>
+    ipcRenderer.invoke('desk:open-extensions-popover', slotId, pageId, anchorX),
+  openExtensionPopup: (slotId, pageId, extensionId, anchorX) =>
+    ipcRenderer.invoke('desk:open-extension-popup', slotId, pageId, extensionId, anchorX),
+  openExtensionOptions: (slotId, pageId, extensionId) =>
+    ipcRenderer.invoke('desk:open-extension-options', slotId, pageId, extensionId),
+  openSettingsFromPopover: (section) => ipcRenderer.invoke('desk:open-settings-from-popover', section),
+  subscribeOpenSettings: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, section: SettingsSection) => listener(section)
+    ipcRenderer.on('desk:open-settings', handler)
+    return () => ipcRenderer.off('desk:open-settings', handler)
+  },
+  resizePopover: (height) => ipcRenderer.invoke('desk:resize-popover', height),
+  downloads: () => ipcRenderer.invoke('desk:downloads'),
+  subscribeDownloads: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, items: DownloadInfo[]) => listener(items)
+    ipcRenderer.on('desk:downloads', handler)
+    return () => ipcRenderer.off('desk:downloads', handler)
+  },
+  downloadMenu: () => ipcRenderer.invoke('desk:download-menu'),
+  openDownloadsPopover: (anchorX) => ipcRenderer.invoke('desk:open-downloads-popover', anchorX),
+  openViewportPopover: (slotId, pageId, anchorX) =>
+    ipcRenderer.invoke('desk:open-viewport-popover', slotId, pageId, anchorX),
+  downloadAction: (action, id) => ipcRenderer.invoke('desk:download-action', action, id),
+  copyAddress: (slotId, pageId) => ipcRenderer.invoke('desk:copy-address', slotId, pageId),
+  addressMenu: (slotId, pageId) => ipcRenderer.invoke('desk:address-menu', slotId, pageId),
+  navigate: (slotId, pageId, url) => ipcRenderer.invoke('desk:navigate', slotId, pageId, url),
+  browserAction: (slotId, pageId, action) => ipcRenderer.invoke('desk:browser-action', slotId, pageId, action),
+  takeover: (slotId, pageId, area) => ipcRenderer.invoke('desk:takeover', slotId, pageId, area),
+  choosePage: (slotId, pageId, area) => ipcRenderer.invoke('desk:choose', slotId, pageId, area),
+  release: () => ipcRenderer.invoke('desk:release'),
+  resize: (area) => ipcRenderer.invoke('desk:resize', area),
+  setViewport: (mode, scale, size) => ipcRenderer.invoke('desk:set-viewport', mode, scale, size),
+  startRecording: (target) => ipcRenderer.invoke('desk:recording-start', target),
+  recordingFrame: (slotId, pageId) => ipcRenderer.invoke('desk:recording-frame', slotId, pageId),
+  writeRecordingChunk: (id, chunk) => ipcRenderer.invoke('desk:recording-chunk', id, chunk),
+  finishRecording: (id) => ipcRenderer.invoke('desk:recording-finish', id),
+  cancelRecording: (id) => ipcRenderer.invoke('desk:recording-cancel', id),
+  recordingAction: (action, path) => ipcRenderer.invoke('desk:recording-action', action, path),
+  subscribeRecordingCommand: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, command: Parameters<typeof listener>[0]) => listener(command)
+    ipcRenderer.on('desk:recording-command', handler)
+    return () => ipcRenderer.off('desk:recording-command', handler)
+  },
+  reportRecordingCommandResult: (requestId, result) =>
+    ipcRenderer.invoke('desk:recording-command-result', requestId, result),
+  notifyRecordingReady: () => ipcRenderer.send('desk:recording-ready')
+}
+contextBridge.exposeInMainWorld('nagi', desktop)

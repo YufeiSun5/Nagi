@@ -1,0 +1,1323 @@
+import { randomBytes, randomUUID } from 'node:crypto'
+import { appendFile, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { userInfo } from 'node:os'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, screen, shell } from 'electron'
+import { z } from 'zod'
+import { pageTarget, slotTarget, startSchema, webUrl, type Area } from '../shared/contracts'
+import { browserChromeSize, browserPageBounds, browserToolbarHeight, type BrowserExtension, type DesktopContext, type DesktopPreferences, type DesktopPreferencesPatch, type DownloadInfo, type ExtensionSettingsPatch, type InstalledExtensionInfo, type RecordingCommandResult, type RecordingTarget } from '../shared/desktop'
+import { Profiles } from '../slots/profiles'
+import { Slots } from '../slots/service'
+import { listenMcp } from '../mcp/server'
+import { Harness } from '../browser/harness'
+import { trustedWosLoginPath, wosAssignmentSource } from '../sites/wos-login'
+import { wosConfigReader } from '../sites/wos-config-access'
+import { DownloadManager, type DownloadRecord } from './downloads'
+import { discoverChromeExtensions, ExtensionStore, type InstalledExtension } from './extensions'
+import { listWorkflowPlugins, workflowDirectory } from './workflow-plugins'
+import { showPageMenu } from './page-menu'
+import { overviewSettingsLayout, overviewWindowOptions } from './overview-window'
+import { RecordingManager } from './recordings'
+import { planSeatWindow } from './seat-window-bounds'
+
+import { macStartupPolicy } from './startup-policy'
+
+const macPolicy = process.platform === 'darwin'
+  ? macStartupPolicy(userInfo().homedir, process.env, app.commandLine.hasSwitch('user-data-dir'))
+  : undefined
+const isolated = !macPolicy && process.env.NAGI_DATA_DIR ? resolve(process.env.NAGI_DATA_DIR) : undefined
+app.setName('Nagi')
+function displayMode(argv: string[]) {
+  if (argv.includes('--background')) return 'background'
+  if (argv.includes('--show-inactive')) return 'inactive'
+  return 'active'
+}
+let windowMode = displayMode(process.argv)
+// 原理：覆盖 Chromium 的目录参数再取锁，开发入口和复制包也只能向同一个桌面转发。
+if (macPolicy) app.commandLine.removeSwitch('user-data-dir')
+app.setPath('userData', macPolicy?.directory ?? join(app.getPath('appData'), 'Nagi'))
+if (macPolicy) app.setPath('sessionData', macPolicy.directory)
+const lock = app.requestSingleInstanceLock({ windowMode })
+if (lock && isolated) app.setPath('userData', isolated)
+const directory = app.getPath('userData')
+let desk: BrowserWindow | undefined
+let slots: Slots | undefined
+let recordings: RecordingManager | undefined
+let listener: Awaited<ReturnType<typeof listenMcp>> | undefined
+let quitting = false
+let harness: Harness | undefined
+let readyFile: string | undefined
+
+function logError(error: unknown) {
+  const message = error instanceof Error ? error.stack ?? error.message : String(error)
+  console.error(message)
+  return mkdir(directory, { recursive: true, mode: 0o700 }).then(() =>
+    appendFile(join(directory, 'nagi-errors.log'), new Date().toISOString() + ' ' + message + '\n', { mode: 0o600 })
+  ).catch(() => undefined)
+}
+
+process.on('uncaughtException', (error) => {
+  void logError(error).finally(() => app.exit(1))
+})
+process.on('unhandledRejection', (error) => { void logError(error) })
+
+
+const areaSchema = z.object({
+  x: z.number().int().min(0),
+  y: z.number().int().min(0),
+  width: z.number().int().positive(),
+  height: z.number().int().positive()
+})
+const preferencesSchema = z.object({
+  temporary_start_url: z.union([z.literal(''), webUrl]),
+  personal_start_extension: z.uuid().optional(),
+  theme: z.enum(['system', 'light', 'dark']).default('system')
+})
+const preferencesPatchSchema = z.strictObject({
+  temporary_start_url: preferencesSchema.shape.temporary_start_url.optional(),
+  theme: z.enum(['system', 'light', 'dark']).optional(),
+  personal_start_extension: z.uuid().nullish()
+})
+
+async function getToken() {
+  const file = join(directory, 'mcp.token')
+  try {
+    const existing = (await readFile(file, 'utf8')).trim()
+    if (!/^[a-f0-9]{64}$/.test(existing)) throw new Error('Invalid Nagi MCP token.')
+    return existing
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    const secret = randomBytes(32).toString('hex')
+    await writeFile(file, secret, { mode: 0o600, flag: 'wx' })
+    return secret
+  }
+}
+
+async function run() {
+  await mkdir(directory, { recursive: true, mode: 0o700 })
+  const preferencesFile = join(directory, 'preferences.json')
+  let preferences: DesktopPreferences = {
+    temporary_start_url: '',
+    theme: 'system'
+  }
+  try {
+    const parsed = preferencesSchema.safeParse(JSON.parse(await readFile(preferencesFile, 'utf8')))
+    if (parsed.success) preferences = parsed.data
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') logError(error)
+  }
+  nativeTheme.themeSource = preferences.theme
+  readyFile = join(directory, 'nagi-ready.json')
+  await unlink(readyFile).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error
+  })
+  const profiles = new Profiles(join(directory, 'profiles.json'))
+  await profiles.load()
+  const extensionStore = new ExtensionStore(directory)
+  await extensionStore.load()
+  const personalStartExtension = () => extensionStore.enabled()
+    .find(item => item.id === preferences.personal_start_extension && item.new_tab)?.dir
+  const toInstalledInfo = (item: InstalledExtension): InstalledExtensionInfo => ({
+    id: item.id, name: item.name, version: item.version, enabled: item.enabled, pinned: item.pinned,
+    ...(item.icon_data_url ? { icon_data_url: item.icon_data_url } : {}),
+    ...(item.popup ? { has_popup: true } : {}),
+    ...(item.options ? { has_options: true } : {}),
+    ...(item.new_tab ? { has_new_tab: true } : {})
+  })
+  const enrichExtension = (ext: BrowserExtension): BrowserExtension => {
+    const stored = ext.path ? extensionStore.findByDir(ext.path) : undefined
+    if (!stored) return ext
+    return {
+      ...ext,
+      name: stored.name,
+      store_id: stored.id,
+      pinned: stored.pinned,
+      ...(stored.icon_data_url ? { icon_data_url: stored.icon_data_url } : {})
+    }
+  }
+  function createWindow(seat = false) {
+    const host = new BrowserWindow({
+      ...(seat ? { width: 1280, height: 860, minWidth: 740, minHeight: 520 } : overviewWindowOptions()),
+      show: false, title: 'NAGI', backgroundColor: process.platform === 'darwin' ? '#00000000' : '#18202d',
+      ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const, vibrancy: 'under-window' as const,
+        visualEffectState: 'active' as const, trafficLightPosition: { x: 16, y: seat ? 15 : 18 } } : {}),
+      webPreferences: {
+        sandbox: true, contextIsolation: true, nodeIntegration: false, preload: join(__dirname, '../preload/index.js')
+      }
+    })
+    host.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    host.webContents.on('will-navigate', (event) => event.preventDefault())
+    let retryAfter = 0
+    host.webContents.on('render-process-gone', (_event, { reason, exitCode }) => {
+      if (quitting || host.isDestroyed() || reason === 'clean-exit') return
+      const now = Date.now()
+      if (now < retryAfter) {
+        void logError(new Error(`Desktop renderer exited again (${reason}, ${exitCode}).`))
+        return
+      }
+      retryAfter = now + 15_000
+      setImmediate(() => {
+        if (!quitting && !host.isDestroyed() && host.webContents.isCrashed()) {
+          void loadWindow(host).catch(logError)
+        }
+      })
+    })
+    return host
+  }
+  const window = desk = createWindow()
+  const setOverviewSettingsOpen = overviewSettingsLayout(window)
+  type SeatContext = { slotId: string; pageId: string } | null
+  type PopoverContext =
+    | { popover: 'extensions'; slotId: string; pageId: string }
+    | { popover: 'downloads' }
+    | { popover: 'viewport'; slotId: string; pageId: string }
+  type PopoverEntry = { window: BrowserWindow; parent: BrowserWindow; context: PopoverContext }
+  const desktopWindows = new Map<BrowserWindow, SeatContext>([[window, null]])
+  const seatWindows = new Map<string, { host: BrowserWindow; loaded: Promise<void>; attachToOverview: boolean }>()
+  const extensionPopups = new Map<BrowserWindow, { window: BrowserWindow; extensionId: string }>()
+  const toolbarPopovers = new Map<BrowserWindow, PopoverEntry>()
+  const popoverByWindow = new Map<BrowserWindow, PopoverEntry>()
+  const closeToolbarPopover = (host: BrowserWindow) => {
+    const active = toolbarPopovers.get(host)
+    if (!active) return
+    toolbarPopovers.delete(host)
+    popoverByWindow.delete(active.window)
+    if (!active.window.isDestroyed()) active.window.destroy()
+  }
+  const closeExtensionPopup = (host: BrowserWindow) => {
+    closeToolbarPopover(host)
+    const active = extensionPopups.get(host)
+    if (!active) return
+    extensionPopups.delete(host)
+    if (!active.window.isDestroyed()) active.window.destroy()
+  }
+  const broadcastExtensions = () => {
+    for (const host of [...desktopWindows.keys(), ...popoverByWindow.keys()]) {
+      if (!host.isDestroyed() && !host.webContents.isDestroyed()) host.webContents.send('desk:extensions-changed')
+    }
+  }
+  const resolvedTheme = (): 'light' | 'dark' => nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
+  const broadcastTheme = () => {
+    const theme = resolvedTheme()
+    for (const host of [...desktopWindows.keys(), ...popoverByWindow.keys()]) {
+      if (!host.isDestroyed() && !host.webContents.isDestroyed()) host.webContents.send('desk:theme', theme)
+    }
+  }
+  nativeTheme.on('updated', broadcastTheme)
+  const refresh = () => {
+    for (const host of desktopWindows.keys()) {
+      if (!host.isDestroyed() && !host.webContents.isDestroyed()) host.webContents.send('desk:change', service.snapshot(true, host))
+    }
+    for (const entry of popoverByWindow.values()) {
+      if (entry.context.popover === 'viewport' && !entry.window.isDestroyed() && !entry.window.webContents.isDestroyed()) {
+        entry.window.webContents.send('desk:change', service.snapshot(true, entry.parent))
+      }
+    }
+  }
+  const bridge = harness = new Harness()
+  await bridge.listen()
+  const service = slots = new Slots(profiles, window, refresh, bridge, isolated ? process.env.NAGI_FIXTURE_ORIGIN : undefined)
+  const recordingDirectory = (() => {
+    try {
+      return join(app.getPath('downloads'), 'Nagi Recordings')
+    } catch {
+      return join(directory, 'recordings')
+    }
+  })()
+  const recordingManager = recordings = new RecordingManager(recordingDirectory, shell)
+  let preferenceWrite = Promise.resolve()
+  function savePreferences(patch: DesktopPreferencesPatch) {
+    const save = preferenceWrite.then(async () => {
+      const next = preferencesSchema.parse({
+        temporary_start_url: patch.temporary_start_url ?? preferences.temporary_start_url,
+        theme: patch.theme ?? preferences.theme,
+        personal_start_extension: patch.personal_start_extension === null
+          ? undefined : patch.personal_start_extension ?? preferences.personal_start_extension
+      })
+      if (patch.personal_start_extension && !extensionStore.enabled().some(
+        item => item.id === patch.personal_start_extension && item.new_tab)) {
+        throw new Error('请选择已启用且提供新标签页的浏览器扩展。')
+      }
+      const temp = preferencesFile + '.' + randomBytes(6).toString('hex')
+      try {
+        await writeFile(temp, JSON.stringify(next, null, 2), { mode: 0o600 })
+        await rename(temp, preferencesFile)
+      } finally {
+        await unlink(temp).catch(() => undefined)
+      }
+      preferences = next
+      nativeTheme.themeSource = next.theme
+      broadcastTheme()
+      if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('desk:preferences-changed', next)
+      return { ...next }
+    })
+    preferenceWrite = save.then(() => undefined, () => undefined)
+    return save
+  }
+
+  let extensionChanges = Promise.resolve()
+  function changeExtensions<T>(change: () => Promise<T>, reload: boolean) {
+    const result = extensionChanges.then(async () => {
+      const value = await change()
+      const failed = reload
+        ? await service.syncPersonalExtensions(extensionStore.enabled().map(item => item.dir))
+        : new Set<string>()
+      broadcastExtensions()
+      return { value, failed }
+    })
+    extensionChanges = result.then(() => undefined, () => undefined)
+    return result
+  }
+  async function installExtension(path: string) {
+    const { value, failed } = await changeExtensions(() => extensionStore.installFromPath(path), true)
+    if (failed.has(value.dir)) throw new Error('扩展已存入设置，但有个人浏览窗口无法载入。')
+    return value
+  }
+  async function pickExtension(owner: BrowserWindow) {
+    const picked = await dialog.showOpenDialog(owner, {
+      title: '安装 Chrome 扩展',
+      message: '选择已下载的 .crx / .zip 扩展包，或已解压的扩展文件夹',
+      properties: ['openFile', 'openDirectory'],
+      filters: [{ name: 'Chrome 扩展', extensions: ['crx', 'zip'] }]
+    })
+    return picked.canceled || !picked.filePaths[0] ? null : toInstalledInfo(await installExtension(picked.filePaths[0]))
+  }
+  async function importExtension(matches: (candidate: Awaited<ReturnType<typeof discoverChromeExtensions>>[number]) => boolean) {
+    const match = (await discoverChromeExtensions()).find(matches)
+    if (!match) throw new Error('未找到该 Chrome 扩展目录。')
+    return toInstalledInfo(await installExtension(match.path))
+  }
+  async function updateExtension(id: string, patch: ExtensionSettingsPatch) {
+    if (patch.enabled === undefined && patch.pinned === undefined) throw new Error('请指定扩展的启用或固定状态。')
+    const { value, failed } = await changeExtensions(() => extensionStore.update(id, patch), patch.enabled !== undefined)
+    const installed = value.find(item => item.id === id)
+    if (installed && failed.has(installed.dir)) throw new Error('扩展已启用，但有个人浏览窗口无法载入。')
+    return value.map(toInstalledInfo)
+  }
+  async function removeExtension(id: string) {
+    const { value } = await changeExtensions(() => extensionStore.remove(id), true)
+    return value.map(toInstalledInfo)
+  }
+  const toolExtension = ({ icon_data_url: _icon, ...item }: InstalledExtensionInfo) => item
+  const settingsSnapshot = () => ({
+    theme: preferences.theme,
+    resolved_theme: resolvedTheme(),
+    startup_url: preferences.temporary_start_url || null,
+    startup_extension_id: preferences.personal_start_extension ?? null,
+    startup_extension_active: Boolean(personalStartExtension()),
+    browser_extensions: extensionStore.list().map(toInstalledInfo).map(toolExtension),
+    mcp: { url: listener?.url }
+  })
+  const token = await getToken()
+  const port = macPolicy?.port ?? z.coerce.number().int().min(0).max(65535).parse(process.env.NAGI_MCP_PORT ?? '47136')
+  wosConfigReader.watch(state => service.setWosConfigAccess(state))
+  const wosLogin = await trustedWosLoginPath(directory, macPolicy ? undefined : process.env.NAGI_WOS_LOGIN_CONFIG)
+  const pendingRecordingCommands = new Map<string, {
+    resolve: (value: unknown) => void
+    reject: (reason?: unknown) => void
+    timer: NodeJS.Timeout
+  }>()
+  const recordingReadyWindows = new WeakSet<BrowserWindow>()
+  const recordingReadyWaiters = new Map<BrowserWindow, Set<() => void>>()
+  ipcMain.on('desk:recording-ready', (event) => {
+    const host = BrowserWindow.fromWebContents(event.sender)
+    if (!host || !desktopWindows.has(host) || event.sender !== host.webContents || event.senderFrame !== host.webContents.mainFrame) return
+    recordingReadyWindows.add(host)
+    const waiters = recordingReadyWaiters.get(host)
+    if (waiters) {
+      recordingReadyWaiters.delete(host)
+      for (const notify of waiters) notify()
+    }
+  })
+  const waitForRecordingReady = (host: BrowserWindow, timeoutMs = 5_000) => {
+    if (host.isDestroyed() || host.webContents.isDestroyed()) {
+      return Promise.reject(new Error('录制目标窗口不可用。'))
+    }
+    if (recordingReadyWindows.has(host)) return Promise.resolve()
+    return new Promise<void>((resolveReady, rejectReady) => {
+      const waiters = recordingReadyWaiters.get(host) ?? new Set<() => void>()
+      recordingReadyWaiters.set(host, waiters)
+      const onReady = () => {
+        clearTimeout(timer)
+        waiters.delete(onReady)
+        if (waiters.size === 0) recordingReadyWaiters.delete(host)
+        resolveReady()
+      }
+      const timer = setTimeout(() => {
+        waiters.delete(onReady)
+        if (waiters.size === 0) recordingReadyWaiters.delete(host)
+        rejectReady(new Error('等待窗口录制模块就绪超时。'))
+      }, timeoutMs)
+      waiters.add(onReady)
+    })
+  }
+  let openSeatWindow!: (
+    slotId: string,
+    pageId: string,
+    takeOver: boolean,
+    caller: BrowserWindow,
+    showMode?: 'auto' | 'inactive'
+  ) => Promise<void>
+  const dispatchRecordingCommand = (
+    host: BrowserWindow,
+    command: { action: 'start'; target: RecordingTarget } | { action: 'stop'; recording_id?: string }
+  ) => {
+    if (host.isDestroyed() || host.webContents.isDestroyed()) {
+      return Promise.reject(new Error('录制目标窗口不可用。'))
+    }
+    const request_id = randomUUID()
+    return new Promise<unknown>((resolveCmd, rejectCmd) => {
+      const timer = setTimeout(() => {
+        pendingRecordingCommands.delete(request_id)
+        rejectCmd(new Error('等待窗口录制响应超时。'))
+      }, 15_000)
+      pendingRecordingCommands.set(request_id, { resolve: resolveCmd, reject: rejectCmd, timer })
+      host.webContents.send('desk:recording-command', { ...command, request_id })
+    })
+  }
+
+  listener = await listenMcp(service, bridge, port, token, {
+    snapshot: settingsSnapshot,
+    save: async patch => { await savePreferences(patch); return settingsSnapshot() },
+    workflows: async () => ({ directory: await workflowDirectory(), tools: await listWorkflowPlugins(directory) }),
+    chromeExtensions: async () => ({
+      extensions: (await discoverChromeExtensions()).map(({ chrome_id, name, version }) => ({ chrome_id, name, version }))
+    }),
+    installExtension: async id => {
+      const item = id ? await importExtension(candidate => candidate.chrome_id === id) : await pickExtension(window)
+      return { extension: item ? toolExtension(item) : null }
+    },
+    updateExtension: async (id, patch) => ({ extensions: (await updateExtension(id, patch)).map(toolExtension) }),
+    removeExtension: async id => ({ extensions: (await removeExtension(id)).map(toolExtension) })
+  }, wosLogin, {
+    start: async ({ target, slot_id, page_id, label }) => {
+      if (target === 'overview') {
+        await waitForRecordingReady(window)
+        const started = await dispatchRecordingCommand(window, {
+          action: 'start',
+          target: { kind: 'window', label: label ?? '总览' }
+        })
+        return { target, ...(started as Record<string, unknown>) }
+      }
+      if (!slot_id) throw new Error('录制席位或页面时必须提供 slot_id。')
+      const snapshot = service.snapshot(true)
+      const slotInfo = snapshot.slots.find((item) => item.slot_id === slot_id)
+      if (!slotInfo) throw new Error('指定的席位未在运行中。')
+      const root = slotInfo.pages.find((item) => !item.opener_id) ?? slotInfo.pages[0]
+      const resolvedPageId = page_id ?? root?.page_id
+      if (!resolvedPageId) throw new Error('该席位没有可录制的页面。')
+      if (target === 'seat_window') {
+        let seat = seatWindows.get(slot_id)
+        let freshlyOpened = false
+        if (!seat || seat.host.isDestroyed()) {
+          await openSeatWindow(slot_id, resolvedPageId, false, window, 'inactive')
+          seat = seatWindows.get(slot_id)
+          freshlyOpened = true
+        }
+        if (!seat || seat.host.isDestroyed()) {
+          throw new Error('无法打开席位窗口用于录制。')
+        }
+        await waitForRecordingReady(seat.host)
+        if (freshlyOpened) {
+          await new Promise((resolveDelay) => setTimeout(resolveDelay, 420))
+        }
+        const started = await dispatchRecordingCommand(seat.host, {
+          action: 'start',
+          target: { kind: 'window', label: label ?? `${slotInfo.profile_id}-窗口` }
+        })
+        return { target, slot_id, page_id: resolvedPageId, ...(started as Record<string, unknown>) }
+      }
+      await waitForRecordingReady(window)
+      const started = await dispatchRecordingCommand(window, {
+        action: 'start',
+        target: { kind: 'page', slotId: slot_id, pageId: resolvedPageId, label: label ?? slotInfo.profile_id }
+      })
+      return { target, slot_id, page_id: resolvedPageId, ...(started as Record<string, unknown>) }
+    },
+    stop: async (recordingId) => {
+      const found = recordingManager.findActive(recordingId)
+      if (!found) throw new Error(recordingId ? '未找到指定的活跃录制会话。' : '当前没有进行中的录制。')
+      return dispatchRecordingCommand(found.owner, { action: 'stop', recording_id: found.id })
+    },
+    list: () => recordingManager.listActive()
+  })
+  if (wosLogin) service.watchWosAssignments(wosAssignmentSource(wosLogin))
+  const connection = { url: listener.url, token }
+
+  function handle(channel: string, action: (host: BrowserWindow, ...args: unknown[]) => unknown) {
+    ipcMain.handle('desk:' + channel, (event, ...args: unknown[]) => {
+      const host = BrowserWindow.fromWebContents(event.sender)
+      if (!host || (!desktopWindows.has(host) && !popoverByWindow.has(host)) ||
+          event.sender !== host.webContents || event.senderFrame !== host.webContents.mainFrame) {
+        throw new Error('Untrusted desktop caller.')
+      }
+      return action(host, ...args)
+    })
+  }
+
+  function area(host: BrowserWindow, value: unknown): Area {
+    const region = areaSchema.parse(value)
+    const bounds = host.getContentBounds()
+    if (region.x + region.width > bounds.width + 2 || region.y + region.height > bounds.height + 2) {
+      throw new Error('The takeover region is outside the management window.')
+    }
+    return region
+  }
+
+  const targetFor = (host: BrowserWindow, slot: unknown, page: unknown) => {
+    const target = pageTarget.parse({ slot_id: slot, page_id: page })
+    const popover = popoverByWindow.get(host)
+    if (popover) {
+      if (popover.context.popover !== 'extensions' || popover.context.slotId !== target.slot_id) {
+        throw new Error('Page is outside this popover window.')
+      }
+      return target
+    }
+    const context = desktopWindows.get(host)
+    if (context && context.slotId !== target.slot_id) throw new Error('Page is outside this seat window.')
+    return target
+  }
+  function loadWindow(host: BrowserWindow) {
+    return process.env.ELECTRON_RENDERER_URL && !app.isPackaged
+      ? host.loadURL(process.env.ELECTRON_RENDERER_URL) : host.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+  const windowArea = (host: Electron.BaseWindow) => {
+    const { width, height } = host.getContentBounds()
+    return browserPageBounds(width, height)
+  }
+
+  function fitSeatWindow(host: BrowserWindow, frame: Electron.Size, overview?: BrowserWindow) {
+    if (host.isFullScreen() || host.isMaximized()) return
+    const outer = host.getBounds()
+    const content = host.getContentBounds()
+    const overviewBounds = overview?.getBounds()
+    const workArea = screen.getDisplayMatching(overviewBounds ?? outer).workArea
+    const { bounds, aspectRatio } = planSeatWindow(frame, workArea, {
+      width: Math.max(0, outer.width - content.width),
+      height: Math.max(0, outer.height - content.height)
+    }, { overview: overviewBounds, current: overviewBounds ? undefined : outer })
+    host.setMinimumSize(0, 0)
+    host.setAspectRatio(aspectRatio, browserChromeSize)
+    host.setBounds(bounds)
+  }
+
+  const toDownloadInfo = ({ id, filename, received_bytes, total_bytes, state, extension, installation }: DownloadRecord): DownloadInfo => ({
+    id, filename, received_bytes, total_bytes, state, extension, installation
+  })
+  const downloads = new DownloadManager(
+    process.env.NAGI_DOWNLOADS_DIR ? resolve(process.env.NAGI_DOWNLOADS_DIR) : app.getPath('downloads'),
+    () => {
+      const snapshot = downloads.list().map(toDownloadInfo)
+      for (const host of [...desktopWindows.keys(), ...popoverByWindow.keys()]) {
+        if (!host.isDestroyed() && !host.webContents.isDestroyed()) host.webContents.send('desk:downloads', snapshot)
+      }
+    }
+  )
+
+  app.on('web-contents-created', (_event, contents) => {
+    downloads.attachSession(contents.session, (wc) => service.isHumanControlledWebContents(wc))
+    contents.on('context-menu', (_event, params) => {
+      const target = service.humanPageFor(contents)
+      if (!target) return
+      const { host, slotId, pageId } = target
+      showPageMenu(service, contents, params,
+        (url) => service.openHumanTab(host, slotId, pageId, url, windowArea(host)), logError)
+    })
+  })
+
+  handle('context', (host): DesktopContext => popoverByWindow.get(host)?.context ?? desktopWindows.get(host) ?? null)
+  handle('state', (host) => service.snapshot(true, popoverByWindow.get(host)?.parent ?? host))
+  handle('workflow-plugins', (host) => {
+    if (host !== window) throw new Error('请从静航设置打开工作流工具。')
+    return listWorkflowPlugins(directory)
+  })
+  handle('workflow-directory', async (host) => {
+    if (host !== window) throw new Error('请从静航设置打开工作流工具。')
+    if (await shell.openPath(await workflowDirectory())) throw new Error('无法打开工作流目录。')
+  })
+  handle('resolved-theme', () => resolvedTheme())
+  handle('preferences', (host) => {
+    if (host !== window) throw new Error('Open settings in the seat overview.')
+    return { ...preferences }
+  })
+  handle('settings-layout', (host, rawOpen) => {
+    if (host !== window) throw new Error('Open settings in the seat overview.')
+    return setOverviewSettingsOpen(z.boolean().parse(rawOpen))
+  })
+  handle('save-preferences', (host, raw) => {
+    if (host !== window) throw new Error('Open settings in the seat overview.')
+    return savePreferences(preferencesPatchSchema.parse(raw))
+  })
+  handle('connection', (host) => {
+    if (host !== window) throw new Error('Open settings in the seat overview.')
+    return { url: connection.url }
+  })
+  handle('copy-connection', (host) => {
+    if (host !== window) throw new Error('Open settings in the seat overview.')
+    clipboard.writeText('[mcp_servers.nagi]\nurl = "' + connection.url +
+      '"\nhttp_headers = { Authorization = "Bearer ' + connection.token + '" }')
+  })
+  handle('extensions', (host, id) => {
+    const slotId = slotTarget.parse({ slot_id: id }).slot_id
+    const popover = popoverByWindow.get(host)
+    if (popover) {
+      if (popover.context.popover !== 'extensions' || popover.context.slotId !== slotId) {
+        throw new Error('Open settings in the seat overview.')
+      }
+    } else {
+      const context = desktopWindows.get(host)
+      if (host !== window && context?.slotId !== slotId) throw new Error('Open settings in the seat overview.')
+    }
+    return service.extensions(slotId).map(enrichExtension).sort((left, right) => left.name.localeCompare(right.name))
+  })
+  handle('installed-extensions', (host) => {
+    if (host !== window) throw new Error('Open settings in the seat overview.')
+    return extensionStore.list().map(toInstalledInfo)
+  })
+  handle('pick-install-extension', async (host) => {
+    const popover = popoverByWindow.get(host)
+    if (host !== window && popover?.context.popover !== 'extensions') {
+      throw new Error('Open settings in the seat overview.')
+    }
+    const owner = popover?.parent ?? host
+    if (popover) closeToolbarPopover(popover.parent)
+    return pickExtension(owner)
+  })
+  handle('discover-chrome-extensions', (host) => {
+    if (host !== window) throw new Error('Open settings in the seat overview.')
+    return discoverChromeExtensions()
+  })
+  handle('import-chrome-extension', async (host, candidatePath) => {
+    if (host !== window) throw new Error('Open settings in the seat overview.')
+    const requested = z.string().min(1).parse(candidatePath)
+    return importExtension(candidate => candidate.path === requested)
+  })
+  handle('toggle-extension', async (host, id, enabled) => {
+    if (host !== window) throw new Error('Open settings in the seat overview.')
+    return updateExtension(z.string().min(1).parse(id), { enabled: z.boolean().parse(enabled) })
+  })
+  handle('pin-extension', async (host, id, pinned) => {
+    const popover = popoverByWindow.get(host)
+    if (host !== window && popover?.context.popover !== 'extensions') {
+      throw new Error('Open settings in the seat overview.')
+    }
+    return updateExtension(z.string().min(1).parse(id), { pinned: z.boolean().parse(pinned) })
+  })
+  handle('remove-extension', async (host, id) => {
+    if (host !== window) throw new Error('Open settings in the seat overview.')
+    return removeExtension(z.string().min(1).parse(id))
+  })
+  handle('start', (host, request) => {
+    if (host !== window) throw new Error('Open the seat overview to start a seat.')
+    return service.start(startSchema.parse(request))
+  })
+  handle('start-personal', (host, rawUrl) => {
+    if (host !== window) throw new Error('Open the seat overview to open a browser.')
+    const parsedUrl = rawUrl === undefined || rawUrl === '' ? undefined : webUrl.parse(rawUrl)
+    return service.startPersonal(parsedUrl ?? (preferences.temporary_start_url || undefined),
+      extensionStore.enabled().map((ext) => ext.dir), parsedUrl ? undefined : personalStartExtension())
+  })
+  handle('stop', (host, id) => {
+    if (host !== window) throw new Error('Open the seat overview to stop a seat.')
+    return service.stop(slotTarget.parse({ slot_id: id }).slot_id)
+  })
+  let readingThumbnail = false
+  const frameReads = new Set<string>()
+  handle('view-frame', async (host, slot, page, thumbnail) => {
+    const target = targetFor(host, slot, page)
+    const isThumbnail = thumbnail === true
+    if (isThumbnail ? host !== window : !desktopWindows.get(host)) return null
+    if (!host.isVisible() || host.isMinimized() || frameReads.has(target.page_id) || (isThumbnail && readingThumbnail)) return null
+    if (isThumbnail) readingThumbnail = true
+    frameReads.add(target.page_id)
+    try {
+      const { geometry, data } = await service.page(target.slot_id, target.page_id).screenshot()
+      if (!isThumbnail) return `data:image/png;base64,${data}`
+      const image = nativeImage.createFromBuffer(Buffer.from(data, 'base64'))
+        .resize({ width: Math.min(360, geometry.width), quality: 'good' })
+      return `data:image/jpeg;base64,${image.toJPEG(80).toString('base64')}`
+    } finally {
+      frameReads.delete(target.page_id)
+      if (isThumbnail) readingThumbnail = false
+    }
+  })
+  openSeatWindow = async (slot_id, page_id, takeOver, caller, showMode = 'auto') => {
+    const target = service.page(slot_id, page_id)
+    if (!target.ready) throw new Error('页面暂不可用')
+    const personalTakeover = takeOver && service.isPersonal(slot_id)
+    let seat = seatWindows.get(slot_id)
+    if (!seat) {
+      const host = createWindow(true)
+      desktopWindows.set(host, { slotId: slot_id, pageId: page_id })
+      let closing = false
+      host.on('close', (event) => {
+        closeExtensionPopup(host)
+        if (quitting) return
+        event.preventDefault()
+        if (closing) return
+        closing = true
+        void service.release(host).catch(logError).finally(() => { if (!host.isDestroyed()) host.destroy() })
+      })
+      host.on('closed', () => {
+        closeExtensionPopup(host)
+        void recordingManager.flushForWindow(host).catch(logError)
+        desktopWindows.delete(host)
+        if (seatWindows.get(slot_id)?.host === host) seatWindows.delete(slot_id)
+      })
+      const syncSeatBounds = () => {
+        if (host.isDestroyed()) return
+        closeExtensionPopup(host)
+        void service.resize(windowArea(host), host).catch(logError)
+      }
+      host.on('resize', syncSeatBounds)
+      host.on('maximize', syncSeatBounds)
+      host.on('unmaximize', syncSeatBounds)
+      host.on('enter-full-screen', syncSeatBounds)
+      host.on('leave-full-screen', syncSeatBounds)
+      seat = { host, loaded: loadWindow(host), attachToOverview: !personalTakeover }
+      seatWindows.set(slot_id, seat)
+    }
+    const { host } = seat
+    try { await seat.loaded } catch (error) {
+      if (!host.isDestroyed()) host.destroy()
+      throw error
+    }
+    if (host.isDestroyed()) return
+    if (!service.snapshot(true, host).takeover) {
+      if (!personalTakeover) {
+        const frame = takeOver ? target.viewportState() : await target.verifiedViewport().catch(() => target.viewport)
+        if (host.isDestroyed()) return
+        seat.attachToOverview = true
+        fitSeatWindow(host, frame, caller)
+      }
+      if (takeOver) {
+        await service.takeover(slot_id, page_id, windowArea(host), host)
+        if (!host.isDestroyed()) host.setAspectRatio(0)
+      }
+    }
+    if (host.isDestroyed()) return
+    if (showMode === 'inactive') {
+      host.showInactive()
+      void service.resize(windowArea(host), host).catch(logError)
+    } else if (caller.isFocused()) {
+      host.show()
+      void service.resize(windowArea(host), host).catch(logError)
+      const active = service.snapshot(true, host).takeover
+      if (takeOver && active) {
+        const activePage = service.page(active.slot_id, active.page_id)
+        if (activePage.contents.getURL() !== 'about:blank') activePage.contents.focus()
+      }
+    } else if (caller.isVisible()) {
+      host.showInactive()
+      void service.resize(windowArea(host), host).catch(logError)
+    }
+  }
+  handle('open-seat', async (caller, slot, page, takeOver) => {
+    if (caller !== window) throw new Error('Open the seat overview to open another seat.')
+    const { slot_id, page_id } = targetFor(caller, slot, page)
+    if (typeof takeOver !== 'boolean') throw new Error('页面暂不可用')
+    await openSeatWindow(slot_id, page_id, takeOver, caller)
+  })
+  handle('close-seat', (host) => { if (host !== window) host.close() })
+  const tabClosures = new WeakSet<BrowserWindow>()
+  handle('close-tab', async (host, slot, page) => {
+    if (!desktopWindows.get(host) || tabClosures.has(host)) return null
+    const target = targetFor(host, slot, page)
+    const tab = service.page(target.slot_id, target.page_id)
+    tabClosures.add(host)
+    try {
+      if (!service.isPersonal(target.slot_id)) {
+        const { response } = await dialog.showMessageBox(host, {
+          type: 'warning', title: '关闭 AI 标签页',
+          message: '关闭这个 AI 标签页？',
+          detail: `「${(tab.state().title || '当前标签页').slice(0, 100)}」中的未保存内容可能丢失，自动化任务也可能中断。`,
+          buttons: ['取消', '关闭标签页'], defaultId: 0, cancelId: 0, noLink: true
+        })
+        if (response !== 1 || host.isDestroyed()) return null
+      }
+      const next = await service.closeDesktopTab(host, target.slot_id, tab, windowArea(host))
+      if (!host.isDestroyed() && !service.snapshot(true, host).slots.some((item) => item.slot_id === target.slot_id)) {
+        host.close()
+      }
+      return next
+    } finally {
+      tabClosures.delete(host)
+    }
+  })
+  handle('open-blank-tab', (host, slot, page, region) => {
+    const target = targetFor(host, slot, page)
+    return service.openHumanBlankTab(host, target.slot_id, target.page_id, area(host, region), personalStartExtension())
+  })
+  const lastClosedPopup = new WeakMap<BrowserWindow, { extensionId: string; at: number }>()
+  async function openExtensionPopup(host: BrowserWindow, slotId: string, pageId: string, extensionId: string, anchorX?: number) {
+    const existing = extensionPopups.get(host)
+    if (existing) {
+      closeExtensionPopup(host)
+      if (existing.extensionId === extensionId) return
+    }
+    const recent = lastClosedPopup.get(host)
+    if (recent && recent.extensionId === extensionId && Date.now() - recent.at < 260) {
+      lastClosedPopup.delete(host)
+      return
+    }
+    const target = service.extensionPopupTarget(host, slotId, pageId, extensionId)
+    if (!target.popupUrl) {
+      if (target.optionsUrl) {
+        await service.openHumanExtensionPage(host, slotId, pageId, extensionId, 'options', windowArea(host))
+      }
+      return
+    }
+    const hostBounds = host.getContentBounds()
+    const width = 400
+    const height = 560
+    const desiredRight = anchorX !== undefined ? hostBounds.x + Math.round(anchorX) : hostBounds.x + hostBounds.width - 14
+    const x = Math.max(hostBounds.x + 8, Math.min(desiredRight - width, hostBounds.x + hostBounds.width - width - 8))
+    const y = hostBounds.y + browserToolbarHeight + 4
+    const popup = new BrowserWindow({
+      parent: host,
+      width,
+      height,
+      x,
+      y,
+      minWidth: 300,
+      minHeight: 240,
+      maxWidth: 640,
+      maxHeight: 760,
+      frame: false,
+      resizable: true,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      hasShadow: true,
+      roundedCorners: true,
+      show: false,
+      backgroundColor: '#161a24',
+      webPreferences: {
+        session: target.session,
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        webSecurity: true
+      }
+    })
+    extensionPopups.set(host, { window: popup, extensionId })
+    popup.webContents.setWindowOpenHandler(({ url }) => {
+      closeExtensionPopup(host)
+      if (webUrl.safeParse(url).success) {
+        void service.openHumanTab(host, slotId, pageId, url, windowArea(host)).catch(logError)
+      } else if (url.startsWith('chrome-extension://')) {
+        void service.openHumanExtensionUrl(host, slotId, pageId, url, windowArea(host)).catch(logError)
+      }
+      return { action: 'deny' }
+    })
+    popup.webContents.on('before-input-event', (_event, input) => {
+      if (input.key === 'Escape') closeExtensionPopup(host)
+    })
+    popup.on('blur', () => {
+      lastClosedPopup.set(host, { extensionId, at: Date.now() })
+      closeExtensionPopup(host)
+    })
+    popup.on('closed', () => {
+      if (extensionPopups.get(host)?.window === popup) extensionPopups.delete(host)
+    })
+    try {
+      await popup.loadURL(target.popupUrl)
+    } catch (error) {
+      closeExtensionPopup(host)
+      throw error
+    }
+    if (!popup.isDestroyed() && !host.isDestroyed()) {
+      popup.show()
+      popup.focus()
+    }
+  }
+
+  const lastClosedPopover = new WeakMap<BrowserWindow, { kind: PopoverContext['popover']; at: number }>()
+  async function openToolbarPopover(host: BrowserWindow, context: PopoverContext, anchorX?: number) {
+    const kind = context.popover
+    const existing = toolbarPopovers.get(host)
+    if (existing) {
+      closeToolbarPopover(host)
+      if (existing.context.popover === kind) return
+    }
+    const recent = lastClosedPopover.get(host)
+    if (recent && recent.kind === kind && Date.now() - recent.at < 260) {
+      lastClosedPopover.delete(host)
+      return
+    }
+    closeExtensionPopup(host)
+    const hostBounds = host.getContentBounds()
+    const width = kind === 'viewport' ? 236 : 356
+    const height = kind === 'viewport' ? 124 : 220
+    const desiredRight = anchorX !== undefined ? hostBounds.x + Math.round(anchorX) : hostBounds.x + hostBounds.width - 14
+    const x = Math.max(hostBounds.x + 8, Math.min(desiredRight - width, hostBounds.x + hostBounds.width - width - 8))
+    const y = hostBounds.y + browserToolbarHeight + 6
+    const popover = new BrowserWindow({
+      parent: host,
+      width,
+      height,
+      x,
+      y,
+      frame: false,
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      hasShadow: true,
+      roundedCorners: true,
+      show: false,
+      backgroundColor: nativeTheme.shouldUseDarkColors ? '#14161b' : '#ffffff',
+      webPreferences: {
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        preload: join(__dirname, '../preload/index.js')
+      }
+    })
+    popover.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    popover.webContents.on('will-navigate', (event) => event.preventDefault())
+    const entry: PopoverEntry = { window: popover, parent: host, context }
+    toolbarPopovers.set(host, entry)
+    popoverByWindow.set(popover, entry)
+    popover.webContents.on('before-input-event', (_event, input) => {
+      if (input.key === 'Escape') closeToolbarPopover(host)
+    })
+    popover.on('blur', () => {
+      lastClosedPopover.set(host, { kind, at: Date.now() })
+      closeToolbarPopover(host)
+    })
+    popover.on('closed', () => {
+      if (toolbarPopovers.get(host)?.window === popover) toolbarPopovers.delete(host)
+      popoverByWindow.delete(popover)
+    })
+    try {
+      await loadWindow(popover)
+    } catch (error) {
+      closeToolbarPopover(host)
+      throw error
+    }
+    if (!popover.isDestroyed() && !host.isDestroyed()) {
+      popover.show()
+      popover.focus()
+    }
+  }
+
+  handle('open-extensions-popover', async (host, slot, page, anchorX) => {
+    if (popoverByWindow.has(host)) return
+    const target = targetFor(host, slot, page)
+    await openToolbarPopover(
+      host,
+      { popover: 'extensions', slotId: target.slot_id, pageId: target.page_id },
+      z.number().finite().optional().parse(anchorX)
+    )
+  })
+  handle('open-downloads-popover', async (host, anchorX) => {
+    if (popoverByWindow.has(host)) return
+    await openToolbarPopover(
+      host,
+      { popover: 'downloads' },
+      z.number().finite().optional().parse(anchorX)
+    )
+  })
+  handle('open-viewport-popover', async (host, slot, page, anchorX) => {
+    if (popoverByWindow.has(host)) return
+    const target = targetFor(host, slot, page)
+    await openToolbarPopover(
+      host,
+      { popover: 'viewport', slotId: target.slot_id, pageId: target.page_id },
+      z.number().finite().optional().parse(anchorX)
+    )
+  })
+  handle('resize-popover', (host, rawHeight) => {
+    const entry = popoverByWindow.get(host)
+    if (!entry || host.isDestroyed()) return
+    const width = entry.context.popover === 'viewport' ? 236 : 356
+    const height = Math.max(96, Math.min(440, Math.round(z.number().finite().parse(rawHeight))))
+    host.setContentSize(width, height)
+  })
+  handle('open-extension-popup', async (host, slot, page, extensionId, anchorX) => {
+    const popover = popoverByWindow.get(host)
+    const target = targetFor(host, slot, page)
+    const owner = popover?.parent ?? host
+    if (popover) closeToolbarPopover(owner)
+    await openExtensionPopup(
+      owner,
+      target.slot_id,
+      target.page_id,
+      z.string().min(1).parse(extensionId),
+      z.number().finite().optional().parse(anchorX)
+    )
+  })
+  handle('open-extension-options', async (host, slot, page, extensionId) => {
+    const popover = popoverByWindow.get(host)
+    const target = targetFor(host, slot, page)
+    const owner = popover?.parent ?? host
+    if (popover) closeToolbarPopover(owner)
+    await service.openHumanExtensionPage(
+      owner,
+      target.slot_id,
+      target.page_id,
+      z.string().min(1).parse(extensionId),
+      'options',
+      windowArea(owner)
+    )
+  })
+  handle('open-settings-from-popover', (host, rawSection) => {
+    const popover = popoverByWindow.get(host)
+    if (popover) closeToolbarPopover(popover.parent)
+    const section = z.enum(['extensions', 'plugins', 'mcp', 'workspace']).optional().parse(rawSection) ?? 'extensions'
+    if (!window.isDestroyed()) {
+      window.show()
+      window.focus()
+      window.webContents.send('desk:open-settings', section)
+    }
+  })
+  handle('extension-menu', (host, slot, page, rawExtensionId) => {
+    const target = targetFor(host, slot, page)
+    const extensionId = z.string().min(1).optional().parse(rawExtensionId)
+    const list = service.extensions(target.slot_id).map(enrichExtension).sort((left, right) => left.name.localeCompare(right.name))
+    if (!list.length) return
+    const openPopup = (ext: BrowserExtension) => {
+      void openExtensionPopup(host, target.slot_id, target.page_id, ext.id).catch(logError)
+    }
+    const openOptions = (ext: BrowserExtension) => {
+      void service.openHumanExtensionPage(host, target.slot_id, target.page_id, ext.id, 'options', windowArea(host)).catch(logError)
+    }
+    const togglePin = (ext: BrowserExtension) => {
+      if (!ext.store_id) return
+      void updateExtension(ext.store_id, { pinned: !ext.pinned }).catch(logError)
+    }
+    let template: Electron.MenuItemConstructorOptions[]
+    if (extensionId) {
+      const ext = list.find((item) => item.id === extensionId)
+      if (!ext) return
+      template = [
+        { label: `${ext.name}  v${ext.version}`, enabled: false },
+        { type: 'separator' },
+        ...(ext.has_popup ? [{ label: '打开扩展面板', click: () => openPopup(ext) }] : []),
+        ...(ext.has_options ? [{ label: '扩展设置与授权', click: () => openOptions(ext) }] : []),
+        ...(ext.store_id ? [
+          { type: 'separator' as const },
+          { label: ext.pinned ? '从工具栏取消固定' : '固定到工具栏', click: () => togglePin(ext) }
+        ] : [])
+      ]
+    } else {
+      template = list.map((ext) => {
+        const submenu: Electron.MenuItemConstructorOptions[] = [
+          ...(ext.has_popup ? [{ label: '打开扩展面板', click: () => openPopup(ext) }] : []),
+          ...(ext.has_options ? [{ label: '扩展设置与授权', click: () => openOptions(ext) }] : []),
+          ...(ext.store_id ? [
+            ...((ext.has_popup || ext.has_options) ? [{ type: 'separator' as const }] : []),
+            { label: '固定到工具栏', type: 'checkbox' as const, checked: Boolean(ext.pinned), click: () => togglePin(ext) }
+          ] : [])
+        ]
+        if (submenu.length > 0) {
+          return {
+            label: `${ext.name}  v${ext.version}${ext.pinned ? ' · 已固定' : ''}`,
+            submenu
+          }
+        }
+        return { label: `${ext.name}  v${ext.version} · 已启用`, enabled: false }
+      })
+    }
+    return new Promise<void>((resolve) => {
+      Menu.buildFromTemplate(template).popup({ window: host, callback: () => resolve() })
+    })
+  })
+  handle('downloads', () => downloads.list().map(toDownloadInfo))
+  async function installDownload(id: string) {
+    const record = downloads.get(id)
+    if (!record || record.state !== 'completed' || record.extension !== 'recognized') {
+      throw new Error('这条下载记录中没有可安装的扩展。')
+    }
+    if (record.installation?.state === 'installing' || record.installation?.state === 'installed') return
+    downloads.setInstallation(id, { state: 'installing' })
+    try {
+      await installExtension(record.save_path)
+      downloads.setInstallation(id, { state: 'installed' })
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | undefined)?.code
+      const message = code === 'ENOENT' ? '找不到下载文件，请放回下载目录或重新下载。'
+        : code ? '无法读取或保存扩展文件。'
+        : error instanceof Error ? error.message : '安装扩展失败。'
+      downloads.setInstallation(id, { state: 'failed', message: message.slice(0, 180) })
+    }
+  }
+  handle('download-action', async (host, rawAction, rawId) => {
+    const action = z.enum(['open', 'reveal', 'install', 'folder', 'cancel']).parse(rawAction)
+    const popover = popoverByWindow.get(host)
+    if (action === 'folder') {
+      if (popover) closeToolbarPopover(popover.parent)
+      await shell.openPath(downloads.directory)
+      return
+    }
+    const id = z.string().min(1).parse(rawId)
+    if (action === 'cancel') {
+      downloads.cancel(id)
+      return
+    }
+    if (action === 'install') return installDownload(id)
+    const record = downloads.get(id)
+    if (!record) return
+    if (action === 'open') {
+      if (popover) closeToolbarPopover(popover.parent)
+      await shell.openPath(record.save_path)
+    } else if (action === 'reveal') {
+      if (popover) closeToolbarPopover(popover.parent)
+      shell.showItemInFolder(record.save_path)
+    }
+  })
+  handle('download-menu', (host) => {
+    const template = downloads.menuTemplate({
+      openFile: (filePath) => { void shell.openPath(filePath).catch(logError) },
+      revealFile: (filePath) => { shell.showItemInFolder(filePath) },
+      openFolder: () => { void shell.openPath(downloads.directory).catch(logError) },
+      installExtension: (id) => {
+        void installDownload(id).then(async () => {
+          const result = downloads.get(id)?.installation
+          if (result?.state === 'failed' && !host.isDestroyed()) {
+            await dialog.showMessageBox(host, { type: 'error', message: '扩展安装失败', detail: result.message })
+          }
+        }).catch(logError)
+      }
+    })
+    return new Promise<void>((resolve) => {
+      Menu.buildFromTemplate(template).popup({ window: host, callback: () => resolve() })
+    })
+  })
+  const currentAddress = (host: BrowserWindow, slot: unknown, page: unknown) => {
+    const target = targetFor(host, slot, page)
+    const address = service.page(target.slot_id, target.page_id).contents.getURL()
+    return webUrl.safeParse(address).success ? address : ''
+  }
+  handle('copy-address', (host, slot, page) => {
+    const address = currentAddress(host, slot, page)
+    if (address) clipboard.writeText(address)
+  })
+  handle('address-menu', (host, slot, page) => {
+    const initial = currentAddress(host, slot, page)
+    const blank = !initial && service.page(targetFor(host, slot, page).slot_id, targetFor(host, slot, page).page_id).contents.getURL() === 'about:blank'
+    if (!initial && !blank) return null
+    return new Promise<string | null>((resolve) => {
+      let selected: string | null = null
+      Menu.buildFromTemplate([
+        { label: '复制网址', enabled: Boolean(initial), click: () => {
+          try { const address = currentAddress(host, slot, page); if (address) clipboard.writeText(address) } catch { /* Page closed. */ }
+        } },
+        { label: '修改网址…', click: () => {
+          try { selected = currentAddress(host, slot, page) } catch { /* Page closed. */ }
+        } }
+      ]).popup({ window: host, callback: () => resolve(selected) })
+    })
+  })
+  handle('navigate', (host, slot, page, url) => {
+    const target = targetFor(host, slot, page)
+    return service.navigateHumanPage(host, target.slot_id, target.page_id, webUrl.parse(url))
+  })
+  handle('browser-action', (host, slot, page, action) => {
+    const target = targetFor(host, slot, page)
+    return service.actOnHumanPage(host, target.slot_id, target.page_id, z.enum(['back', 'forward', 'reload']).parse(action))
+  })
+  handle('takeover', (host, slot, page, region) => {
+    const target = targetFor(host, slot, page)
+    const requested = area(host, region)
+    if (seatWindows.get(target.slot_id)?.attachToOverview && desktopWindows.get(host) && !window.isDestroyed() &&
+        !service.snapshot(true, host).takeover) {
+      fitSeatWindow(host, service.page(target.slot_id, target.page_id).viewportState(), window)
+    }
+    return service.takeover(target.slot_id, target.page_id, desktopWindows.get(host) ? windowArea(host) : requested, host)
+      .then(() => { if (desktopWindows.get(host) && !host.isDestroyed()) host.setAspectRatio(0) })
+  })
+  handle('choose', (host, slot, page, region) => {
+    const target = targetFor(host, slot, page)
+    return service.selectHumanPage(target.slot_id, target.page_id, area(host, region), host)
+  })
+  handle('release', async (host) => {
+    const active = desktopWindows.get(host) && service.snapshot(true, host).takeover
+    const frame = active && service.page(active.slot_id, active.page_id).viewport
+    await service.release(host)
+    if (frame && !host.isDestroyed() && !service.snapshot(true, host).takeover) {
+      const besideOverview = seatWindows.get(active.slot_id)?.attachToOverview && !window.isDestroyed()
+      fitSeatWindow(host, frame, besideOverview ? window : undefined)
+    }
+  })
+  handle('resize', (host, region) => service.resize(area(host, region), host))
+  handle('set-viewport', (host, mode, scale, size) => {
+    const owner = popoverByWindow.get(host)?.parent ?? host
+    return service.setViewport(
+      owner,
+      z.enum(['fixed', 'adaptive']).parse(mode),
+      scale === undefined ? undefined : z.union([z.literal('fit'), z.literal('fill'), z.number().min(0.25).max(3)]).parse(scale),
+      size === undefined ? undefined : z.object({
+        width: z.number().int().min(320).max(3840),
+        height: z.number().int().min(240).max(2160)
+      }).parse(size)
+    )
+  })
+  const recordingTargetSchema = z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('window'),
+      label: z.string().max(64).optional(),
+      extension: z.enum(['mp4', 'webm']).optional()
+    }),
+    z.object({
+      kind: z.literal('page'),
+      slotId: z.string().min(1),
+      pageId: z.string().min(1),
+      label: z.string().max(64).optional(),
+      extension: z.enum(['mp4', 'webm']).optional()
+    })
+  ])
+  handle('recording-start', (host, rawTarget) => {
+    if (popoverByWindow.has(host)) throw new Error('请在主窗口或席位窗口中录制。')
+    const parsed = recordingTargetSchema.parse(rawTarget)
+    if (parsed.kind === 'window') {
+      const bounds = host.getContentBounds()
+      const display = screen.getDisplayMatching(host.getBounds())
+      const dpr = Math.min(2, Math.max(1, display.scaleFactor || 1))
+      return recordingManager.begin(host, host.webContents, {
+        label: parsed.label ?? (host === window ? '总览' : '席位窗口'),
+        width: Math.max(1920, Math.round(bounds.width * dpr)),
+        height: Math.max(1080, Math.round(bounds.height * dpr)),
+        extension: parsed.extension
+      })
+    }
+    const target = targetFor(host, parsed.slotId, parsed.pageId)
+    const page = service.page(target.slot_id, target.page_id)
+    if (!page.ready) throw new Error('页面尚未就绪，暂无法录制。')
+    return recordingManager.begin(host, page.contents, {
+      label: parsed.label ?? '页面',
+      width: page.viewport.width,
+      height: page.viewport.height,
+      extension: parsed.extension,
+      captureMode: 'canvas'
+    })
+  })
+  const recordingFrameReads = new Set<string>()
+  handle('recording-frame', async (host, slot, page) => {
+    const target = targetFor(host, slot, page)
+    if (recordingFrameReads.has(target.page_id)) return null
+    const targetPage = service.page(target.slot_id, target.page_id)
+    if (!targetPage.ready || targetPage.contents.isDestroyed()) return null
+    recordingFrameReads.add(target.page_id)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      const captured = await Promise.race([
+        targetPage.contents.capturePage(undefined, { stayHidden: true }),
+        new Promise<null>((resolveTimeout) => { timer = setTimeout(() => resolveTimeout(null), 1500) })
+      ])
+      if (captured && !captured.isEmpty()) {
+        return captured.toJPEG(92)
+      }
+      const { data } = await targetPage.screenshot()
+      return nativeImage.createFromBuffer(Buffer.from(data, 'base64')).toJPEG(92)
+    } catch {
+      return null
+    } finally {
+      if (timer) clearTimeout(timer)
+      recordingFrameReads.delete(target.page_id)
+    }
+  })
+  handle('recording-chunk', (host, rawId, rawChunk) => {
+    const id = z.string().uuid().parse(rawId)
+    const bytes = rawChunk instanceof Uint8Array
+      ? rawChunk
+      : ArrayBuffer.isView(rawChunk)
+        ? new Uint8Array(rawChunk.buffer, rawChunk.byteOffset, rawChunk.byteLength)
+        : rawChunk instanceof ArrayBuffer
+          ? new Uint8Array(rawChunk)
+          : null
+    if (!bytes) throw new Error('无效的视频数据分片。')
+    return recordingManager.append(host, id, bytes)
+  })
+  handle('recording-finish', (host, rawId) => recordingManager.finish(host, z.string().uuid().parse(rawId)))
+  handle('recording-cancel', (host, rawId) => recordingManager.cancel(host, z.string().uuid().parse(rawId)))
+  handle('recording-action', (_host, rawAction, rawPath) =>
+    recordingManager.action(
+      z.enum(['reveal', 'open', 'folder']).parse(rawAction),
+      rawPath === undefined ? undefined : z.string().min(1).parse(rawPath)
+    )
+  )
+  handle('recording-command-result', (_host, rawRequestId, rawResult) => {
+    const requestId = z.string().uuid().parse(rawRequestId)
+    const pending = pendingRecordingCommands.get(requestId)
+    if (!pending) return
+    pendingRecordingCommands.delete(requestId)
+    clearTimeout(pending.timer)
+    const result = rawResult as RecordingCommandResult | undefined
+    if (result?.ok) pending.resolve(result.data)
+    else pending.reject(new Error(result?.error || '窗口录制命令执行失败。'))
+  })
+
+  window.on('close', (event) => {
+    if (!quitting) {
+      event.preventDefault()
+      window.hide()
+      void service.release().catch(console.error)
+    }
+  })
+  await loadWindow(window)
+  if (windowMode === 'inactive') window.showInactive()
+  else if (windowMode === 'active') window.show()
+  // 启动显示策略只用于冷启动；用户随后点击 Dock 时应能打开原窗口。
+  app.on('activate', (_event, hasVisibleWindows) => {
+    if (!hasVisibleWindows || !window.isVisible() || window.isMinimized()) {
+      if (window.isMinimized()) window.restore()
+      window.show()
+      window.focus()
+    }
+  })
+  const temporary = readyFile + '.' + process.pid
+  try {
+    await writeFile(temporary, JSON.stringify({ url: connection.url, pid: process.pid, version: app.getVersion() }), { mode: 0o600 })
+    await rename(temporary, readyFile)
+  } finally {
+    await unlink(temporary).catch(() => undefined)
+  }
+}
+
+if (!lock) {
+  app.quit()
+} else if (macPolicy && !macPolicy.allowPrimary) {
+  // 原理：有运行中的桌面时，带覆盖参数的请求仍可转发。它不能冷启动一个自定义资料实例。
+  console.error('静航首启仅允许 macOS 当前用户的默认资料和监听配置。')
+  app.exit(1)
+} else {
+  app.on('second-instance', (_event, argv, _workingDirectory, details) => {
+    const repeated = details as { windowMode?: string }
+    const requested = repeated.windowMode === 'background' || repeated.windowMode === 'inactive' ||
+      repeated.windowMode === 'active' ? repeated.windowMode : displayMode(argv)
+    if (requested === 'background') return
+    windowMode = requested
+    if (requested === 'inactive') desk?.showInactive()
+    else {
+      if (desk?.isMinimized()) desk.restore()
+      desk?.show()
+      desk?.focus()
+    }
+  })
+  process.on('SIGTERM', () => app.quit())
+  app.on('before-quit', (event) => {
+    if (quitting || !slots) return
+    event.preventDefault()
+    quitting = true
+    listener?.close()
+    void (async () => {
+      await recordings?.dispose()
+      await slots?.shutdown()
+      await harness?.close()
+      if (readyFile) await unlink(readyFile).catch(() => undefined)
+      app.exit(0)
+    })()
+  })
+  void app.whenReady().then(run).catch(async (error: Error) => {
+    await logError(error)
+    listener?.close()
+    await harness?.close().catch(logError)
+    app.exit(1)
+  })
+}

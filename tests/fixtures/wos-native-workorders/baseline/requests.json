@@ -1,0 +1,7 @@
+{
+  "initial": {},
+  "mixed": {"plant":"P02","area":"A05","statuses":["NEW","ASSIGNED","IN_PROGRESS","COMPLETED"],"priorities":["P1","P2","P3"],"from":"2026-01-15","to":"2026-06-15","keyword":"检修","page":2,"pageSize":3,"sortBy":"downtimeMinutes","sortDirection":"desc"},
+  "crossArea": {"plant":"P02","statuses":["ASSIGNED","IN_PROGRESS"],"priorities":["P1","P2"],"from":"2026-03-01","to":"2026-05-31","keyword":"泵","page":1,"pageSize":8,"sortBy":"priority","sortDirection":"asc"},
+  "empty": {"plant":"P02","area":"A05","keyword":"不存在的设备-99999"},
+  "invalid": {"from":"2026-07-01","to":"2026-01-01"}
+}

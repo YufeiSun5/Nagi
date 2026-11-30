@@ -14,7 +14,7 @@ const bundle = await rolldown({ input: fileURLToPath(new URL('../../src/sites/wo
   }] })
 const { output } = await bundle.generate({ format: 'es' })
 await bundle.close()
-const { dispatchCalculationSubmit, observeCalculationSubmit, projectCalculationSubmit } =
+const { dispatchCalculationSubmit, observeCalculationSubmit, projectCalculationSubmit, readCalculationSources } =
   await import('data:text/javascript;base64,' + Buffer.from(output[0].code).toString('base64'))
 
 const sha = value => createHash('sha256').update(value).digest('hex')
@@ -53,7 +53,7 @@ test('拒绝错误键、长 ID 精度损失、说明漂移、非原请求 ACK �
     (raw, _, rows) => { rows.push(typed('IDENTIFIERTYPE', int(1))) },
     (raw, _, rows) => { rows[0].value.uint64ArrayValue.uint64Array = [Number(authority.calculation.id)] },
     (raw, _, rows) => { rows[3].value.stringArrayValue.stringArray = ['另一份说明'] },
-    raw => { delete raw.header.requestID },
+    (_, ack) => { delete ack.header.requestID },
     raw => { raw.data.param.keyValueList[0].value.int32Value = 1004 },
     (raw, ack) => { ack.header.requestID++ },
     (raw, ack) => { ack.data.output.keyValueList[1].value.int32ArrayValue.int32Array = [8] },
@@ -183,4 +183,92 @@ test('被动观察仅在原帧原文档读取，重复 Create 和过期文档不
     'outcome_unknown')
   assert.deepEqual(testPage.bodyReads, ['request', 'response'])
   assert.deepEqual(testPage.actions, [])
+})
+
+test('实站嵌套 .code-editor-body .monaco-editor > .monaco-editor 唯一根叶通过核验，并列双编辑器仍拒绝', async () => {
+  const makeNode = (children = []) => {
+    const node = {
+      getClientRects: () => [{ width: 100, height: 100 }],
+      closest: () => null,
+      checkVisibility: () => true,
+      contains: target => target === node || children.some(child => child.contains(target))
+    }
+    return node
+  }
+  const runDomCheck = async ({ nested, deepBranch, split }) => {
+    const inner = makeNode()
+    const subWidget = makeNode()
+    const mid = makeNode(deepBranch ? [inner, subWidget] : [])
+    const outer = makeNode(deepBranch ? [mid] : nested ? [inner] : [])
+    const second = makeNode()
+    const monacoNodes = split ? [outer, second] : deepBranch ? [outer, mid, inner, subWidget] : nested ? [outer, inner] : [outer]
+    const activeNode = { ...makeNode(), innerText: 'onCreate' }
+    const fakeDoc = {
+      querySelectorAll: selector => {
+        if (selector.includes('.model-function-list-item')) return [activeNode]
+        if (selector === '.code-editor-body .monaco-editor') return monacoNodes
+        return []
+      }
+    }
+    const model = {
+      id: 'm1', uri: { toString: () => 'inmemory://1' },
+      isDisposed: () => false, getValueLength: () => source.onCreate.length,
+      getValue: () => source.onCreate, getVersionId: () => 3
+    }
+    const fakeEditor = { getDomNode: () => nested ? inner : outer, getModel: () => model }
+    const fakeWin = { top: null, frameElement: null }
+    fakeWin.top = fakeWin
+    const fakeLoc = { href: `${origin}/worker-space/index.html?guid=${authority.calculation.guid}&version=0` }
+    const oneMethodAuth = { ...authority, sources: { onCreate: sha(source.onCreate) } }
+    const page = {
+      id: pageId,
+      frameList: async () => [{ id: frame, parentId: 'root', url: `${origin}/worker-space/index.html?guid=${authority.calculation.guid}&version=0` }],
+      evaluateInFrame: async (_id, expr) => {
+        const patched = expr.replace(/await \([\s\S]*?\)\(true\)/, '({ map: new Map([[fakeEditor, true]]) })')
+        return new Function('window', 'document', 'location', 'performance', 'fakeEditor', 'return ' + patched)(
+          fakeWin, fakeDoc, fakeLoc, { timeOrigin: time }, fakeEditor)
+      }
+    }
+    return readCalculationSources(page, frame, origin, oneMethodAuth, '0', async () => {})
+  }
+
+  const nestedResult = await runDomCheck({ nested: true, deepBranch: false, split: false })
+  assert.equal(nestedResult.sources.onCreate.sha256, sha(source.onCreate))
+  const deepBranchResult = await runDomCheck({ nested: true, deepBranch: true, split: false })
+  assert.equal(deepBranchResult.sources.onCreate.sha256, sha(source.onCreate))
+  await assert.rejects(runDomCheck({ nested: false, deepBranch: false, split: true }), { code: 'calculation_submit_worker_unverified' })
+})
+
+test('实站 HTTP Create 请求头不含 requestID 时以响应头 requestID 关联；支持 GUID 标识与附加键且失配返回分项诊断', async () => {
+  const [httpRaw, ack] = packets()
+  delete httpRaw.header.requestID
+  const httpProof = projectCalculationSubmit(httpRaw, ack, authority)
+  assert.equal(httpProof?.version, 7)
+  assert.equal(httpProof?.headerRequestId, 719)
+  const guidRaw = {
+    header: { commandID: 513, dataType: 1005 },
+    data: {
+      param: { keyValueList: [typed('areaId', int(0))] },
+      input: {
+        keyValueList: [
+          typed('guids', array('stringArray', [authority.calculation.guid])),
+          typed('identifierType', int(5)),
+          typed('createMode', int(4)),
+          typed('versionNames', array('stringArray', [authority.note])),
+          typed('extraFlag', int(0))
+        ]
+      }
+    }
+  }
+  const proof = projectCalculationSubmit(guidRaw, ack, authority)
+  assert.equal(proof?.version, 7)
+  assert.equal(proof?.headerRequestId, 719)
+  const testPage = fixture()
+  testPage.emit()
+  const failed = await observeCalculationSubmit(testPage.page, testPage.journal, origin, { ...authority, note: '另一份说明' }, ticket)
+  assert.equal(failed.status, 'outcome_unknown')
+  assert.equal(failed.reason, 'request_proof_mismatch')
+  assert.ok(Array.isArray(failed.inputKeys) && failed.inputKeys.includes('versionnames'))
+  assert.equal(failed.checks.noteExactMatch, false)
+  assert.equal(failed.checks.idExactMatch, true)
 })

@@ -2,7 +2,7 @@ import { noticeLabels } from '../browser/site-notice'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { DeskState, PageState, Platform, SlotState } from '../shared/contracts'
-import { browserFrameInset, browserToolbarHeight, type BrowserAction, type BrowserExtension, type ChromeExtensionCandidate, type DesktopContext, type DesktopPreferences, type DesktopPreferencesPatch, type DownloadInfo, type InstalledExtensionInfo, type RecordingSavedInfo, type RecordingTarget, type SettingsSection, type ThemeMode, type WorkflowPlugin } from '../shared/desktop'
+import { browserFrameInset, browserToolbarHeight, type BrowserAction, type BrowserExtension, type ChromeExtensionCandidate, type DesktopContext, type DesktopPreferences, type DesktopPreferencesPatch, type DownloadInfo, type InstalledExtensionInfo, type PackShareTransportStatus, type PackSummary, type RecordingSavedInfo, type RecordingTarget, type SettingsSection, type ThemeMode, type ToolDisableRule, type WorkflowPlugin } from '../shared/desktop'
 import { overviewDefaultWidth, overviewSettingsWidth } from '../shared/overview-layout'
 import './style.css'
 
@@ -45,16 +45,12 @@ function activityLabel(slot: SlotState, ready?: boolean) {
 }
 
 function BrandMark({ size = 18 }: { size?: number }) {
-  return <svg className="brand-mark" width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true">
-    <path d="M4.2 16L7.4 4.2h2.3L6.5 16H4.2Z" fill="currentColor" opacity="0.92" />
-    <path d="M10.3 16L13.5 4.2h2.3L12.6 16h-2.3Z" fill="currentColor" opacity="0.68" />
-    <path d="M4.8 10.6c1.5-2.1 3.7-2.1 5.2 0s3.7 2.1 5.2 0" stroke="url(#nagi-wave)" strokeWidth="2.15" strokeLinecap="round" />
-    <defs>
-      <linearGradient id="nagi-wave" x1="4.8" y1="10" x2="15.2" y2="10.6" gradientUnits="userSpaceOnUse">
-        <stop stopColor="#ea5d44" />
-        <stop offset="1" stopColor="#c63d25" />
-      </linearGradient>
-    </defs>
+  return <svg className="brand-mark" width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <rect x="2.2" y="3.2" width="19.6" height="17.6" rx="4.2" stroke="currentColor" strokeWidth="1.75" opacity="0.92" />
+    <line x1="2.7" y1="9.3" x2="21.3" y2="9.3" stroke="currentColor" strokeWidth="1.5" opacity="0.86" />
+    <path d="M5.3 7.8V4.85h1.08l1.52 1.92V4.85h1.04V7.8H7.9L6.34 5.83V7.8H5.3Z" fill="var(--accent)" />
+    <rect x="10.7" y="5.15" width="8.3" height="2.3" rx="1.15" fill="currentColor" opacity="0.82" />
+    <path d="M12 10.9c.48 2.18 1.78 3.48 3.96 3.96-2.18.48-3.48 1.78-3.96 3.96-.48-2.18-1.78-3.48-3.96-3.96 2.18-.48 3.48-1.78 3.96-3.96Z" fill="var(--accent)" />
   </svg>
 }
 
@@ -408,46 +404,249 @@ function TakeoverConfirm({ anchor, title, error, confirming, canConfirm, onCance
 }
 
 function WorkflowSettings() {
-  const [plugins, setPlugins] = useState<WorkflowPlugin[]>()
+  const [packState, setPackState] = useState<{ directory: string; platforms: string[]; packs: PackSummary[]; transports: PackShareTransportStatus[] }>()
+  const [expandedPack, setExpandedPack] = useState<string | null>(null)
+  const [toolFilter, setToolFilter] = useState('')
   const [refresh, setRefresh] = useState(0)
   const [busy, setBusy] = useState(true)
   const [issue, setIssue] = useState('')
+  const [notice, setNotice] = useState('')
   useEffect(() => {
     let current = true
     setBusy(true)
     setIssue('')
-    void window.nagi.workflowPlugins().then(items => {
-      if (current) setPlugins(items)
+    void window.nagi.capabilityPacks().then(packData => {
+      if (current) setPackState(packData)
     }).catch((error: Error) => {
-      if (current) { setPlugins(undefined); setIssue(error.message.replace(/^.*?Error: /, '')) }
+      if (current) setIssue(error.message.replace(/^.*?Error: /, ''))
     }).finally(() => { if (current) setBusy(false) })
     return () => { current = false }
   }, [refresh])
 
+  async function onImportPack() {
+    setBusy(true); setIssue(''); setNotice('')
+    try {
+      const imported = await window.nagi.importCapabilityPack()
+      if (imported) {
+        setNotice(`已导入能力包：${imported.name} v${imported.version}`)
+        setRefresh(v => v + 1)
+      }
+    } catch (error) {
+      setIssue((error as Error).message.replace(/^.*?Error: /, ''))
+    } finally { setBusy(false) }
+  }
+
+  async function onExportPack(id: string) {
+    setBusy(true); setIssue(''); setNotice('')
+    try {
+      const exported = await window.nagi.exportCapabilityPack(id)
+      if (exported) setNotice(`已导出整包：${exported.path}`)
+    } catch (error) {
+      setIssue((error as Error).message.replace(/^.*?Error: /, ''))
+    } finally { setBusy(false) }
+  }
+
+  async function onTogglePack(pack: PackSummary, enabled: boolean) {
+    setBusy(true); setIssue(''); setNotice('')
+    try {
+      const next = await window.nagi.toggleCapabilityPack(pack.id, enabled)
+      setPackState(prev => prev ? { ...prev, packs: next } : prev)
+      setNotice(`已${enabled ? '启用' : '停用'}能力包：${pack.name}`)
+    } catch (error) {
+      setIssue((error as Error).message.replace(/^.*?Error: /, ''))
+    } finally { setBusy(false) }
+  }
+
+  async function onUninstallPack(pack: PackSummary) {
+    if (!window.confirm(`确定卸载能力包「${pack.name}」吗？卸载后可随时重新导入 .nagi-pack。`)) return
+    setBusy(true); setIssue(''); setNotice('')
+    try {
+      const next = await window.nagi.uninstallCapabilityPack(pack.id)
+      setPackState(prev => prev ? { ...prev, packs: next } : prev)
+      if (expandedPack === pack.id) setExpandedPack(null)
+      setNotice(`已卸载能力包：${pack.name}`)
+    } catch (error) {
+      setIssue((error as Error).message.replace(/^.*?Error: /, ''))
+    } finally { setBusy(false) }
+  }
+
+  async function onUpdateToolRule(toolName: string, rule: ToolDisableRule | null) {
+    setBusy(true); setIssue(''); setNotice('')
+    try {
+      const next = await window.nagi.setCapabilityToolRule(toolName, rule)
+      setPackState(prev => prev ? { ...prev, packs: next } : prev)
+      setNotice(rule === null ? `已恢复 ${toolName} 默认策略` : `已更新 ${toolName} 禁用条件`)
+    } catch (error) {
+      setIssue((error as Error).message.replace(/^.*?Error: /, ''))
+    } finally { setBusy(false) }
+  }
+
+  async function onReloadPacks() {
+    setBusy(true); setIssue(''); setNotice('')
+    try {
+      const next = await window.nagi.reloadCapabilityPacks()
+      setPackState(prev => prev ? { ...prev, packs: next } : prev)
+      setNotice('已热重载本地能力包。')
+    } catch (error) {
+      setIssue((error as Error).message.replace(/^.*?Error: /, ''))
+    } finally { setBusy(false) }
+  }
+
+  const statusLabels: Record<PackSummary['status'], string> = {
+    ready: '可用',
+    disabled: '已停用',
+    previous_version_active: '沿用上一版',
+    unavailable: '加载失败'
+  }
+
+  const platforms = packState?.platforms ?? ['web', 'wos']
+
   return <section className="settings-section" aria-labelledby="plugin-settings">
-    <div className="pref-heading"><span>已安装工具</span>
-      {plugins && <span className="count-pill">{plugins.length} 个插件</span>}
+    <div className="pref-heading"><span>已装能力包</span>
+      {packState && <span className="count-pill">{packState.packs.length} 个</span>}
     </div>
     <div className="pref-group">
-      <div className="pref-row">
-        <button type="button" onClick={() => void window.nagi.openWorkflowDirectory()
-          .catch(() => setIssue('无法打开工作流目录。'))}><Icon name="folder" />打开工作流目录</button>
-        <button type="button" disabled={busy} onClick={() => setRefresh(value => value + 1)}>
-          {busy ? '读取中…' : '刷新列表'}
+      <div className="pack-toolbar">
+        <button type="button" disabled={busy} onClick={() => void onImportPack()}>导入能力包</button>
+        <button type="button" onClick={() => void window.nagi.openPacksDirectory()
+          .catch(() => setIssue('无法打开能力包目录。'))}><Icon name="folder" />打开目录</button>
+        <button type="button" disabled={busy} onClick={() => void onReloadPacks()}>
+          {busy ? '刷新中…' : '热重载'}
         </button>
       </div>
-      {plugins?.length === 0 && <div className="drawer-empty"><p>暂无工作流工具</p></div>}
-      {!!plugins?.length && <ul className="extension-list ext-border-top">{plugins.map(plugin =>
-        <li key={plugin.id}>
-          <div className="extension-main"><ExtensionThumb off={plugin.status === 'unavailable'} />
-            <div className="extension-meta">
-              <span className="extension-name">{plugin.name}</span>
-              <span className="extension-id">{plugin.number}{plugin.version && ' · v' + plugin.version} · {plugin.tools.length} 个工具</span>
+      {!!packState?.packs.length && <ul className="pack-list ext-border-top">{packState.packs.map(pack => {
+        const isOpen = expandedPack === pack.id
+        const filteredTools = isOpen
+          ? pack.toolPolicies.filter(item => !toolFilter.trim() || item.name.toLowerCase().includes(toolFilter.trim().toLowerCase()))
+          : []
+        return <li key={pack.id} className="pack-card">
+          <div className="pack-card-head">
+            <div className="extension-main">
+              <ExtensionThumb off={pack.status === 'unavailable' || !pack.enabled} />
+              <div className="extension-meta">
+                <span className="extension-name">
+                  {pack.name}{pack.kind === 'core' ? '（预装）' : ''}
+                </span>
+                <span className="extension-id">
+                  {pack.id} · v{pack.version} · {pack.tools.length} 个能力
+                </span>
+              </div>
+            </div>
+            <div className="pack-card-actions">
+              <span className={`pack-status pack-status-${pack.status}`}>{statusLabels[pack.status]}</span>
+              <button type="button" className="pack-btn" onClick={() => {
+                setExpandedPack(isOpen ? null : pack.id)
+                setToolFilter('')
+              }}>
+                {isOpen ? '收起' : `浏览 (${pack.tools.length})`}
+              </button>
+              {pack.kind !== 'core' && <>
+                <button type="button" className="pack-btn" disabled={busy} onClick={() => void onTogglePack(pack, !pack.enabled)}>
+                  {pack.enabled ? '停用' : '启用'}
+                </button>
+                <button type="button" className="pack-btn" disabled={busy} onClick={() => void onExportPack(pack.id)}>
+                  导出
+                </button>
+                <button type="button" className="pack-btn pack-btn-danger" disabled={busy} onClick={() => void onUninstallPack(pack)}>
+                  卸载
+                </button>
+              </>}
             </div>
           </div>
-          <span className="extension-ver">{({ ready: '可用', previous_version_active: '沿用上一版', unavailable: '加载失败' })[plugin.status]}</span>
-        </li>)}</ul>}
+          {pack.description && <p className="pack-desc">{pack.description}</p>}
+          {pack.disabledGenericTools.length > 0 && <div className="pack-filter-row">
+            <span className="pack-filter-label">生效时屏蔽通用能力：</span>
+            {pack.disabledGenericTools.map(tool => <code key={tool} className="pack-chip">{tool}</code>)}
+          </div>}
+          {isOpen && <div className="pack-tools-drawer">
+            <input
+              type="search"
+              className="pack-tool-search"
+              placeholder="筛选能力名称…"
+              value={toolFilter}
+              onChange={e => setToolFilter(e.target.value)}
+            />
+            <ul className="pack-tool-list">
+              {filteredTools.map(item => {
+                const selectedPlatforms = item.rule.mode === 'disable_on_platforms' ? item.rule.platforms : []
+                return <li key={item.name} className="pack-tool-item">
+                  <div className="pack-tool-top">
+                    <div className="pack-tool-title">
+                      <code className="pack-tool-name">{item.name}</code>
+                      {item.customized && <span className="pack-custom-tag">已自定义</span>}
+                    </div>
+                    <div className="pack-tool-controls">
+                      <select
+                        className="pack-rule-select"
+                        disabled={busy}
+                        value={item.rule.mode}
+                        onChange={e => {
+                          const mode = e.target.value as ToolDisableRule['mode']
+                          if (mode === 'allow') void onUpdateToolRule(item.name, { mode: 'allow' })
+                          else if (mode === 'disable_all') void onUpdateToolRule(item.name, { mode: 'disable_all' })
+                          else void onUpdateToolRule(item.name, {
+                            mode: 'disable_on_platforms',
+                            platforms: selectedPlatforms.length ? selectedPlatforms : [pack.platform ?? 'wos']
+                          })
+                        }}
+                      >
+                        <option value="allow">始终允许</option>
+                        <option value="disable_on_platforms">指定平台禁用</option>
+                        <option value="disable_all">全局禁用</option>
+                      </select>
+                      {item.customized && <button type="button" className="pack-btn" disabled={busy}
+                        onClick={() => void onUpdateToolRule(item.name, null)}>恢复默认</button>}
+                    </div>
+                  </div>
+                  {item.rule.mode === 'disable_on_platforms' && <div className="pack-platform-row">
+                    <span className="pack-filter-label">禁用条件（命中以下平台时禁用）：</span>
+                    {platforms.map(plat => {
+                      const active = selectedPlatforms.includes(plat)
+                      return <button
+                        key={plat}
+                        type="button"
+                        disabled={busy}
+                        className={`pack-plat-chip ${active ? 'is-active' : ''}`}
+                        onClick={() => {
+                          const nextPlats = active
+                            ? selectedPlatforms.filter(p => p !== plat)
+                            : [...selectedPlatforms, plat]
+                          void onUpdateToolRule(
+                            item.name,
+                            nextPlats.length ? { mode: 'disable_on_platforms', platforms: nextPlats } : { mode: 'allow' }
+                          )
+                        }}
+                      >{plat}</button>
+                    })}
+                  </div>}
+                </li>
+              })}
+              {filteredTools.length === 0 && <li className="pack-tool-empty">没有匹配的能力</li>}
+            </ul>
+          </div>}
+          {pack.error && <p className="drawer-issue" role="alert">{pack.error}</p>}
+        </li>
+      })}</ul>}
     </div>
+
+    {!!packState?.transports.length && <>
+      <div className="pref-heading" style={{ marginTop: 14 }}><span>联机共享与包源</span>
+        <span className="count-pill">骨架已预留</span>
+      </div>
+      <div className="pref-group">
+        <ul className="pack-list">{packState.transports.map(t =>
+          <li key={t.kind} className="pack-transport-row">
+            <div className="extension-meta">
+              <span className="extension-name">{t.label}</span>
+              <span className="pack-desc">{t.detail}</span>
+            </div>
+            <span className={`pack-status ${t.status === 'active' ? 'pack-status-ready' : 'pack-status-disabled'}`}>
+              {t.status === 'active' ? '已启用' : '待实现'}
+            </span>
+          </li>)}</ul>
+      </div>
+    </>}
+    {notice && <p className="pref-hint" role="status">{notice}</p>}
     {issue && <p className="drawer-issue" role="alert">{issue}</p>}
   </section>
 }
@@ -658,7 +857,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
   const startExtensions = installed.filter(item => item.enabled && item.has_new_tab)
   const startExtension = startExtensions.find(item => item.id === preferences.personal_start_extension)
   const sectionMeta = {
-    plugins: { id: 'plugin-settings', title: '工作流工具', desc: '管理 Codex 可调用的本地工作流' },
+    plugins: { id: 'plugin-settings', title: '能力包', desc: '管理预装基础能力包与可迁移平台能力包' },
     extensions: { id: 'extension-settings', title: '浏览器扩展', desc: '管理个人浏览的 Chrome 扩展，与 AI 席位彼此独立' },
     mcp: { id: 'mcp-settings', title: 'MCP 接入', desc: '复制配置即可将 NAGI 接入 Codex 或其他本机 MCP 客户端' },
     workspace: { id: 'workspace-settings', title: '常规与工作区', desc: '设置个人浏览起始页，查看当前席位与已保存资料' }
@@ -686,7 +885,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
           </button>
           <span className="settings-group-caption settings-group-gap">AI 协作</span>
           <button aria-pressed={section === 'plugins'} onClick={() => setSection('plugins')}>
-            <Icon name="layers" />工作流工具
+            <Icon name="layers" />能力包
           </button>
           <button aria-pressed={section === 'mcp'} onClick={() => setSection('mcp')}>
             <Icon name="terminal" />MCP 接入
@@ -964,7 +1163,7 @@ function SlotCard({ slot, preview, recordingSlotId, onView, onTakeover, onToggle
     data-owner={slot.personal ? 'personal' : 'ai'}
     data-controller={slot.controller} data-busy={slot.automation_active || undefined}
     data-alert={alertState || undefined}>
-    <ControlLighting busy={Boolean(slot.automation_active)} />
+    <ControlLighting busy={Boolean(slot.automation_active)} surface="card" />
     <div className="slot-preview">
       <div className="slot-chrome">
         <span className="owner-chip" data-owner={slot.personal ? 'personal' : 'ai'}
@@ -1075,24 +1274,7 @@ function Gallery({ slots, launchingTemp, recordingSlotId, recordingActive, onLau
     return () => { stopped = true; clearTimeout(timer) }
   }, [hasSeats, recordingActive])
 
-  const busyCount = slots.filter((slot) => slot.automation_active).length
-  const personalCount = slots.filter((slot) => slot.personal).length
-  const aiCount = slots.length - personalCount
-  const summaryParts = [
-    personalCount > 0 ? `${personalCount} 个人浏览` : '',
-    aiCount > 0 ? `${aiCount} AI 席位` : '',
-    busyCount > 0 ? `${busyCount} 席自动操作` : ''
-  ].filter(Boolean)
-
   return <main className="desk">
-    <div className="desk-title">
-      <h1>浏览器席位</h1>
-      <div className="desk-metrics">
-        {summaryParts.length > 0 ? <span className="desk-summary" data-busy={busyCount > 0 || undefined}>
-          {summaryParts.join(' · ')}
-        </span> : <span className="desk-summary">空闲</span>}
-      </div>
-    </div>
     {slots.length ? <div className="grid">
       {slots.toSorted((left, right) => left.cell - right.cell).map((slot) => {
         const page = rootPage(slot)
@@ -1207,27 +1389,81 @@ function ReadOnlyFrame({ slotId, page, actualSize, recording }: { slotId: string
 type Target = { slotId: string; pageId: string; address?: string; anchor?: AnchorRect }
 type Run = (action: () => Promise<unknown>) => void
 
-function ControlLighting({ busy }: { busy: boolean }) {
+const TOP_LIGHT_MOTES = [
+  { left: '2%', size: 3, dx: 9, duration: 1.15, delay: 0.1, peak: 0.92 },
+  { left: '5%', size: 5.5, dx: -12, duration: 2.55, delay: 0.9, peak: 0.98 },
+  { left: '8%', size: 2, dx: 7, duration: 0.95, delay: 0.45, peak: 0.84 },
+  { left: '10%', size: 3.5, dx: 13, duration: 1.65, delay: 1.2, peak: 0.92 },
+  { left: '13%', size: 4, dx: -14, duration: 1.85, delay: 1.35, peak: 0.95 },
+  { left: '16%', size: 6.5, dx: 11, duration: 2.85, delay: 0.25, peak: 1.0 },
+  { left: '19%', size: 2.5, dx: 15, duration: 1.2, delay: 0.7, peak: 0.88 },
+  { left: '23%', size: 4.5, dx: -9, duration: 2.05, delay: 1.6, peak: 0.96 },
+  { left: '26%', size: 3, dx: 10, duration: 1.05, delay: 0.35, peak: 0.90 },
+  { left: '30%', size: 6, dx: -16, duration: 2.65, delay: 1.05, peak: 0.98 },
+  { left: '34%', size: 2.5, dx: 8, duration: 1.35, delay: 0.55, peak: 0.86 },
+  { left: '37%', size: 4, dx: -11, duration: 1.75, delay: 1.45, peak: 0.95 },
+  { left: '41%', size: 5, dx: 13, duration: 2.3, delay: 0.15, peak: 0.97 },
+  { left: '44%', size: 2, dx: -7, duration: 1.0, delay: 0.8, peak: 0.82 },
+  { left: '48%', size: 6.5, dx: 9, duration: 2.95, delay: 1.9, peak: 1.0 },
+  { left: '51%', size: 3.5, dx: -13, duration: 1.5, delay: 0.4, peak: 0.92 },
+  { left: '55%', size: 2.5, dx: 16, duration: 1.18, delay: 1.0, peak: 0.86 },
+  { left: '58%', size: 5.5, dx: -10, duration: 2.45, delay: 0.6, peak: 0.98 },
+  { left: '62%', size: 3, dx: 12, duration: 1.3, delay: 0.2, peak: 0.90 },
+  { left: '65%', size: 4.5, dx: -15, duration: 2.0, delay: 1.25, peak: 0.95 },
+  { left: '69%', size: 2, dx: 8, duration: 0.9, delay: 0.65, peak: 0.80 },
+  { left: '72%', size: 6, dx: -11, duration: 2.75, delay: 1.75, peak: 1.0 },
+  { left: '76%', size: 3.5, dx: 14, duration: 1.6, delay: 0.3, peak: 0.93 },
+  { left: '79%', size: 5, dx: -8, duration: 2.2, delay: 1.1, peak: 0.97 },
+  { left: '83%', size: 2.5, dx: 10, duration: 1.1, delay: 0.75, peak: 0.88 },
+  { left: '86%', size: 4, dx: -13, duration: 1.9, delay: 1.5, peak: 0.94 },
+  { left: '89%', size: 6, dx: 11, duration: 2.6, delay: 0.45, peak: 0.99 },
+  { left: '92%', size: 2.5, dx: -9, duration: 1.25, delay: 0.95, peak: 0.85 },
+  { left: '95%', size: 4.5, dx: 12, duration: 2.1, delay: 1.35, peak: 0.95 },
+  { left: '97%', size: 3, dx: -10, duration: 1.4, delay: 0.15, peak: 0.90 }
+] as const
+
+function ControlLighting({ busy, surface = 'window' }: { busy: boolean; surface?: 'window' | 'card' }) {
   const [lit, setLit] = useState(busy)
+  const [animating, setAnimating] = useState(busy)
   useEffect(() => {
     if (busy) {
       setLit(true)
+      setAnimating(true)
       return
     }
-    // Bridge short gaps between consecutive actions before fading the frame.
-    const timer = setTimeout(() => setLit(false), 260)
-    return () => clearTimeout(timer)
+    // Bridge short gaps between consecutive actions before fading the frame,
+    // and keep motion running through the full 3s opacity fade-out.
+    let stopTimer: ReturnType<typeof setTimeout> | undefined
+    const fadeTimer = setTimeout(() => {
+      setLit(false)
+      stopTimer = setTimeout(() => setAnimating(false), 3100)
+    }, 260)
+    return () => {
+      clearTimeout(fadeTimer)
+      if (stopTimer !== undefined) clearTimeout(stopTimer)
+    }
   }, [busy])
-  return <div className="control-lighting" data-lit={busy || lit} aria-hidden="true">
-    <i className="light-top" /><i className="light-left" /><i className="light-right" /><i className="light-bottom" />
+  return <div className="control-lighting" data-lit={busy || lit} data-animating={busy || lit || animating} data-surface={surface} aria-hidden="true">
+    <i className="light-top">
+      {TOP_LIGHT_MOTES.map((mote, index) => (
+        <span key={index} className="light-mote" style={{
+          left: mote.left,
+          width: `${mote.size}px`,
+          height: `${mote.size}px`,
+          animationDuration: `${mote.duration}s`,
+          animationDelay: `-${mote.delay}s`,
+          ['--mote-dx' as string]: `${mote.dx}px`,
+          ['--mote-peak' as string]: String(mote.peak)
+        }} />
+      ))}
+    </i>
+    {surface === 'window' && <i className="light-frame" />}
   </div>
 }
 
-function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, recording, recordingElapsed, recordingBusy, onStartRecordWindow, onStartRecordPage, onStopRecord, onOpenRecordFolder, editing, setEditing, run, onTakeover, onChoose, onNewTab, onCloseTab, onClose }: {
+function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing, setEditing, run, onTakeover, onChoose, onNewTab, onCloseTab, onClose }: {
   slot: SlotState; page: PageState; active: DeskState['takeover']; editing?: string; setEditing(value?: string): void;
   actualSize: boolean; onToggleSize(): void;
-  recording: boolean; recordingElapsed: string; recordingBusy: boolean;
-  onStartRecordWindow(): void; onStartRecordPage(): void; onStopRecord(): void; onOpenRecordFolder(): void;
   run: Run; onTakeover(address?: string, anchor?: AnchorRect): void; onChoose(pageId: string): void;
   onNewTab(): void; onCloseTab(pageId: string): void; onClose(): void
 }) {
@@ -1235,8 +1471,6 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, recordin
   const [dismissedBlank, setDismissedBlank] = useState(false)
   const [loadedExtensions, setLoadedExtensions] = useState<BrowserExtension[]>([])
   const [downloads, setDownloads] = useState<DownloadInfo[]>([])
-  const [confirmRecord, setConfirmRecord] = useState(false)
-  const recordMenu = useRef<HTMLDetailsElement>(null)
   const takeoverBtnRef = useRef<HTMLButtonElement>(null)
   const isBlank = !page.url || page.url === 'about:blank'
   const activeEditing = editing !== undefined ? editing : (active && isBlank && !dismissedBlank ? '' : undefined)
@@ -1299,65 +1533,6 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, recordin
     }}>
     <Icon name={viewportMode === 'adaptive' ? 'adaptive' : 'fixedFrame'} />
   </button>
-
-  const recordPill = recording ? <button type="button" className="record-pill" disabled={recordingBusy}
-    aria-label="停止录制" title="点击停止录制并保存 MP4" onClick={onStopRecord}>
-    <i className="record-dot" aria-hidden="true" /><span>{recordingElapsed}</span>
-  </button> : active ? (confirmRecord ? <span className="record-confirm-inline" role="group" aria-label="确认开始录制">
-    <button type="button" className="mini-btn" disabled={recordingBusy} onClick={() => setConfirmRecord(false)}>取消</button>
-    <button type="button" className="record-pill record-confirm-go" disabled={recordingBusy || !page.ready}
-      onClick={() => { setConfirmRecord(false); onStartRecordPage() }}>
-      <i className="record-dot" aria-hidden="true" /><span>开始录制</span>
-    </button>
-  </span> : <button type="button" className="viewport-circle record-circle" disabled={recordingBusy || !page.ready}
-    aria-label="录制菜单" title="录制当前页面 (MP4)" onClick={() => setConfirmRecord(true)}>
-    <Icon name="record" />
-  </button>) : <details ref={recordMenu} className="bar-new-menu toolbar-record-menu" onBlur={(event) => {
-    if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
-  }} onKeyDown={(event) => {
-    if (event.key === 'Escape' && event.currentTarget.open) {
-      event.preventDefault()
-      event.currentTarget.open = false
-      event.currentTarget.querySelector('summary')?.focus()
-    }
-  }}>
-    <summary className="viewport-circle record-circle record-menu-trigger" aria-label="录制菜单" title="选择录制方式 (MP4)">
-      <Icon name="record" />
-    </summary>
-    <div className="bar-new-popover toolbar-record-popover" role="menu">
-      <button type="button" className="bar-new-item" role="menuitem" disabled={recordingBusy || !page.ready} onClick={() => {
-        if (recordMenu.current) recordMenu.current.open = false
-        onStartRecordWindow()
-      }}>
-        <span className="bar-new-icon record-menu-icon"><Icon name="record" /></span>
-        <span className="bar-new-copy">
-          <strong>开始录制席位窗口（含光轨）</strong>
-          <span>连同粒子光轨与工具栏录成 MP4</span>
-        </span>
-      </button>
-      <button type="button" className="bar-new-item" role="menuitem" disabled={recordingBusy || !page.ready} onClick={() => {
-        if (recordMenu.current) recordMenu.current.open = false
-        onStartRecordPage()
-      }}>
-        <span className="bar-new-icon" data-owner="ai"><Icon name="fixedFrame" /></span>
-        <span className="bar-new-copy">
-          <strong>开始录制纯净页面 ({slot.viewport.width}×{slot.viewport.height})</strong>
-          <span>30fps 原生画面，不含工具栏</span>
-        </span>
-      </button>
-      <div className="menu-divider" role="separator" />
-      <button type="button" className="bar-new-item" role="menuitem" onClick={() => {
-        if (recordMenu.current) recordMenu.current.open = false
-        onOpenRecordFolder()
-      }}>
-        <span className="bar-new-icon" data-owner="personal"><Icon name="folder" /></span>
-        <span className="bar-new-copy">
-          <strong>打开录制文件夹</strong>
-          <span>查看已保存的 MP4 视频</span>
-        </span>
-      </button>
-    </div>
-  </details>
 
   return <header className="browser-shell" data-mode={active ? 'human' : 'view'} data-owner={slot.personal ? 'personal' : 'ai'}>
     <div className="page-tabs drag-region" aria-label={active ? '接管标签' : '查看标签'}>
@@ -1466,7 +1641,6 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, recordin
           completedDownloads.length > 0 ? <span>{completedDownloads.length}</span> : null}
       </button>}
       <div className="browser-controls">{active ? slot.personal ? <>
-        {recordPill}
         {viewportPill}
         <button className="toolbar-cta toolbar-personal-return" title="交还窗口控制权" onClick={() => run(window.nagi.release)}>
           <Icon name="return" />交还
@@ -1475,14 +1649,12 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, recordin
       </> : <>
         <span className="seat-mode-label" data-busy={slot.automation_active || undefined} role="status"><Icon name={slot.automation_active ? 'spark' : 'user'} />
           {slot.automation_active ? '自动操作' : '人工控制'}</span>
-        {recordPill}
         {viewportPill}
         <button className="toolbar-cta toolbar-return" title="收起交互窗口" onClick={() => run(window.nagi.release)}><Icon name="return" />交还</button>
         <button className="icon-button toolbar-close" aria-label="关闭窗口" title="关闭窗口" onClick={onClose}><Icon name="close" /></button>
       </> : <>
         <span className="seat-mode-label" data-busy={slot.automation_active || undefined} role="status"><Icon name={slot.automation_active ? 'spark' : 'eye'} />
           {slot.automation_active || !page.ready || slot.controller !== 'codex' ? activityLabel(slot, page.ready) : '只读查看'}</span>
-        {recordPill}
         <button type="button" className="viewport-circle" aria-pressed={actualSize} disabled={!page.ready}
           aria-label={actualSize ? '适配窗口' : '按 100% 原尺寸显示'}
           title={actualSize ? '适配窗口' : '按 100% 原尺寸显示'} onClick={onToggleSize}>
@@ -2215,11 +2387,6 @@ function App() {
       <ControlLighting key={slot.slot_id} busy={Boolean(slot.automation_active)} />
       <BrowserToolbar key={page.page_id} slot={slot} page={page} active={active}
         actualSize={actualSize} onToggleSize={() => setActualSize((previous) => !previous)}
-        recording={recorder.recording} recordingElapsed={recorder.elapsed} recordingBusy={recorder.busy}
-        onStartRecordWindow={() => void recorder.start({ kind: 'window', label: `${slotTitle(slot)}-窗口` })}
-        onStartRecordPage={() => void recorder.start({ kind: 'page', slotId: slot.slot_id, pageId: page.page_id, label: slotTitle(slot) })}
-        onStopRecord={() => void recorder.stop()}
-        onOpenRecordFolder={() => run(() => window.nagi.recordingAction('folder'))}
         editing={active && editing?.pageId === page.page_id ? editing.address : undefined}
         setEditing={(address) => setEditing(address !== undefined ? { pageId: page.page_id, address } : undefined)}
         run={run} onTakeover={(address, anchor) => setPending({ slotId: slot.slot_id, pageId: page.page_id, address, anchor })}
@@ -2246,9 +2413,9 @@ function App() {
           <span className="brand-name">NAGI</span>
         </div>
         <div className="bar-center" aria-hidden="true">
-          <span className="bar-presence" data-busy={desk.slots.some((item) => item.automation_active) || undefined}>
-            {desk.slots.some((item) => item.automation_active) ? '自动操作' : 'MCP 就绪'}
-          </span>
+          {desk.slots.some((item) => item.automation_active) && <span className="bar-presence" data-busy="true">
+            自动操作
+          </span>}
         </div>
         <div className="actions bar-tools">
           {recorder.recording ? <button type="button" className="record-pill record-pill-bar" disabled={recorder.busy}

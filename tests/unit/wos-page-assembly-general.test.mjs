@@ -8,9 +8,18 @@ import { createServer } from 'vite'
 
 const vite = await createServer({ configFile: false, server: { middlewareMode: true, watch: null, ws: false } })
 after(() => vite.close())
-const { assemblyAssets, extraWidgetProperties } = await vite.ssrLoadModule('/src/sites/wos-page-assembly-assets.ts')
+const { assemblyAssets, assemblyAuthority, extraWidgetProperties } = await vite.ssrLoadModule('/src/sites/wos-page-assembly-assets.ts')
 const sha = data => createHash('sha256').update(data).digest('hex')
 const guid = n => 'k' + n.toString(16).padStart(31, '0')
+
+test('页面字符串修订支持结构化配置并按 UTF-8 字节限制', () => {
+  const uuid = suffix => `10000000-0000-4000-8000-${String(suffix).padStart(12, '0')}`
+  const draft = value => ({page_name:'设备配置',parent_guid:uuid(1),page_model_id:'21',page_model_guid:uuid(2),
+    platform_id:'22',page_guid:uuid(3),variable_revision:{before_sha256:'a'.repeat(64),
+      patch:{name:'runtimeConfig',guid:guid(200),type:2,before:'',after:value}}})
+  assert.equal(assemblyAuthority.safeParse(draft(JSON.stringify({zones:Array(60).fill('数据区')}))).success,true)
+  assert.equal(assemblyAuthority.safeParse(draft('区'.repeat(1400))).success,false)
+})
 const node = (prototypeName, UIName, n, parent) =>
   ({ prototypeName, UIName, KSCGUID: guid(n), ...(parent && { parentGUID: guid(parent) }) })
 

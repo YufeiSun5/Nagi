@@ -106,7 +106,7 @@ export function structurePatch(base: AssemblyAssets, next: AssemblyAssets, targe
 
 // [伪代码-2] 保留非目标节点的原生属性、样式、连接与变量指纹。
 // 原理：两端都从原生文件去掉本次触及的子树或样式，根和图层的原生重签只在既有装配已验证后归一。
-export function protectedStructure(data: DocumentData, patch: StructurePatch) {
+export function protectedStructureSnapshot(data: DocumentData, patch: StructurePatch) {
   const tree = structuredClone(data.objects) as DocumentData[]
   const root = tree[0]?.object as DocumentData
   if (!root || root.isRoot !== true) reject()
@@ -123,16 +123,35 @@ export function protectedStructure(data: DocumentData, patch: StructurePatch) {
       synchronize(parent,field)
     }
   }
+  const inactiveLink = (link: unknown) => link && typeof link === 'object' && (link as DocumentData).enable === false &&
+    !(link as DocumentData).script && (link as DocumentData).KSCGUID ? {...(link as DocumentData), KSCGUID: '@native-inactive-link'} : link
   const normalize = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(normalize)
     if (!value || typeof value !== 'object') return value
-    return Object.fromEntries(Object.entries(value).map(([key,child]) => [key,
-      (key === 'KSCGUID' || key === 'parentGUID') && child === layerId ? '@layer' :
-      (key === 'KSCGUID' || key === 'parentGUID') && child === rootId ? '@root' : normalize(child)]))
+    return Object.fromEntries(Object.entries(value).map(([key,child]) => {
+      if ((key === 'KSCGUID' || key === 'parentGUID') && child === layerId) return [key, '@layer']
+      if ((key === 'KSCGUID' || key === 'parentGUID') && child === rootId) return [key, '@root']
+      if (key === 'linkList' && Array.isArray(child)) return [key, child.map(link => normalize(inactiveLink(link)))]
+      if (key === 'uiOutputLinkList' && Array.isArray(child)) return [key, child.map(row => {
+        if (row && typeof row === 'object' && row.key === 'button.trigger.dataSetOutput' && row.enable === false &&
+            row.method === 'setButtonOutputData' && Array.isArray(row.source) && row.source.length === 1 &&
+            row.source[0] && typeof row.source[0] === 'object' && row.source[0].name === 'dataSetLink' &&
+            typeof row.source[0].id === 'string' && /^id-\d{13}$/.test(row.source[0].id)) {
+          return normalize({...row, source: [{...row.source[0], id: '@native-button-output-id'}]})
+        }
+        return normalize(row)
+      })]
+      return [key, normalize(child)]
+    }))
   }
-  // 保存时平台可重算渲染计数；选择层与实体层的一致性由同轮装配指纹独立核验。
-  const {objects: _objects,currentLayer: _layer,renderComponents: _count,...untouched} = data
-  return hash(canonical(normalize([tree,untouched,moving ? {...moving,parentGUID:'@moving',...(patch.from?.field !== 'object' && Object.hasOwn(moving,'index') ? {index:0} : {})} : null])))
+  // 保存时平台可重算渲染计数、编辑标志、语言资源及禁用出口时间戳；选择层与实体层的一致性由同轮装配指纹独立核验。
+  const {objects: _objects,currentLayer: _layer,renderComponents: _count,updateFlag: _updateFlag,languageRes: _languageRes,...untouched} = data
+  const normalized = normalize([tree,untouched,moving ? {...moving,parentGUID:'@moving',...(patch.from?.field !== 'object' && Object.hasOwn(moving,'index') ? {index:0} : {})} : null])
+  return { digest: hash(canonical(normalized)), normalized }
+}
+
+export function protectedStructure(data: DocumentData, patch: StructurePatch) {
+  return protectedStructureSnapshot(data, patch).digest
 }
 
 export function verifyStructureTarget(data: DocumentData, expected: AssemblyAssets, patch: StructurePatch) {

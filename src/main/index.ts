@@ -12,9 +12,12 @@ import { listenMcp } from '../mcp/server'
 import { Harness } from '../browser/harness'
 import { trustedWosLoginPath, wosAssignmentSource } from '../sites/wos-login'
 import { wosConfigReader } from '../sites/wos-config-access'
+import { setInvariantCacheDir } from '../sites/wos-page-assembly-assets'
 import { DownloadManager, type DownloadRecord } from './downloads'
 import { discoverChromeExtensions, ExtensionStore, type InstalledExtension } from './extensions'
 import { listWorkflowPlugins, workflowDirectory } from './workflow-plugins'
+import { PackRegistry, packArchiveFilename, toolDisableRuleSchema } from '../packs/registry'
+import { PACK_SHARE_TRANSPORTS } from '../packs/types'
 import { showPageMenu } from './page-menu'
 import { overviewSettingsLayout, overviewWindowOptions } from './overview-window'
 import { RecordingManager } from './recordings'
@@ -95,6 +98,7 @@ async function getToken() {
 
 async function run() {
   await mkdir(directory, { recursive: true, mode: 0o700 })
+  setInvariantCacheDir(join(directory, 'invariant-cache'))
   const preferencesFile = join(directory, 'preferences.json')
   let preferences: DesktopPreferences = {
     temporary_start_url: '',
@@ -205,6 +209,13 @@ async function run() {
   }
   nativeTheme.on('updated', broadcastTheme)
   const refresh = () => {
+    const liveIds = new Set(service.snapshot(true).slots.map((item) => item.slot_id))
+    for (const [slotId, seat] of [...seatWindows.entries()]) {
+      if (!liveIds.has(slotId)) {
+        seatWindows.delete(slotId)
+        if (!seat.host.isDestroyed()) seat.host.close()
+      }
+    }
     for (const host of desktopWindows.keys()) {
       if (!host.isDestroyed() && !host.webContents.isDestroyed()) host.webContents.send('desk:change', service.snapshot(true, host))
     }
@@ -376,6 +387,9 @@ async function run() {
     })
   }
 
+  const packs = new PackRegistry(directory)
+  await packs.initialize()
+
   listener = await listenMcp(service, bridge, port, token, {
     snapshot: settingsSnapshot,
     save: async patch => { await savePreferences(patch); return settingsSnapshot() },
@@ -440,7 +454,7 @@ async function run() {
       return dispatchRecordingCommand(found.owner, { action: 'stop', recording_id: found.id })
     },
     list: () => recordingManager.listActive()
-  })
+  }, undefined, packs)
   if (wosLogin) service.watchWosAssignments(wosAssignmentSource(wosLogin))
   const connection = { url: listener.url, token }
 
@@ -534,6 +548,55 @@ async function run() {
   handle('workflow-directory', async (host) => {
     if (host !== window) throw new Error('请从静航设置打开工作流工具。')
     if (await shell.openPath(await workflowDirectory())) throw new Error('无法打开工作流目录。')
+  })
+  handle('capability-packs', (host) => {
+    if (host !== window) throw new Error('请从静航设置打开能力包。')
+    return { directory: packs.rootDirectory, platforms: packs.availablePlatforms(), packs: packs.list(), transports: PACK_SHARE_TRANSPORTS }
+  })
+  handle('reload-capability-packs', (host) => {
+    if (host !== window) throw new Error('请从静航设置打开能力包。')
+    return packs.reload()
+  })
+  handle('toggle-capability-pack', (host, rawId, rawEnabled) => {
+    if (host !== window) throw new Error('请从静航设置打开能力包。')
+    return packs.setEnabled(z.string().min(1).max(64).parse(rawId), z.boolean().parse(rawEnabled))
+  })
+  handle('set-capability-tool-rule', (host, rawTool, rawRule) => {
+    if (host !== window) throw new Error('请从静航设置打开能力包。')
+    const tool = z.string().min(1).max(80).parse(rawTool)
+    const rule = rawRule === null ? null : toolDisableRuleSchema.parse(rawRule)
+    return packs.setToolRule(tool, rule)
+  })
+  handle('uninstall-capability-pack', (host, rawId) => {
+    if (host !== window) throw new Error('请从静航设置打开能力包。')
+    return packs.uninstallPack(z.string().min(1).max(64).parse(rawId))
+  })
+  handle('import-capability-pack', async (host) => {
+    if (host !== window) throw new Error('请从静航设置打开能力包。')
+    const picked = await dialog.showOpenDialog(window, {
+      title: '导入能力包 (.nagi-pack)',
+      properties: ['openFile'],
+      filters: [{ name: 'Nagi 能力包', extensions: ['nagi-pack', 'tgz', 'gz'] }]
+    })
+    if (picked.canceled || !picked.filePaths[0]) return null
+    return packs.importPackArchive(picked.filePaths[0])
+  })
+  handle('export-capability-pack', async (host, rawId) => {
+    if (host !== window) throw new Error('请从静航设置打开能力包。')
+    const id = z.string().min(1).max(64).parse(rawId)
+    const entry = packs.list().find((item) => item.id === id)
+    if (!entry || entry.kind === 'core') throw new Error('该能力包不支持导出。')
+    const picked = await dialog.showSaveDialog(window, {
+      title: '导出整包 (.nagi-pack)',
+      defaultPath: packArchiveFilename(entry.id, entry.version),
+      filters: [{ name: 'Nagi 能力包', extensions: ['nagi-pack'] }]
+    })
+    if (picked.canceled || !picked.filePath) return null
+    return packs.exportPackArchive(id, picked.filePath)
+  })
+  handle('open-packs-directory', async (host) => {
+    if (host !== window) throw new Error('请从静航设置打开能力包。')
+    if (await shell.openPath(packs.rootDirectory)) throw new Error('无法打开能力包目录。')
   })
   handle('resolved-theme', () => resolvedTheme())
   handle('preferences', (host) => {

@@ -4,7 +4,8 @@ import { createServer } from 'vite'
 
 const vite = await createServer({configFile:false,server:{middlewareMode:true,watch:null,ws:false}})
 after(() => vite.close())
-const {structurePatch,protectedStructure,verifyStructureTarget} = await vite.ssrLoadModule('/src/sites/wos-page-structure.ts')
+const {structurePatch,protectedStructure,protectedStructureSnapshot,verifyStructureTarget} = await vite.ssrLoadModule('/src/sites/wos-page-structure.ts')
+const {cacheInvariantSnapshot,explainInvariantMismatch} = await vite.ssrLoadModule('/src/sites/wos-page-assembly-assets.ts')
 const ids = n => 'k' + String(n).padStart(31,'0')
 const el = (type,id,parent,props = {}) => ({prototypeName:type,UIName:'n'+id,KSCGUID:ids(id),parentGUID:ids(parent),...props})
 function asset() {
@@ -58,6 +59,25 @@ test('真实位置的相邻换位需指定目标，样式只修改指定节点',
   assert.equal(patch.kind,'style')
   assert.equal(protectedStructure(before.content,patch),protectedStructure(changed.content,patch))
   assert.notEqual(verifyStructureTarget(before.content,before,patch),verifyStructureTarget(changed.content,changed,patch))
+  // 模拟冷重开：WOS 重签按钮禁用出口时间戳、未启用事件槽 GUID、updateFlag 与 languageRes 时，结构不变量保持一致。
+  const beforeCold = structuredClone(before.content)
+  const afterCold = structuredClone(changed.content)
+  beforeCold.updateFlag = false; beforeCold.languageRes = []
+  afterCold.updateFlag = true; afterCold.languageRes = [{ key: '筛选缺陷' }]
+  beforeCold.objects[0].object.rowsManager[0].colsManager[0].object[0].uiOutputLinkList = [{
+    key: 'button.trigger.dataSetOutput', enable: false, method: 'setButtonOutputData',
+    source: [{ id: 'id-1795858000001', name: 'dataSetLink', guid: '', belongedPage: '', options: { dataSetLinks: [] } }]
+  }]
+  afterCold.objects[0].object.rowsManager[0].colsManager[0].object[0].uiOutputLinkList = [{
+    key: 'button.trigger.dataSetOutput', enable: false, method: 'setButtonOutputData',
+    source: [{ id: 'id-1795858999999', name: 'dataSetLink', guid: '', belongedPage: '', options: { dataSetLinks: [] } }]
+  }]
+  beforeCold.objects[0].object.rowsManager[0].colsManager[0].object[0].linkList = [{ KSCGUID: 'k' + '1'.repeat(31), enable: false, script: '' }]
+  afterCold.objects[0].object.rowsManager[0].colsManager[0].object[0].linkList = [{ KSCGUID: 'k' + '2'.repeat(31), enable: false, script: '' }]
+  assert.equal(protectedStructure(beforeCold, patch), protectedStructure(afterCold, patch))
+  // 反例：若非目标按钮出口被启用，不变量必须变化。
+  afterCold.objects[0].object.rowsManager[0].colsManager[0].object[0].uiOutputLinkList[0].enable = true
+  assert.notEqual(protectedStructure(beforeCold, patch), protectedStructure(afterCold, patch))
 })
 test('拒绝丢弃信息桥、更改其他节点、越权样式和错误计数', () => {
   for (const mutate of [
@@ -95,4 +115,31 @@ test('合并改版按原票保存，错误的冷帧或目标指纹不能通过',
     assert.deepEqual(called,['structure-baseline','revise-structure','inspect','save','reopen','cold-read'])
     assert.equal(Boolean(result.isError),Boolean(mismatch))
   }
+})
+
+test('结构不变量冲突时可从缓存基线精准输出脱敏差异路径且不泄露业务值', () => {
+  const before = asset(), after = asset()
+  row(after).colsManager[0].object[0].styleConfig = '#domId .el-table th{background:#d1e2dc;}'
+  const patch = structurePatch(before, after)
+  const snapBefore = protectedStructureSnapshot(before.content, patch)
+  cacheInvariantSnapshot(snapBefore.digest, snapBefore.normalized)
+  const mutated = structuredClone(after.content)
+  mutated.objects[0].object.rowsManager[0].colsManager[0].object[0].extraSecret = 'SENSITIVE-VALUE-999'
+  const snapAfter = protectedStructureSnapshot(mutated, patch)
+  assert.notEqual(snapAfter.digest, snapBefore.digest)
+  const details = explainInvariantMismatch(snapBefore.digest, snapAfter.normalized, 'structure_revision')
+  assert.equal(details.kind, 'structure_revision')
+  assert.equal(details.baseline_cached, true)
+  assert.equal(details.total_differences, 1)
+  assert.equal(details.differences.length, 1)
+  assert.equal(details.differences[0].kind, 'added')
+  assert.ok(details.differences[0].path.includes('extraSecret'))
+  assert.ok(!JSON.stringify(details).includes('SENSITIVE-VALUE-999'))
+  const uncached = explainInvariantMismatch('0'.repeat(64), snapAfter.normalized, 'text_revision')
+  assert.equal(uncached.baseline_cached, false)
+  assert.deepEqual(uncached.differences, [])
+  const fallback = explainInvariantMismatch('0'.repeat(64), snapAfter.normalized, 'structure_revision', snapBefore.normalized)
+  assert.equal(fallback.baseline_cached, false)
+  assert.equal(fallback.total_differences, 1)
+  assert.ok(fallback.differences[0].path.includes('extraSecret'))
 })

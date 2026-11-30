@@ -1514,7 +1514,7 @@ sys.exit(0 if passed else 1)
     await manager.locator('[data-slot="Account A"]').getByRole('button', { name: '查看', exact: true }).click()
     const view = await openedView
     await view.getByText('只读查看', { exact: true }).waitFor()
-    await manager.getByRole('heading', { name: '浏览器席位' }).waitFor()
+    await manager.locator('.overview .desk').waitFor()
     const preview = view.getByTestId('read-only-frame')
     const image = preview.getByRole('img', { name: '当前页面实时画面' })
     await image.waitFor()
@@ -1546,7 +1546,7 @@ sys.exit(0 if passed else 1)
     const closedView = view.waitForEvent('close')
     await view.getByRole('button', { name: '关闭查看', exact: true }).click()
     await closedView
-    await manager.getByRole('heading', { name: '浏览器席位' }).waitFor()
+    await manager.locator('.overview .desk').waitFor()
     assert.equal((await readySlot(a.slot_id)).pages[0].page_id, a.page_id)
     assert.equal((await state()).slots.find(slot => slot.slot_id === a.slot_id).controller, 'codex')
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].hide())
@@ -1709,7 +1709,7 @@ sys.exit(0 if passed else 1)
     await takeover.getByRole('button', { name: '关闭查看', exact: true }).click()
     await childClose
   }
-  await manager.getByRole('heading', { name: '浏览器席位' }).waitFor()
+  await manager.locator('.overview .desk').waitFor()
   await click(a, '#dismiss')
   assert.equal((await readPage('document.querySelector("dialog").open')).value, false)
   mark('隐藏管理窗口接管和交还同一 WebContents，保留内存、输入、模态和滚动',
@@ -1792,7 +1792,7 @@ sys.exit(0 if passed else 1)
       await handover.getByRole('button', { name: '关闭查看', exact: true }).click()
       await handoverClosed
     }
-    await manager.getByRole('heading', { name: '浏览器席位' }).waitFor()
+    await manager.locator('.overview .desk').waitFor()
     const uiEffect = (await call('click_and_observe', { ...b, selector: '#increment',
       ui: { selector: '#count', text: '2' } })).body
     assert.equal(uiEffect.status, 'ui_changed')
@@ -2046,7 +2046,7 @@ sys.exit(0 if passed else 1)
       const { backgroundColor, backgroundImage, color } = getComputedStyle(node)
       return { backgroundColor, backgroundImage, color }
     })
-    const heading = manager.getByRole('heading', { name: '浏览器席位' })
+    const heading = manager.locator('.overview .brand')
     await heading.hover()
     const idleView = await buttonPaint(viewButton)
     const idleTakeover = await buttonPaint(takeoverButton)

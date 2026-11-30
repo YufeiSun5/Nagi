@@ -166,12 +166,24 @@ export const workOrderDebugAuthority = z.union([
 
 type Authority = z.infer<typeof workOrderDebugAuthority>
 type Point = { x: number; y: number }
-type Control = 'config' | 'cancel' | 'confirm' | 'start' | 'stop' | 'variables' | 'stack' | 'breakpointPanel' |
+type Control = 'config' | 'cancel' | 'confirm' | 'start' | 'stop' | 'variables' | 'stack' | 'breakpointPanel' | 'expandVariableNode' |
   'continue' | 'openSpace' | 'project' | 'space' | 'openAccess' | 'appName' | 'local' | 'business' | 'gutter' | 'save' | 'create' | 'query'
 type Credentials = readonly [string, string]
 type Field = 'app' | 'clear-app' | 'credentials' | 'reveal-space-node' | 'reveal-access'
 type DebugExecution = 'run' | 'prepare' | 'run-prepared'
 type RuntimeModel = { document: string; identity: string; revision: number; marker: string }
+type PauseDiag = {
+  panelsOpen: { variables: boolean; stack: boolean; breakpointPanel: boolean }
+  breakpointRowsCount: number; stackRowsCount: number; variableRowsCount: number
+  collapsedVariableNodes: number; targetMatches: number; targetVisible: number; targetHasTitle: boolean
+}
+type NativeQueryDiag = {
+  stage: 'tasks' | 'snapshot' | 'starts' | 'replies' | 'scope' | 'variable' | 'ok'
+  taskCount: number; queryCount?: number
+  replyKinds?: { breakpoints: number; variables: number; callframes: number }
+  acceptedKinds?: string[]; scopeRejectReason?: string
+  variableRowCount?: number; variableMatchCount?: number; variableRejectReason?: string
+}
 type NativeState = {
   document: number; method: string; blocked: boolean; dialog: 'config' | 'space' | 'access' | null
   runtimeVerified?: boolean; methodFromRuntime?: boolean; resultTextLimitExceeded?: boolean
@@ -183,6 +195,7 @@ type NativeState = {
   stackObserved: boolean; paused: boolean; interrupted: boolean; stale: boolean; dirty: number; ownDirty: boolean; fieldSet: boolean
   points: Partial<Record<Control, Point>>; locators: Partial<Record<Control, string>>
   values?: Partial<Record<typeof cases[number], string>>
+  pauseDiag?: PauseDiag
 }
 type ResultValue = Record<string, unknown>
 export const debugMethod = (authority: Authority) => 'method' in authority ? authority.method : 'IQueryWorkOrders'
@@ -206,6 +219,7 @@ export function nativeDebugProbe(origin: string, authority: Authority, username:
       authority.revision === 'generic-method-v1',
     app: authority.app_instance, username, verifiedPickerTransition,
     businessMethod: debugMethod(authority), runtime, wideQueryResult: readsFormalQueryResult(authority),
+    unlimitedResult: authority.revision === 'generic-method-v1',
     formalAlarmRuntime: isNativeMethodDebug(authority),
     variables: Object.fromEntries(Object.entries(authority.cases).map(([key, value]) => [key, value.variable])), readValues, write
   }
@@ -294,7 +308,9 @@ export function nativeDebugProbe(origin: string, authority: Authority, username:
     const dialog = space ? 'space' : access ? 'access' : config ? 'config' : null;
     const dialogSelector = 'dialog[open],[role=alertdialog],[aria-modal=true],.el-message-box,.el-dialog';
     let blocked = !!(space && access);
-    let anchor = activeDialog ?? exactly(shown('.code-editor-body .monaco-editor'));
+    const editorNodes = shown('.code-editor-body .monaco-editor');
+    const editorRoot = exactly(editorNodes.filter(node => !editorNodes.some(other => other !== node && other.contains(node))));
+    let anchor = activeDialog ?? nativeEditor ?? editorRoot;
     for (let view = window; ; view = view.parent) {
       const doc = view.document;
       const ownedLayer = (node, owned) => owned &&
@@ -492,6 +508,10 @@ export function nativeDebugProbe(origin: string, authority: Authority, username:
       (expected.runtime ? stack.slice(0, 1) : stack).some(stackMatches);
     const variablePanel = expected.runtime ? panel('变量') : document;
     const variableRows = variablePanel ? all('.variable-tree .variable-value', variablePanel) : [];
+    const collapsedNodes = variablePanel
+      ? shown('.variable-tree .el-tree-node:not(.is-expanded) > .el-tree-node__content .el-tree-node__expand-icon:not(.is-leaf)', variablePanel)
+      : [];
+    const panelIsOpen = label => Boolean(panel(label)?.classList.contains('is-active'));
     const expand = label => actionPoint(exactly(headers.filter(node =>
       text(node) === label && !node.closest('.el-collapse-item')?.classList.contains('is-active'))));
     points.variables = expand('变量');
@@ -500,21 +520,44 @@ export function nativeDebugProbe(origin: string, authority: Authority, username:
     const values = {};
     let stale = false;
     let resultTextLimitExceeded = false;
+    let targetMatches = 0;
+    let targetVisible = 0;
+    let targetHasTitle = false;
     for (const [key, variable] of Object.entries(expected.variables)) {
       const found = variableRows.filter(node => (node.textContent || '').trimStart().startsWith(variable + ':'));
+      targetMatches += found.length;
       if (found.length) stale = true;
-      const row = exactly(found.filter(visible));
+      const visibleFound = found.filter(visible);
+      targetVisible += visibleFound.length;
+      const row = exactly(visibleFound);
       if (!expected.readValues || !paused || !row) continue;
       // 原理：只读当前顶部堆栈对应的变量值，历史隐藏行和重复同名行均不能证明本次结果。
       if (expected.runtime && (!runtimeVerified || !breakpointRegistered || !stackObserved || found.length !== 1)) continue;
       const title = row.getAttribute('title');
+      if (title) targetHasTitle = true;
       if (expected.formalAlarmRuntime && !title) continue;
       const result = title || text(row).slice(variable.length + 1).trim();
-      // 原理：实际 20 行紧凑 JSON 已超过 6000；只扩展同一正式查询的唯一 resultText，超限不返回正文。
+      // 原理：通用调试不截断 resultText；历史正式报警查询沿用既有上限回归契约。
+      const unlimited = expected.unlimitedResult && runtimeVerified && key === 'normal' && variable === 'resultText';
       const wide = expected.wideQueryResult && runtimeVerified && key === 'normal' && variable === 'resultText';
-      if (wide && result.length > 65_536) resultTextLimitExceeded = true;
+      if (unlimited) { if (result.length > 0) values[key] = result; }
+      else if (wide && result.length > 65_536) resultTextLimitExceeded = true;
       else if (result.length > 0 && result.length <= (wide ? 65_536 : 6_000)) values[key] = result;
     }
+    // 原理：若变量面板已展开但树内父节点（如局部变量组）仍折叠，逐个暴露首个折叠节点的展开箭头。
+    if (paused && targetVisible === 0 && collapsedNodes.length > 0) {
+      points.expandVariableNode = actionPoint(collapsedNodes[0]);
+    }
+    const pauseDiag = {
+      panelsOpen: { variables: panelIsOpen('变量'), stack: panelIsOpen('堆栈'), breakpointPanel: panelIsOpen('断点') },
+      breakpointRowsCount: breakpointRows.length,
+      stackRowsCount: stack.length,
+      variableRowsCount: variableRows.length,
+      collapsedVariableNodes: collapsedNodes.length,
+      targetMatches,
+      targetVisible,
+      targetHasTitle
+    };
     const dirty = shown('.monaco-editor-view .tab-un-save');
     const ownDirty = dirty.length === 1 && dirty[0].closest('[role=tab]:is(.is-active,[aria-selected=true])')?.innerText.trim() === 'onCreate';
     // 原理：原生 Stop 后工具栏先回到空闲，方法目录可晚一帧。同源标签只证明可以继续只读等待。
@@ -528,22 +571,21 @@ export function nativeDebugProbe(origin: string, authority: Authority, username:
       ready: !!start && !stop && interrupt.length === 0, running: !!stop && !start, breakpointRegistered,
       breakpoint: marks.length === 1 && !marks[0].classList.contains('disabled') && atLine(marks[0]),
       breakpointCount: Math.max(marks.length, breakpointRows.length), paused, interrupted: interrupt.length > 0,
-      stackObserved, stale, points, locators, values, resultTextLimitExceeded };
+      stackObserved, stale, points, locators, values, resultTextLimitExceeded, pauseDiag };
   })()`
 }
 
-function unwrapFormalValue(value: unknown, depth = 0): unknown {
-  if (depth > 12) throw new Error('formal_payload_depth')
-  if (Array.isArray(value)) return value.map(item => unwrapFormalValue(item, depth + 1))
+function unwrapFormalValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(item => unwrapFormalValue(item))
   if (!value || typeof value !== 'object') return value
   const row = value as Record<string, unknown>
   if (Object.keys(row).length === 1 && row.map && typeof row.map === 'object' && !Array.isArray(row.map))
-    return unwrapFormalValue(row.map, depth + 1)
+    return unwrapFormalValue(row.map)
   if (Object.keys(row).length === 1 && Array.isArray(row.elements))
-    return unwrapFormalValue(row.elements, depth + 1)
+    return unwrapFormalValue(row.elements)
   if (Object.keys(row).length === 2 && row.elementType === '@stringVarMap' && Array.isArray(row.elements))
-    return unwrapFormalValue(row.elements, depth + 1)
-  return Object.fromEntries(Object.entries(row).map(([key, item]) => [key, unwrapFormalValue(item, depth + 1)]))
+    return unwrapFormalValue(row.elements)
+  return Object.fromEntries(Object.entries(row).map(([key, item]) => [key, unwrapFormalValue(item)]))
 }
 
 function normalizeAlarmQueryRows(data: Record<string, unknown> | undefined, detail: boolean) {
@@ -563,14 +605,13 @@ function normalizeAlarmQueryRows(data: Record<string, unknown> | undefined, deta
   }
 }
 
-function sanitizePreviewValue(value: unknown, depth = 0): unknown {
-  if (depth > 8) return '[depth_limit]'
-  if (Array.isArray(value)) return value.slice(0, 20).map(item => sanitizePreviewValue(item, depth + 1))
+function sanitizePreviewValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(item => sanitizePreviewValue(item))
   if (!value || typeof value !== 'object') return value
   const out: Record<string, unknown> = {}
   for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
     out[key] = /pass(word)?|token|secret|cookie|authorization/i.test(key)
-      ? '[redacted]' : sanitizePreviewValue(item, depth + 1)
+      ? '[redacted]' : sanitizePreviewValue(item)
   }
   return out
 }
@@ -582,9 +623,9 @@ export function sanitizeGenericPreview(raw: string): string | undefined {
     const parsed: unknown = JSON.parse(trimmed)
     const unwrapped = unwrapFormalValue(typeof parsed === 'string' ? JSON.parse(parsed) : parsed)
     const sanitized = sanitizePreviewValue(unwrapped)
-    return JSON.stringify(sanitized).slice(0, 1800)
+    return JSON.stringify(sanitized)
   } catch {
-    return trimmed.replace(/[\r\n\t]+/g, ' ').slice(0, 1800)
+    return trimmed.replace(/[\r\n\t]+/g, ' ')
   }
 }
 
@@ -597,6 +638,20 @@ function canonicalValue(value: unknown): string {
   return JSON.stringify(value)
 }
 
+function normalizeExpectedBooleans(actual: unknown, expected: unknown): unknown {
+  if (typeof expected === 'boolean' && (actual === 0 || actual === 1)) return Boolean(actual)
+  if (Array.isArray(actual) && Array.isArray(expected) && actual.length === expected.length) {
+    return actual.map((item, index) => normalizeExpectedBooleans(item, expected[index]))
+  }
+  const actualObj = object(actual), expectedObj = object(expected)
+  if (actualObj && expectedObj) {
+    return Object.fromEntries(Object.entries(actualObj).map(([key, value]) => [
+      key, Object.hasOwn(expectedObj, key) ? normalizeExpectedBooleans(value, expectedObj[key]) : value
+    ]))
+  }
+  return actual
+}
+
 export function correlateDebugValues(authority: Authority, values: NativeState['values']) {
   if (!values || Object.keys(values).length !== Object.keys(authority.cases).length) return
   if (authority.revision === 'generic-method-v1') {
@@ -605,8 +660,8 @@ export function correlateDebugValues(authority: Authority, values: NativeState['
       const observation = unwrapFormalValue(typeof parsed === 'string' ? JSON.parse(parsed) : parsed)
       const result = object(observation)
       if (!result) return
-      const normalized: ResultValue = { ...result }
-      if (normalized.ok === 0 || normalized.ok === 1) normalized.ok = Boolean(normalized.ok)
+      const normalized = object(normalizeExpectedBooleans(result, authority.cases.normal.expected))
+      if (!normalized) return
       if (canonicalValue(normalized) !== canonicalValue(authority.cases.normal.expected)) return
       return { normal: normalized }
     } catch { return }
@@ -793,7 +848,7 @@ function alarmQueryReply(query: NonNullable<ReturnType<typeof alarmQueryRequest>
       header.packetType !== 2 || wireField(output, 'ret')?.int32Value !== 0 ||
       !Array.isArray(codes) || codes.length !== 1 || codes[0] !== 0) return
   const rows = wireField(output, query.kind)?.stringDictionaryArrayValue?.keyValueList
-  return Array.isArray(rows) && rows.length <= 128 ? rows : undefined
+  return Array.isArray(rows) ? rows : undefined
 }
 
 function alarmPauseScope(row: unknown, authority: Authority) {
@@ -802,14 +857,34 @@ function alarmPauseScope(row: unknown, authority: Authority) {
     wireField(row, 'modelguidversion')?.stringValue === authority.calculation_guid + '_' + authority.worker_version
 }
 
-function alarmVariable(rows: unknown[], authority: Authority) {
+function alarmVariable(rows: unknown[], authority: Authority, diag?: NativeQueryDiag) {
   const matches = rows.filter(row => wireField(row, 'variablename')?.stringValue === 'resultText')
-  if (matches.length !== 1) return
+  if (diag) {
+    diag.variableRowCount = rows.length
+    diag.variableMatchCount = matches.length
+  }
+  if (matches.length !== 1) {
+    if (diag) diag.variableRejectReason = matches.length === 0 ? 'not_found' : 'multiple'
+    return
+  }
   const row = matches[0]
-  if (!alarmPauseScope(row, authority) || wireField(row, 'dtname')?.stringValue !== 'string') return
+  if (!alarmPauseScope(row, authority)) {
+    if (diag) diag.variableRejectReason = 'scope_mismatch'
+    return
+  }
+  if (wireField(row, 'dtname')?.stringValue !== 'string') {
+    if (diag) diag.variableRejectReason = 'type_mismatch'
+    return
+  }
   const value = wireField(row, 'value')?.stringValue
-  if (typeof value !== 'string' || !value.length) return
-  if (value.length > (readsFormalQueryResult(authority) ? 65_536 : 6_000)) return { limitExceeded: true as const }
+  if (typeof value !== 'string' || !value.length) {
+    if (diag) diag.variableRejectReason = 'empty_value'
+    return
+  }
+  if (diag) diag.stage = 'ok'
+  if (authority.revision !== 'generic-method-v1' && value.length > (readsFormalQueryResult(authority) ? 65_536 : 6_000)) {
+    return { limitExceeded: true as const }
+  }
   return { value }
 }
 
@@ -820,45 +895,76 @@ export function correlateNativeAlarmVariable(request: unknown, response: unknown
   return rows && alarmVariable(rows, authority)
 }
 
-async function readNativeAlarmVariable(page: Page, diagnostics: Diagnostics, origin: string, authority: Authority, cursor: number) {
+async function readNativeAlarmVariable(page: Page, diagnostics: Diagnostics, origin: string, authority: Authority, cursor: number,
+  diag?: NativeQueryDiag) {
   if (!isNativeMethodDebug(authority) || authority.cases.normal.variable !== 'resultText') return
   const tasks = await sameFrameCreatedTasks(page, diagnostics, origin, authority, cursor)
   const snapshot = diagnostics.query(cursor, 1200, page.id)
   const task = tasks[0], endpoint = origin + '/api/v1/Query'
-  if (tasks.length !== 1 || !task || snapshot.truncated || snapshot.events.length >= 1200) return
+  if (diag) { diag.stage = 'tasks'; diag.taskCount = tasks.length }
+  if (tasks.length !== 1 || !task) return
+  if (snapshot.truncated || snapshot.events.length >= 1200) {
+    if (diag) diag.stage = 'snapshot'
+    return
+  }
   const starts = snapshot.events.filter(event => event.kind === 'request' && event.frame_id === authority.frame_id &&
     event.method === 'POST' && event.url === endpoint && event.request_id)
-  if (starts.length < 3 || starts.length > 24) return
+  if (diag) { diag.stage = 'starts'; diag.queryCount = starts.length }
+  if (starts.length < 3 || (authority.revision !== 'generic-method-v1' && starts.length > 64)) return
   const candidates = await Promise.all(starts.map(async event => ({
     event, query: alarmQueryRequest(await page.originalRequestJson(event.request_id!, authority.frame_id), task)
   })))
   const kinds = ['breakpoints', 'variables', 'callframes'] as const
+  if (diag) {
+    diag.stage = 'replies'
+    diag.replyKinds = {
+      breakpoints: candidates.filter(item => item.query?.kind === 'breakpoints').length,
+      variables: candidates.filter(item => item.query?.kind === 'variables').length,
+      callframes: candidates.filter(item => item.query?.kind === 'callframes').length
+    }
+  }
   const accepted = await Promise.all(kinds.map(async kind => {
     const matches = candidates.filter(item => item.query?.kind === kind)
-    if (matches.length !== 1) return
-    const { event, query } = matches[0], id = event.request_id!
-    const responses = snapshot.events.filter(item => item.kind === 'response' && item.request_id === id)
-    const endings = snapshot.events.filter(item => (item.kind === 'finished' || item.kind === 'failed') && item.request_id === id)
-    if (!query || responses.length !== 1 || endings.length !== 1 || endings[0].kind !== 'finished' ||
-        responses[0].frame_id !== authority.frame_id || responses[0].url !== endpoint || responses[0].status !== 200 ||
-        !(event.seq < responses[0].seq && responses[0].seq < endings[0].seq)) return
-    const body = await page.responseBody(id, kind === 'variables' ? 131_072 : 24_000)
-    if (body.status !== 'available' || body.encoding !== 'utf8' || body.truncated ||
-        !page.requestBelongsToDocument(id, authority.frame_id)) return
-    try {
-      const rows = alarmQueryReply(query, JSON.parse(body.body ?? ''))
-      return rows && { query, rows }
-    } catch { return }
+    if (!matches.length) return
+    for (const { event, query } of [...matches].reverse()) {
+      const id = event.request_id!
+      const responses = snapshot.events.filter(item => item.kind === 'response' && item.request_id === id)
+      const endings = snapshot.events.filter(item => (item.kind === 'finished' || item.kind === 'failed') && item.request_id === id)
+      if (!query || responses.length !== 1 || endings.length !== 1 || endings[0].kind !== 'finished' ||
+          responses[0].frame_id !== authority.frame_id || responses[0].url !== endpoint || responses[0].status !== 200 ||
+          !(event.seq < responses[0].seq && responses[0].seq < endings[0].seq)) continue
+      const body = await page.responseBody(id, authority.revision === 'generic-method-v1' ? Number.MAX_SAFE_INTEGER : (kind === 'variables' ? 131_072 : 24_000))
+      if (body.status !== 'available' || body.encoding !== 'utf8' || body.truncated ||
+          !page.requestBelongsToDocument(id, authority.frame_id)) continue
+      try {
+        const rows = alarmQueryReply(query, JSON.parse(body.body ?? ''))
+        if (rows) return { query, rows }
+      } catch { /* 忽略损坏响应，继续检查同任务早期完成回执。 */ }
+    }
   }))
   const [breakpoints, variables, stack] = accepted
-  if (!breakpoints || !variables || !stack || stack.query.mode !== variables.query.mode + 2 ||
-      new Set(accepted.map(reply => reply?.query.requestId)).size !== 3) return
+  if (diag) diag.acceptedKinds = kinds.filter((_, index) => Boolean(accepted[index]))
+  if (!breakpoints || !variables || !stack) return
+  if (stack.query.mode !== variables.query.mode + 2 ||
+      new Set(accepted.map(reply => reply?.query.requestId)).size !== 3) {
+    if (diag) { diag.stage = 'scope'; diag.scopeRejectReason = 'mode_or_request_id_mismatch' }
+    return
+  }
   const enabled = breakpoints.rows.filter(row => wireField(row, 'isenable')?.boolValue === true)
   const top = stack.rows.filter(row => wireField(row, 'index')?.int32Value === 0)
   if (enabled.length !== 1 || top.length !== 1 || top[0] !== stack.rows[0] ||
-      !alarmPauseScope(enabled[0], authority) || !alarmPauseScope(top[0], authority)) return
+      !alarmPauseScope(enabled[0], authority) || !alarmPauseScope(top[0], authority)) {
+    if (diag) {
+      diag.stage = 'scope'
+      diag.scopeRejectReason = enabled.length !== 1 ? 'enabled_bp'
+        : (top.length !== 1 || top[0] !== stack.rows[0]) ? 'top_frame'
+          : !alarmPauseScope(enabled[0], authority) ? 'bp_scope' : 'stack_scope'
+    }
+    return
+  }
+  if (diag) diag.stage = 'variable'
   // 原理：同原任务三个原生回执共同证明作用域，只投影授权的 resultText。
-  return alarmVariable(variables.rows, authority)
+  return alarmVariable(variables.rows, authority, diag)
 }
 
 async function matchNativeStop(page: Page, diagnostics: Diagnostics, origin: string, authority: Authority,
@@ -972,8 +1078,10 @@ export async function runWorkOrderDebug(page: Page, diagnostics: Diagnostics, or
     try {
       // 只在同一已验配置弹窗等待动态布局。访问窗的确认和取消也可能随校验信息重排。
       // 探查不含点击，首次派发后不会回到循环。
-      const waitForGeometry = formalAccess &&
+      const waitForConfigGeometry = formalAccess &&
         ['config', 'appName', 'openAccess', 'openSpace', 'confirm', 'cancel', 'local', 'business', 'project', 'space'].includes(control)
+      const waitForPanelGeometry = ['variables', 'stack', 'breakpointPanel', 'expandVariableNode'].includes(control)
+      const waitForGeometry = waitForConfigGeometry || waitForPanelGeometry
       const deadline = Date.now() + (waitForGeometry ? 1_500 : 0)
       const controlIdentity = (current: NativeState) => {
         const locator = current.locators[control]
@@ -986,17 +1094,23 @@ export async function runWorkOrderDebug(page: Page, diagnostics: Diagnostics, or
         if (!matches(checked)) throw blocked(code + (formalAccess ? '_state_unavailable' : '_unavailable'))
         if (point) {
           step = 'node_identity'
-          const identity = waitForGeometry ? await controlIdentity(checked) : null
+          const identity = waitForConfigGeometry ? await controlIdentity(checked) : null
           const initialOwner = waitForGeometry ? null : await page.frameOwnerHit(frame, origin, point)
           step = 'native_recheck'
           const final = await state(false, undefined, dismiss)
           const finalPoint = final.points[control]
           if (final.dialog !== checked.dialog || !matches(final)) throw blocked(code + '_target_changed')
-          const stable = !waitForGeometry || identity !== null && identity === await controlIdentity(final)
+          const stable = !waitForConfigGeometry || identity !== null && identity === await controlIdentity(final)
           if (stable && finalPoint && finalPoint.x === point.x && finalPoint.y === point.y) {
             step = 'frame_hit'
             const owner = initialOwner ?? await page.frameOwnerHit(frame, origin, finalPoint)
-            if (!owner.point) throw blocked(code + (formalAccess ? '_frame_owner_unverified' : '_target_changed'))
+            if (!owner.point) {
+              if (waitForPanelGeometry && Date.now() < deadline) {
+                await delay(90)
+                continue
+              }
+              throw blocked(code + (formalAccess ? '_frame_owner_unverified' : '_target_changed'))
+            }
             onDispatch?.()
             step = 'dispatch'
             await page.point(owner.point.x, owner.point.y, control === 'gutter')
@@ -1244,15 +1358,21 @@ export async function runWorkOrderDebug(page: Page, diagnostics: Diagnostics, or
       let queryValueSeen = false
       let lastDomValue: string | undefined
       let stableDomCount = 0
+      let variableExpansions = 0
+      let lastPauseState: NativeState | undefined
+      let lastNativeDiag: NativeQueryDiag | undefined
       while (Date.now() < deadline) {
         const current = await state(!nativeAlarm)
+        lastPauseState = current
         if (current.paused && current.breakpoint) {
           paused = authority.pause_line
           firstPauseAt ??= Date.now()
           // 原理：同一 Monaco 的真实暂停和唯一红点是入口，独立栈/断点 ACK 可补齐尚无 DOM 面板的证据。
           if (nativeAlarm && ownedPause(current) && lastNativeCursor !== diagnostics.cursor) {
             lastNativeCursor = diagnostics.cursor
-            const native = await readNativeAlarmVariable(page, diagnostics, origin, authority, startCursor)
+            const nativeDiag: NativeQueryDiag = { stage: 'tasks', taskCount: 0 }
+            const native = await readNativeAlarmVariable(page, diagnostics, origin, authority, startCursor, nativeDiag)
+            lastNativeDiag = nativeDiag
             if (native && ownedPause(await state())) {
               if (native.limitExceeded) throw blocked('result_text_limit_exceeded')
               queryValueSeen ||= readsFormalQueryResult(authority)
@@ -1272,8 +1392,22 @@ export async function runWorkOrderDebug(page: Page, diagnostics: Diagnostics, or
               openedPanels.add(control)
             }
           }
+          if (current.points.expandVariableNode) {
+            variableExpansions++
+            try {
+              await click('expandVariableNode', native => native.paused && native.breakpoint)
+            } catch (error) {
+              if (!(error instanceof SlotError) || !['backend_debug_expand_variable_node_unavailable',
+                'backend_debug_expand_variable_node_unhittable', 'backend_debug_expand_variable_node_target_changed'].includes(error.code)) {
+                throw error
+              }
+            }
+            await delay(200)
+            continue
+          }
           if (current.stackObserved && current.breakpointRegistered) {
             const observed = nativeAlarm ? await state(true) : current
+            lastPauseState = observed
             if (observed.paused && observed.breakpoint && observed.breakpointRegistered && observed.stackObserved) {
               if (observed.resultTextLimitExceeded) throw blocked('result_text_limit_exceeded')
               const domNormal = observed.values?.normal
@@ -1293,6 +1427,23 @@ export async function runWorkOrderDebug(page: Page, diagnostics: Diagnostics, or
         await delay(200)
       }
       if (queryValueSeen && !observations) throw blocked('result_text_unverified')
+      if (!observations && authority.revision === 'generic-method-v1') {
+        const timeoutCode = paused === null ? 'pause_not_reached' : 'pause_observation_timeout'
+        const pauseSummary = {
+          reason: timeoutCode,
+          paused: paused !== null,
+          runtime_verified: lastPauseState?.runtimeVerified ?? false,
+          breakpoint_registered: lastPauseState?.breakpointRegistered ?? false,
+          stack_observed: lastPauseState?.stackObserved ?? false,
+          breakpoint_count: lastPauseState?.breakpointCount ?? 0,
+          dom: lastPauseState?.pauseDiag ?? null,
+          variable_expansions: variableExpansions,
+          native_query: lastNativeDiag ?? null,
+          last_preview: genericPreview ?? null
+        }
+        genericPreview = sanitizeGenericPreview(JSON.stringify(pauseSummary))
+        failure('observe-pause', blocked(timeoutCode))
+      }
       if (authority.joint && observations && jointWindow) {
         phase = 'joint'
         currentStep = 'open-joint-window'

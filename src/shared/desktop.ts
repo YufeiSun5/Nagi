@@ -1,7 +1,10 @@
 import type { Area, Connection, DeskState, SlotState, StartRequest } from './contracts'
+import type { PackShareTransportStatus, PackSummary, ToolDisableRule } from '../packs/types'
+
+export type { PackShareTransportStatus, PackSummary, ToolDisableRule }
 
 export const browserToolbarHeight = 90
-export const browserFrameInset = 4
+export const browserFrameInset = 5
 export const browserChromeSize = {
   width: 2 * browserFrameInset,
   height: browserToolbarHeight + browserFrameInset
@@ -103,6 +106,14 @@ export interface Desktop {
   extensions(slotId: string): Promise<BrowserExtension[]>
   workflowPlugins(): Promise<WorkflowPlugin[]>
   openWorkflowDirectory(): Promise<void>
+  capabilityPacks(): Promise<{ directory: string; platforms: string[]; packs: PackSummary[]; transports: PackShareTransportStatus[] }>
+  reloadCapabilityPacks(): Promise<PackSummary[]>
+  toggleCapabilityPack(id: string, enabled: boolean): Promise<PackSummary[]>
+  setCapabilityToolRule(toolName: string, rule: ToolDisableRule | null): Promise<PackSummary[]>
+  uninstallCapabilityPack(id: string): Promise<PackSummary[]>
+  importCapabilityPack(): Promise<PackSummary | null>
+  exportCapabilityPack(id: string): Promise<{ path: string; sha256: string; packId: string; version: string } | null>
+  openPacksDirectory(): Promise<void>
   installedExtensions(): Promise<InstalledExtensionInfo[]>
   pickAndInstallExtension(): Promise<InstalledExtensionInfo | null>
   discoverChromeExtensions(): Promise<ChromeExtensionCandidate[]>

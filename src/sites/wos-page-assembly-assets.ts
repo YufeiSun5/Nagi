@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
@@ -22,8 +23,10 @@ const behaviorRevision=z.object({changes:z.array(behaviorChange).min(1).max(8),b
   invariant_sha256:digest.optional(),frame_id:z.string().min(1).max(128).optional()}).strict()
   .refine(revision=>new Set(revision.changes.map(change=>change.file)).size===revision.changes.length)
 export type BehaviorRevision=z.infer<typeof behaviorRevision>
-const variablePatch=z.object({name:localName,guid:nativeGuid,type:z.literal(2),before:z.string().max(128),
-  after:z.string().max(128)}).strict().refine(patch=>patch.before!==patch.after)
+// 原理：页面字符串可承载结构化配置，按与宿主一致的 UTF-8 字节上限验收。
+const variableDefaultText=z.string().refine(value=>Buffer.byteLength(value,'utf8')<=4096)
+const variablePatch=z.object({name:localName,guid:nativeGuid,type:z.literal(2),before:variableDefaultText,
+  after:variableDefaultText}).strict().refine(patch=>patch.before!==patch.after)
 export type VariablePatch=z.infer<typeof variablePatch>
 export const assemblyAction = z.enum(['snapshot-blank','apply','save','observe-save','preview','cold-read','verify-static-recovery','inspect-saved',
   'revision-baseline','revise-text','revise-behavior','variable-baseline','revise-variable','structure-baseline','revise-structure','observe-apply','resume-apply'])
@@ -47,7 +50,7 @@ export const assemblyAuthority = z.object({
   structure_revision:z.object({next_assets:hashes,before_sha256:digest,invariant_sha256:digest.optional(),
     frame_id:frameId.optional(),target_guid:nativeGuid.optional()}).strict().optional(),
   variable_revision:z.object({patch:variablePatch,before_sha256:digest,invariant_sha256:digest.optional(),
-    frame_id:frameId.optional(),installed_before:z.string().max(128).optional()}).strict().optional()
+    frame_id:frameId.optional(),installed_before:variableDefaultText.optional()}).strict().optional()
 }).refine(value=>new Set([value.parent_guid,value.page_model_guid,value.page_guid]).size===3 &&
   (value.assembly_part==='events')===Boolean(value.static_checkpoint) &&
   value.page_model_id!==value.platform_id && Boolean(value.recovered_saved_sha256)===Boolean(value.recovered_previous_frame_id) &&
@@ -72,7 +75,7 @@ const table=z.object({file:localName,source:z.string().min(1).max(24000),sourceS
 const versions=z.object({variables:z.array(z.object({name:localName,guid:nativeGuid,type:z.number().int(),default:z.unknown()})).min(1).max(64),
   native:z.array(jsonRecord).min(1).max(64)})
 const behavior=z.object({events:z.array(event).min(1).max(32),componentConfigs:z.record(localName,table)})
-export type AssemblyEvent = z.infer<typeof event> & { nativeGuid?:string }
+export type AssemblyEvent = z.infer<typeof event> & { nativeGuid?:string; nativeLinkId?:number }
 export type AssemblyConfig = z.infer<typeof table> & { component:string; configuration:DocumentData }
 export type AssemblyInput = {component:string;source:string; configuration:{changeTrigger:'enter'}}
 export const hash = (value:string|Buffer) => createHash('sha256').update(value).digest('hex')
@@ -86,6 +89,131 @@ export class AssemblyEventError extends SlotError {
   constructor(code:string,readonly details:z.infer<typeof assemblyEventFailure>){
     super(code,'The WOS event editor did not reach the expected native state.')
   }
+}
+export type InvariantDiff = { path: string; kind: 'added' | 'removed' | 'changed' }
+export type AssemblyInvariantDetails = {
+  kind: 'text_revision' | 'structure_revision'
+  baseline_cached: boolean
+  total_differences: number
+  differences: InvariantDiff[]
+}
+export class AssemblyInvariantError extends SlotError {
+  constructor(code:string,readonly details:AssemblyInvariantDetails){
+    super(code,'The WOS page revision invariant did not match the frozen baseline.')
+  }
+}
+const invariantSnapshots = new Map<string, unknown>()
+let invariantCacheDir: string | undefined
+export function setInvariantCacheDir(dir: string | undefined) {
+  invariantCacheDir = dir
+}
+const invariantCacheFile = (digestHex: string) =>
+  invariantCacheDir && /^[0-9a-f]{64}$/.test(digestHex) ? join(invariantCacheDir, `${digestHex}.json`) : undefined
+export function cacheInvariantSnapshot(digestHex:string,normalized:unknown){
+  if (!invariantSnapshots.has(digestHex)) {
+    if (invariantSnapshots.size >= 16) {
+      const oldest = invariantSnapshots.keys().next().value
+      if (oldest !== undefined) invariantSnapshots.delete(oldest)
+    }
+    invariantSnapshots.set(digestHex, normalized)
+  }
+  const file = invariantCacheFile(digestHex)
+  if (!file || !invariantCacheDir) return
+  try {
+    mkdirSync(invariantCacheDir, { recursive: true, mode: 0o700 })
+    const tmp = `${file}.tmp.${process.pid}`
+    writeFileSync(tmp, JSON.stringify(normalized), { mode: 0o600 })
+    renameSync(tmp, file)
+    const entries = readdirSync(invariantCacheDir).filter(name => /^[0-9a-f]{64}\.json$/.test(name))
+    if (entries.length > 32) {
+      entries.map(name => ({ name, mtime: statSync(join(invariantCacheDir!, name)).mtimeMs }))
+        .sort((a, b) => a.mtime - b.mtime)
+        .slice(0, entries.length - 32)
+        .forEach(item => { try { unlinkSync(join(invariantCacheDir!, item.name)) } catch { /* ignore */ } })
+    }
+  } catch { /* 磁盘缓存失败不影响内存缓存与主流程。 */ }
+}
+function loadCachedInvariantSnapshot(digestHex: string | undefined): unknown {
+  if (!digestHex) return undefined
+  if (invariantSnapshots.has(digestHex)) return invariantSnapshots.get(digestHex)
+  const file = invariantCacheFile(digestHex)
+  if (!file) return undefined
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    invariantSnapshots.set(digestHex, parsed)
+    return parsed
+  } catch {
+    return undefined
+  }
+}
+const safePathSegment = (raw:string) => {
+  const cleaned = raw.replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 32)
+  return cleaned || '_'
+}
+const arrayItemLabel = (item:unknown, index:number) => {
+  if (item && typeof item === 'object' && !Array.isArray(item)) {
+    const row = item as Record<string, unknown>
+    const tag = typeof row.UIName === 'string' && /^[A-Za-z0-9_.-]{1,32}$/.test(row.UIName) ? row.UIName
+      : typeof row.key === 'string' && /^[A-Za-z0-9_.-]{1,32}$/.test(row.key) ? row.key
+        : typeof row.varName === 'string' && /^[A-Za-z0-9_.-]{1,32}$/.test(row.varName) ? row.varName
+          : typeof row.name === 'string' && /^[A-Za-z0-9_.-]{1,32}$/.test(row.name) ? row.name : ''
+    if (tag) return `[${index}:${tag}]`
+  }
+  return `[${index}]`
+}
+export function diffNormalizedTree(before:unknown, after:unknown, maxItems = 16){
+  const differences: InvariantDiff[] = []
+  let total = 0
+  const record = (path:string, kind:InvariantDiff['kind']) => {
+    total++
+    if (differences.length < maxItems) {
+      const normalized = (path || '$').replace(/[^A-Za-z0-9_.\[\]:-]/g, '_').slice(0, 128)
+      differences.push({ path: normalized || '$', kind })
+    }
+  }
+  const walk = (a:unknown, b:unknown, path:string, depth:number) => {
+    if (canonical(a) === canonical(b)) return
+    if (depth >= 12) { record(path, 'changed'); return }
+    if (Array.isArray(a) && Array.isArray(b)) {
+      const len = Math.max(a.length, b.length)
+      for (let i = 0; i < len; i++) {
+        const seg = arrayItemLabel(i < a.length ? a[i] : b[i], i)
+        const nextPath = path ? `${path}${seg}` : seg
+        if (i >= a.length) record(nextPath, 'added')
+        else if (i >= b.length) record(nextPath, 'removed')
+        else walk(a[i], b[i], nextPath, depth + 1)
+      }
+      return
+    }
+    if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+      const left = a as Record<string, unknown>, right = b as Record<string, unknown>
+      const keys = [...new Set([...Object.keys(left), ...Object.keys(right)])].sort()
+      for (const key of keys) {
+        const seg = safePathSegment(key)
+        const nextPath = path ? `${path}.${seg}` : seg
+        if (!Object.hasOwn(left, key)) record(nextPath, 'added')
+        else if (!Object.hasOwn(right, key)) record(nextPath, 'removed')
+        else walk(left[key], right[key], nextPath, depth + 1)
+      }
+      return
+    }
+    record(path, 'changed')
+  }
+  walk(before, after, '', 0)
+  return { total, differences }
+}
+export function explainInvariantMismatch(expectedDigest:string|undefined, actualNormalized:unknown, kind:AssemblyInvariantDetails['kind'],
+  fallbackNormalized?:unknown):AssemblyInvariantDetails{
+  const before = loadCachedInvariantSnapshot(expectedDigest)
+  if (before !== undefined) {
+    const diff = diffNormalizedTree(before, actualNormalized)
+    return { kind, baseline_cached: true, total_differences: diff.total, differences: diff.differences }
+  }
+  if (fallbackNormalized !== undefined) {
+    const diff = diffNormalizedTree(fallbackNormalized, actualNormalized)
+    return { kind, baseline_cached: false, total_differences: diff.total, differences: diff.differences }
+  }
+  return { kind, baseline_cached: false, total_differences: 0, differences: [] }
 }
 export const blocked = (code:string) => new SlotError(code,'The scoped WOS page assembly state could not be verified.')
 const own = (dir:string,path:string) => {
@@ -491,9 +619,10 @@ export function parseAssemblyDocuments(pageName:string, layoutRaw:unknown, stati
       const matches=rows.filter(row=>(row?.linkName??row?.name)===candidate.event)
       const slot=matches.length===1?nativeEventSlot.safeParse(matches[0]).data:undefined
       if(matches.length>1||matches.length===1&&!slot)throw blocked('page_assembly_assets_invalid')
+      const knownLinkId=nativeEventIds.get(String(target.prototypeName))?.get(candidate.event)
       let guid=slot?.KSCGUID
       if(!guid){
-        const linkId=nativeEventIds.get(String(target.prototypeName))?.get(candidate.event)
+        const linkId=knownLinkId
         if(!linkId||slot&&Number(slot.linkId)!==linkId||rows.some(row=>row!==matches[0]&&Number(row?.linkId)===linkId))
           throw blocked('page_assembly_assets_invalid')
         // [伪代码-6] 按已验证原生事件编号与冻结组件身份补齐缺失空槽。
@@ -506,6 +635,8 @@ export function parseAssemblyDocuments(pageName:string, layoutRaw:unknown, stati
       }
       if(assigned.has(guid))throw blocked('page_assembly_assets_invalid')
       candidate.nativeGuid=guid
+      if(knownLinkId!==undefined)candidate.nativeLinkId=knownLinkId
+      else if(slot?.linkId!==undefined)candidate.nativeLinkId=Number(slot.linkId)
       assigned.add(guid)
     }
   }

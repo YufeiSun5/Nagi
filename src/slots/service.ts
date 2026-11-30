@@ -374,6 +374,21 @@ export class Slots {
     }
   }
 
+  slotPlatform(slotId: string): string | null {
+    return this.active.get(slotId)?.profile.platform ?? null
+  }
+
+  requireGenericToolAllowed(slotId: string, toolName: string, isDisabled?: (platform: string | null, toolName: string) => boolean) {
+    const platform = this.slot(slotId).profile.platform
+    const blocked = isDisabled ? isDisabled(platform, toolName) : platform === 'wos'
+    if (blocked) {
+      throw new SlotError(
+        'generic_tool_disabled_for_platform',
+        `Generic tool ${toolName} is disabled on ${platform} managed seats by the active capability pack policy.`
+      )
+    }
+  }
+
   async start(request: StartRequest, leasedWos?: LeasedWosAccounts) {
     const previous = this.profiles.get(request.profile_id)
     if ([...this.active.values()].some((slot) => slot.profile.profile_id === request.profile_id)) {

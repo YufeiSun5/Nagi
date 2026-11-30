@@ -100,7 +100,7 @@ function nativeEditor(a, assets, fixture={}) {
       const ace=addAce(modal,row.script || '')
       modal.__vue__={$options:{_componentTag:'ScriptEditor'},currentLinkObj:linkObj}
       modal.selectors['#SCRIPTEDITOR_COMFIRM']=[node('确认',{parent:modal,click:()=>{
-        row.script=ace.getValue();operationCounts.events++;modal=null
+        row.script=ace.getValue();row.enable=Boolean(linkObj.enable);operationCounts.events++;modal=null
         if(operationCounts.events===fixture.maskAfter){
           mask=node('mask')
           mask.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:1920,bottom:1080,width:1920,height:1080})
@@ -163,11 +163,15 @@ function nativeEditor(a, assets, fixture={}) {
     elementFromPoint:x=>mask??points.get(Math.floor(x/10))?.item,
     elementsFromPoint:x=>mask?[mask]:[points.get(Math.floor(x/10))?.item]
   }
+  const queryPackets = new Map()
+  const queryFrames = new Map()
+  let querySeq = 0
   const page = {
     id:'bound-root',frameList:async()=>[{id:frame,url:origin+'/editor'}],state:()=>({}),dialog:()=>null,
     sanitizeStateText:text=>text,frameOwnerHit:async(owner,site,point)=>{
       assert.equal(owner,frame);assert.equal(site,origin);return {point}
     },
+    requestBelongsToDocument:(reqId,owner)=>queryFrames.get(reqId)===owner,
     evaluateInFrame:async(owner, code)=>{
       assert.equal(owner, frame)
       if(mask&&--maskRemaining===0){mask=undefined;eventCalls.maskRetired++}
@@ -180,16 +184,77 @@ function nativeEditor(a, assets, fixture={}) {
     originalRequestJson:async()=>({header:{dataType:1103},data:{input:{keyValueList:[
       value('modelType','int32Value',1005),value('modelId','uint64Value',a.platform_id),value('version','int32Value',0)
     ]}}}),
-    responseBody:async()=>({status:'available',encoding:'utf8',body:JSON.stringify({ data:{output:{keyValueList:[
-      value('ret','int32Value',0),value('errorcodes','int32ArrayValue',{int32Array:[0]})
-    ]}} })})
+    responseBody:async reqId=>{
+      if(queryPackets.has(reqId))return {status:'available',encoding:'utf8',body:queryPackets.get(reqId)}
+      return {status:'available',encoding:'utf8',body:JSON.stringify({ data:{output:{keyValueList:[
+        value('ret','int32Value',0),value('errorcodes','int32ArrayValue',{int32Array:[0]})
+      ]}} })}
+    }
   }
   return { blank, page, operationCounts, eventCalls, saveCount:()=>saveCount,
-    journal:{get cursor(){return journalRows.length},query:after=>({events:journalRows.slice(after),truncated:false})},
-    frame:()=>frame, reopen(){
+    journal:{get cursor(){return journalRows.length},query:(after,_limit,_pageId,kind)=>({
+      events:journalRows.slice(after).filter(row=>!kind||row.kind===kind),truncated:false})},
+    frame:()=>frame, reopen({reissueEmptyComponentEventGuids=false,dropInputIdsOnDecode=false,tamperInputM1,omitQueryPacket=false,reissueLayoutAndButtonOutput=false}={}){
       assert.ok(written)
       frame=uid===1?'cold-frame':`cold-frame-${uid}`;uid++
+      if(dropInputIdsOnDecode&&!omitQueryPacket){
+        const reqId=`query-${++querySeq}`
+        const compactInputs=componentIndex(written.objects).filter(node=>node.prototypeName==='ElementInput').map((node,idx)=>({
+          pn:node.prototypeName,d:node.KSCGUID,b:node.UIName,
+          ...(idx===0&&tamperInputM1!==undefined?{m1:tamperInputM1}:typeof node.id==='string'?{m1:node.id}:{})
+        }))
+        const body=JSON.stringify({
+          header:{commandID:516},data:{output:{keyValueList:[
+            value('errorcodes','int32ArrayValue',{int32Array:[0]}),
+            value('ret','int32Value',0),
+            {key:'returndata',value:{dataSet:{fieldNames:['$fileid','$name','$data','$parentid'],fieldValues:[
+              {values:[{uint64Value:'721'},{stringValue:'page_data.json'},
+                {binaryValue:Buffer.from(JSON.stringify({pageProperty:{name:a.page_name},objects:compactInputs})).toString('base64')},{uint64Value:'0'}]}
+            ]}}}
+          ]}}
+        })
+        queryPackets.set(reqId,body)
+        queryFrames.set(reqId,frame)
+        journalRows.push({kind:'response',page_id:page.id,frame_id:frame,url:origin+'/api/v1/Query',
+          status:200,mime_type:'application/json',request_id:reqId})
+      }
       state.view.pageData=copy(written)
+      if(reissueLayoutAndButtonOutput){
+        const layerNode=state.view.pageData.objects[0]
+        const rootNode=layerNode.object
+        const newLayerGuid=`11111111-2222-4333-8444-${String(uid).padStart(12,'0')}`
+        const newRootGuid=guid(8000+uid)
+        state.view.pageData.currentLayer=assets.layout.currentLayer
+        state.view.pageData.renderComponents=10+uid
+        state.view.pageData.updateFlag=uid%2===0
+        state.view.pageData.languageRes=uid%2===0?[]:[{key:'筛选缺陷'}]
+        layerNode.KSCGUID=newLayerGuid
+        rootNode.KSCGUID=newRootGuid
+        rootNode.parentGUID=newLayerGuid
+        for(const row of rootNode.rowsManager)row.parentGUID=newRootGuid
+        let ts=1795848000000+uid*1000
+        for(const node of componentIndex(state.view.pageData.objects)){
+          if(node.prototypeName==='ElementButton'){
+            node.uiOutputLinkList=[{key:'button.trigger.dataSetOutput',enable:false,method:'setButtonOutputData',
+              source:[{id:`id-${++ts}`,name:'dataSetLink',guid:'',belongedPage:'',options:{dataSetLinks:[]}}]}]
+          }
+        }
+      }
+      if(dropInputIdsOnDecode){
+        for(const node of componentIndex(state.view.pageData.objects)){
+          if(node.prototypeName==='ElementInput')delete node.id
+        }
+      }
+      if(reissueEmptyComponentEventGuids){
+        let reissued=9000
+        for(const node of componentIndex(state.view.pageData.objects)){
+          if(String(node.prototypeName).startsWith('Element')&&Array.isArray(node.linkList)){
+            for(const row of node.linkList){
+              if(row&&row.enable!==true&&!row.script)row.KSCGUID=guid(++reissued)
+            }
+          }
+        }
+      }
       panel.updateDevRenderComs()
     }, live }
 }
@@ -367,4 +432,167 @@ test('第五条动态连接等待原生注册与 Vue 属性组就绪，不依赖
   await installEvent(fixture.page,e,a,origin,event(4),4,async()=>{})
   assert.deepEqual(fixture.eventCalls,{add:1,open:1,nextTick:2,maskRetired:0,registrationReady:1,propertyReady:1})
   assert.equal(fixture.operationCounts.events,1)
+})
+
+test('静态保存冷重开后 WOS 重签空按钮事件槽 GUID 且回写 linkObj.enable 时，两段保存和最终冷读仍可通过，linkId 错配则拒绝',async t=>{
+  const { folder, directory, name } = cases[0]
+  const task = 'wos4-artifacts/tasks/'+folder
+  const manifest = await readFile(root+task+'/assets/alarm-native/design-freeze.json','utf8')
+    .then(text=>JSON.parse(text).pages['ALARM-LIST']).catch(error=>{if(error.code==='ENOENT')return;throw error})
+  if(!manifest)return t.skip('本机无相邻 WOS 原始冻结材料')
+  const hashes = Object.fromEntries(Object.entries(manifest.files)
+    .filter(([name])=>['layout.json','static.json','bound-static.json','variables.json','behavior.json','bindings.json'].includes(name))
+    .map(([name,sha])=>[name.replace('.json','').replace('-','_')+'_sha256',sha]))
+  const a = { page_name:name, platform_id:'55',page_model_id:'15',page_guid:'file-guid',
+    page_model_guid:'model-guid',assets:{ directory,...hashes } }
+  const load = ()=>assemblyAssets(root,task,a)
+  const assets = await load()
+  const native = nativeEditor(a,assets)
+  a.assets.baseline_sha256=hash(canonical(native.blank))
+  const first = { assembly_part:'static' }
+  const call = (action, key, authorization, page=native.page) => runPageAssembly(page,native.journal,origin,
+    {...a,...authorization},action,key,async()=>{},load,()=>[])
+  await call('apply',ticket,first)
+  await call('save','b'.repeat(32),first)
+  // 模拟真实 WOS：静态保存冷重开后重签所有未启用组件空事件槽的 KSCGUID。
+  native.reopen({reissueEmptyComponentEventGuids:true})
+  const checkpoint = await call('cold-read',undefined,first)
+  const second = { assembly_part:'events',
+    static_checkpoint:{ frame_id:checkpoint.frame_id,content_sha256:checkpoint.content_sha256,section_sha256:checkpoint.section_sha256 } }
+  // 安全边界反例：若按钮原生事件槽 linkId 被篡改，即使允许重签 GUID 也必须拒绝。
+  const button = componentIndex(native.live().objects).find(node=>node.prototypeName==='ElementButton'&&Array.isArray(node.linkList)&&node.linkList.length)
+  assert.ok(button)
+  const origLinkId = button.linkList[0].linkId
+  button.linkList[0].linkId = 999999
+  const badObserved = await call('observe-apply','e'.repeat(32),{...second,apply_recovery:{frame_id:native.frame()}},{...native.page})
+  assert.ok(badObserved.events.includes('conflict'))
+  assert.equal(badObserved.resumable,false)
+  button.linkList[0].linkId = origLinkId
+  // 正常路径：两段事件分批全部装完、确认回写 linkObj.enable=true、第二次保存并冷读通过。
+  const eventTicket = 'c'.repeat(32)
+  let result = await call('apply',eventTicket,second)
+  const recovery = {frame_id:native.frame()}
+  while(result.status==='apply-progress'){
+    const observed = await call('observe-apply',eventTicket,{...second,apply_recovery:recovery})
+    assert.equal(observed.resumable,true)
+    assert.equal(observed.stages.components,true)
+    result = await call('resume-apply',eventTicket,{...second,apply_recovery:{...recovery,prefix_sha256:observed.prefix_sha256}})
+  }
+  assert.equal(result.status,'applied')
+  assert.equal(result.native.connections,assets.events.length)
+  const secondSave = await call('save','d'.repeat(32),second)
+  assert.equal(secondSave.receipt_confirmed,true)
+  native.reopen()
+  const cold = await call('cold-read',undefined,second)
+  assert.equal(cold.content_sha256,secondSave.content_sha256)
+})
+
+test('两段保存二次落盘后 WOS 省略 ElementInput 的 id/m1 时冷读与恢复可通过，m1 篡改或缺包仍严格拒绝',async t=>{
+  const { folder, directory, name } = cases[0]
+  const task = 'wos4-artifacts/tasks/'+folder
+  const manifest = await readFile(root+task+'/assets/alarm-native/design-freeze.json','utf8')
+    .then(text=>JSON.parse(text).pages['ALARM-LIST']).catch(error=>{if(error.code==='ENOENT')return;throw error})
+  if(!manifest)return t.skip('本机无相邻 WOS 原始冻结材料')
+  const hashes = Object.fromEntries(Object.entries(manifest.files)
+    .filter(([name])=>['layout.json','static.json','bound-static.json','variables.json','behavior.json','bindings.json'].includes(name))
+    .map(([name,sha])=>[name.replace('.json','').replace('-','_')+'_sha256',sha]))
+  const a = { page_name:name, platform_id:'55',page_model_id:'15',page_guid:'file-guid',
+    page_model_guid:'model-guid',assets:{ directory,...hashes } }
+  const load = ()=>assemblyAssets(root,task,a)
+  const assets = await load()
+  const native = nativeEditor(a,assets)
+  a.assets.baseline_sha256=hash(canonical(native.blank))
+  const first = { assembly_part:'static' }
+  const call = (action, key, authorization, page=native.page) => runPageAssembly(page,native.journal,origin,
+    {...a,...authorization},action,key,async()=>{},load,()=>[])
+  await call('apply',ticket,first)
+  await call('save','b'.repeat(32),first)
+  // 首次冷重开：WOS 解码去掉内存中的 ElementInput.id，page_data.json 仍带 m1。
+  native.reopen({reissueEmptyComponentEventGuids:true,dropInputIdsOnDecode:true})
+  const checkpoint = await call('cold-read',undefined,first)
+  const second = { assembly_part:'events',
+    static_checkpoint:{ frame_id:checkpoint.frame_id,content_sha256:checkpoint.content_sha256,section_sha256:checkpoint.section_sha256 } }
+  const eventTicket = 'c'.repeat(32)
+  let result = await call('apply',eventTicket,second)
+  const recovery = {frame_id:native.frame()}
+  while(result.status==='apply-progress'){
+    const observed = await call('observe-apply',eventTicket,{...second,apply_recovery:recovery})
+    assert.equal(observed.resumable,true)
+    result = await call('resume-apply',eventTicket,{...second,apply_recovery:{...recovery,prefix_sha256:observed.prefix_sha256}})
+  }
+  const secondSave = await call('save','d'.repeat(32),second)
+  const saveFrame = native.frame()
+  // 第二次冷重开：WOS 从已无 id 的内存重存 page_data.json，m1 与 id 同时省略。
+  native.reopen({dropInputIdsOnDecode:true})
+  const cold = await call('cold-read',undefined,second)
+  assert.equal(cold.content_sha256,secondSave.content_sha256)
+  // 跨会话恢复冷读（recovered_saved_sha256）同样通过。
+  const recovered = await call('cold-read',undefined,{recovered_saved_sha256:secondSave.content_sha256,recovered_previous_frame_id:saveFrame},{...native.page})
+  assert.equal(recovered.content_sha256,secondSave.content_sha256)
+  // 反例 1：page_data.json 中 m1 被篡改时严格拒绝，诊断标记 mismatch。
+  native.reopen({dropInputIdsOnDecode:true,tamperInputM1:'UI_tampered'})
+  await assert.rejects(call('cold-read',undefined,second),{code:'page_assembly_content_conflict'})
+  const tamperedDiag = await call('inspect-saved',undefined,{saved_inspection:{
+    frame_id:native.frame(),previous_frame_id:saveFrame,saved_sha256:secondSave.content_sha256,section_sha256:secondSave.section_sha256}})
+  assert.equal(tamperedDiag.diagnostics.strict_error,'page_assembly_content_conflict')
+  assert.equal(tamperedDiag.diagnostics.first_control_difference.input_id,'mismatch')
+  // 反例 2：缺少 page_data.json 原生查询包时严格拒绝，诊断标记 unavailable。
+  native.reopen({dropInputIdsOnDecode:true,omitQueryPacket:true})
+  await assert.rejects(call('cold-read',undefined,second),{code:'page_assembly_content_conflict'})
+  const missingDiag = await call('inspect-saved',undefined,{saved_inspection:{
+    frame_id:native.frame(),previous_frame_id:saveFrame,saved_sha256:secondSave.content_sha256,section_sha256:secondSave.section_sha256}})
+  assert.equal(missingDiag.diagnostics.strict_error,'page_assembly_content_conflict')
+  assert.equal(missingDiag.diagnostics.first_control_difference.input_id,'unavailable')
+})
+
+test('含 ElementInput 且实时 Vue pageData 带非 JSON 函数字段时，revise-text 仍可完成改版、保存与冷读',async t=>{
+  const { folder, directory, name } = cases[0]
+  const task = 'wos4-artifacts/tasks/'+folder
+  const manifest = await readFile(root+task+'/assets/alarm-native/design-freeze.json','utf8')
+    .then(text=>JSON.parse(text).pages['ALARM-LIST']).catch(error=>{if(error.code==='ENOENT')return;throw error})
+  if(!manifest)return t.skip('本机无相邻 WOS 原始冻结材料')
+  const hashes = Object.fromEntries(Object.entries(manifest.files)
+    .filter(([name])=>['layout.json','static.json','bound-static.json','variables.json','behavior.json','bindings.json'].includes(name))
+    .map(([name,sha])=>[name.replace('.json','').replace('-','_')+'_sha256',sha]))
+  const a = { page_name:name, platform_id:'55',page_model_id:'15',page_guid:'file-guid',
+    page_model_guid:'model-guid',assets:{ directory,...hashes } }
+  const load = ()=>assemblyAssets(root,task,a)
+  const assets = await load()
+  const button = assets.controls.find(node=>node.prototypeName==='ElementButton'&&typeof node.text==='string'&&node.text.trim()&&Array.isArray(node.langKeys)&&node.langKeys.length===1&&node.langKeys[0]===node.text)
+  assert.ok(button)
+  const native = nativeEditor(a,assets)
+  a.assets.baseline_sha256=hash(canonical(native.blank))
+  const call = (action, key, authorization, page=native.page) => runPageAssembly(page,native.journal,origin,
+    {...a,...authorization},action,key,async()=>{},load,()=>[])
+  let applied = await call('apply',ticket,{})
+  while(applied.status==='apply-progress'){
+    const obs = await call('observe-apply',ticket,{apply_recovery:{frame_id:native.frame()}})
+    applied = await call('resume-apply',ticket,{apply_recovery:{frame_id:native.frame(),prefix_sha256:obs.prefix_sha256}})
+  }
+  const saved = await call('save','b'.repeat(32),{})
+  native.reopen({dropInputIdsOnDecode:true,reissueLayoutAndButtonOutput:true})
+  // 模拟真实 WOS 冷开后的 Vue 响应式对象上带非 JSON 函数属性（JSON.stringify 会跳过）。
+  native.live().nonJsonHelper = () => 'vue'
+  const patch = {
+    component:{ name:button.UIName, guid:button.KSCGUID, type:'ElementButton' },
+    before:{ text:button.text, langKeys:[button.text] },
+    after:{ text:button.text+'改版', langKeys:[button.text+'改版'] }
+  }
+  const freshPage = {...native.page}
+  const base = await call('revision-baseline',undefined,{text_revision:{patch,before_sha256:saved.content_sha256}},freshPage)
+  const textRev = {text_revision:{patch,before_sha256:saved.content_sha256,invariant_sha256:base.invariant_sha256}}
+  const revised = await call('revise-text','c'.repeat(32),textRev,freshPage)
+  assert.equal(revised.status,'revised-text')
+  const revSave = await call('save','d'.repeat(32),textRev,freshPage)
+  assert.equal(revSave.receipt_confirmed,true)
+  // 模拟真实 WOS：保存冷重开后重签 layer/root GUID 与按钮禁用出口 id-<timestamp>，不变量仍一致。
+  native.reopen({dropInputIdsOnDecode:true,reissueLayoutAndButtonOutput:true})
+  const revCold = await call('cold-read',undefined,textRev,freshPage)
+  assert.equal(revCold.content_sha256,revSave.content_sha256)
+  // 反例：若非目标按钮被悄悄启用出口，不变量必须报错拒绝。
+  const otherButton = componentIndex(native.live().objects).find(node=>node.prototypeName==='ElementButton'&&node.KSCGUID!==button.KSCGUID)
+  assert.ok(otherButton)
+  otherButton.uiOutputLinkList[0].enable = true
+  await assert.rejects(call('cold-read',undefined,{...textRev,recovered_saved_sha256:revSave.content_sha256,recovered_previous_frame_id:'prior-frame'},{...native.page}),
+    {code:'page_assembly_bindings_unverified'})
 })

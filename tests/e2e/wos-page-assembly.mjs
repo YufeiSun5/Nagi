@@ -231,7 +231,7 @@ const editor=()=>html(`<button id="save"><i class="custom-icon-save"></i>保存<
     surface.__vue__={$parent:{$parent:{$options:{_componentTag:'ScriptEditor'},currentLinkObj:linkObj}}};
     const button=document.createElement('button');button.id='SCRIPTEDITOR_COMFIRM';button.innerText='确认';
     button.onclick=()=>{
-      link.script=base.source;closed();
+      link.script=base.source;link.enable=Boolean(linkObj.enable);closed();
       if(${testBehaviorRevision||Boolean(assemblyFlow)}){
         const observed=new XMLHttpRequest();observed.open('POST','/fixture-event-confirmed',false);
         observed.send(JSON.stringify({guid:link.KSCGUID,source:link.script}));

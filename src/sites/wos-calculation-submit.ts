@@ -27,12 +27,13 @@ type Ticket = z.infer<typeof calculationSubmitTicket>
 const CREATE = '/api/v1/Create'
 const WORKER = '/worker-space/index.html'
 const DIALOG = '.el-dialog:has(.el-dialog__title)'
-const VERSION_DIALOG = DIALOG + ':has(textarea)'
+const FIELD = ':is(textarea, input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]))'
+const VERSION_DIALOG = DIALOG + ':has(' + FIELD + ')'
 const ACTIVE = '.model-function-list-item:is(.active,.is-active) .model-function-list-item-text'
 const JOURNAL_LIMIT = 512
 const CONFIRM: VisibleTarget = { selector: VERSION_DIALOG + ' .el-dialog__footer button', text: '确认',
   within: { anchor: { selector: '.el-dialog__title', text: '版本提交' }, fence_selector: VERSION_DIALOG } }
-const INPUT = VERSION_DIALOG + ' textarea'
+const INPUT = VERSION_DIALOG + ' ' + FIELD
 const blocked = (code: string) => new SlotError('calculation_submit_' + code, 'The native calculation version action could not be verified.')
 type Obj = Record<string, unknown>
 const object = (value: unknown): Obj | undefined =>
@@ -54,24 +55,33 @@ const transportId = (value: unknown) => typeof value === 'number' && Number.isSa
 
 export function projectCalculationSubmit(raw: unknown, response: unknown, target: CalculationSubmitAuthority) {
   // [伪代码-3] 被动核对原计算提交请求和对应成功版本，仅投影已验证标量及哈希。
-  // 原理：厂商归档的 Create 类型1005、createMode4 按单一计算 ID 生成版本。请求及说明正文均在 Page 内消化。
+  // 原理：实站 HTTP Create 请求头不携带 requestID（由同 request_id 响应头返回）；若请求携带 requestID 仍须严格一致。
   const request = object(raw), head = object(request?.header), data = object(request?.data)
   const input = fields(data?.input), param = fields(data?.param)
-  const ids = object(input?.get('ids')?.uint64ArrayValue)?.uint64Array
-  const notes = object(input?.get('versionnames')?.stringArrayValue)?.stringArray
-  const id = head?.requestID
-  if (head?.commandID !== 513 || !transportId(id) ||
-      param?.get('type')?.int32Value !== 1005 || input?.size !== 4 ||
-      input.get('createmode')?.int32Value !== 4 || input.get('identifiertype')?.int32Value !== 1 ||
-      !Array.isArray(ids) || ids.length !== 1 || ids[0] !== target.calculation.id ||
-      !Array.isArray(notes) || notes.length !== 1 || notes[0] !== target.note) return
+  const reqId = head?.requestID
+  const dataType = param?.get('type')?.int32Value ?? head?.dataType
+  if (head?.commandID !== 513 || (reqId !== undefined && !transportId(reqId)) || dataType !== 1005 || !input ||
+      input.get('createmode')?.int32Value !== 4 || input.has('names')) return
+  const idType = input.get('identifiertype')?.int32Value
+  const rawIds = object(input.get('ids')?.uint64ArrayValue)?.uint64Array
+    ?? object(input.get('ids')?.stringArrayValue)?.stringArray
+  const rawGuids = object(input.get('guids')?.stringArrayValue)?.stringArray
+  const matchesId = idType === 1 && Array.isArray(rawIds) && rawIds.length === 1 &&
+    typeof rawIds[0] === 'string' && rawIds[0] === target.calculation.id && !rawGuids
+  const matchesGuid = (idType === 5 || idType === undefined) && Array.isArray(rawGuids) && rawGuids.length === 1 &&
+    rawGuids[0] === target.calculation.guid && !rawIds
+  const notes = object(input.get('versionnames')?.stringArrayValue)?.stringArray
+    ?? object(input.get('versiondescs')?.stringArrayValue)?.stringArray
+  if ((!matchesId && !matchesGuid) || !Array.isArray(notes) || notes.length !== 1 || notes[0] !== target.note) return
   const packet = object(response), reply = object(packet?.header), output = fields(object(packet?.data)?.output)
+  const replyId = reply?.requestID
   const errors = object(output?.get('errorcodes')?.int32ArrayValue)?.int32Array
   const versions = object(output?.get('versions')?.int32ArrayValue)?.int32Array
-  if (reply?.commandID !== 513 || reply.packetType !== 2 || reply.requestID !== id ||
+  if (reply?.commandID !== 513 || reply.packetType !== 2 || !transportId(replyId) ||
+      (reqId !== undefined && replyId !== reqId) ||
       output?.get('ret')?.int32Value !== 0 || !Array.isArray(errors) || errors.length !== 1 || errors[0] !== 0 ||
       !Array.isArray(versions) || versions.length !== 1 || !transportId(versions[0])) return
-  return { headerRequestId: id as number, version: versions[0] as number, requestSha256: sha256(JSON.stringify(request)),
+  return { headerRequestId: replyId as number, version: versions[0] as number, requestSha256: sha256(JSON.stringify(request)),
     responseSha256: sha256(JSON.stringify(packet)), noteSha256: sha256(target.note) }
 }
 
@@ -89,7 +99,9 @@ async function worker(page: Page, frame: string, origin: string, target: Calcula
     const shown = (root, selector) => [...root.querySelectorAll(selector)].filter(visible);
     const text = node => node?.innerText?.trim();
     const active = shown(document, ${JSON.stringify(ACTIVE)});
-    if (active.length !== 1 || shown(document, '.code-editor-body .monaco-editor').length !== 1 ||
+    const editors = shown(document, '.code-editor-body .monaco-editor');
+    const rootEditors = editors.filter(node => !editors.some(other => other !== node && other.contains(node)));
+    if (active.length !== 1 || rootEditors.length !== 1 ||
         shown(document, '.wos-editor-debug-stop,.debug-interrupt-line,.debug-interrupt-arrow').length) return null;
     const dialogs = shown(document, '.el-dialog,.el-message-box,dialog[open]');
     if (dialogs.length > 1) return null;
@@ -104,7 +116,7 @@ async function worker(page: Page, frame: string, origin: string, target: Calcula
       } catch { return null }
       view = parent;
     }
-    const inputs = dialog ? shown(dialog,'textarea') : [];
+    const inputs = dialog ? shown(dialog,${JSON.stringify(FIELD)}) : [];
     const buttons = dialog ? shown(dialog,'.el-dialog__footer button').filter(node=>text(node)==='确认') : [];
     return {time:performance.timeOrigin,method:text(active[0]),
       dirty:!!shown(document,'.tab-un-save').length,dialog:!!dialog,
@@ -115,7 +127,10 @@ async function worker(page: Page, frame: string, origin: string, target: Calcula
 
 async function uniqueWorker(page: Page, frame: string, origin: string, guid: string, version: string) {
   // 原理：同计算重复 worker 会让确认归属有歧义。其他候选帧只返回地址身份布尔值。
-  const candidates = (await page.frameList()).filter(item => item.parentId && item.url === origin + WORKER)
+  const candidates = (await page.frameList()).filter(item => {
+    const parsed = URL.parse(item.url)
+    return Boolean(item.parentId && parsed?.origin === origin && parsed.pathname === WORKER)
+  })
   if (candidates.length > 16 || !candidates.some(item => item.id === frame)) return false
   for (const other of candidates) {
     if (other.id === frame) continue
@@ -141,7 +156,7 @@ function formGuard(time: number, value: string, focused = false) {
       node.checkVisibility({visibilityProperty:true,opacityProperty:true}));
     if (performance.timeOrigin !== ${JSON.stringify(time)} || active.length !== 1 ||
         active[0].querySelector('.el-dialog__title')?.innerText.trim() !== '版本提交') return false;
-    const fields = [...active[0].querySelectorAll('textarea')].filter(node => node.getClientRects().length &&
+    const fields = [...active[0].querySelectorAll(${JSON.stringify(FIELD)})].filter(node => node.getClientRects().length &&
       node.checkVisibility({visibilityProperty:true,opacityProperty:true}));
     return fields.length === 1 && !fields[0].disabled && !fields[0].readOnly &&
       fields[0].value === ${JSON.stringify(value)} && (!${focused} || document.activeElement === fields[0]);
@@ -155,9 +170,11 @@ async function currentSource(page: Page, frame: string, time: number) {
     const surface = [...document.querySelectorAll('.code-editor-body .monaco-editor')].filter(node =>
       node.getClientRects().length && !node.closest('[hidden],[aria-hidden=true]') &&
       node.checkVisibility({visibilityProperty:true,opacityProperty:true}));
-    if (!registry.map || surface.length!==1 || performance.timeOrigin!==${JSON.stringify(time)}) return null;
-    const editors=[...registry.map.keys()].filter(editor=>editor.getDomNode?.()===surface[0] && editor.getModel?.());
-    const model=editors.length===1 && editors[0].getModel();
+    const rootSurface = surface.filter(node => !surface.some(other => other !== node && other.contains(node)));
+    if (!registry.map || rootSurface.length !== 1 || performance.timeOrigin !== ${JSON.stringify(time)}) return null;
+    const editors = [...registry.map.keys()].filter(editor => surface.includes(editor.getDomNode?.()) && editor.getModel?.());
+    const direct = editors.filter(editor => !editors.some(other => other !== editor && other.getDomNode?.()?.contains?.(editor.getDomNode?.())));
+    const model = direct.length === 1 && direct[0].getModel();
     if (!model || model.isDisposed?.() || model.getValueLength()>524288) return null;
     return {text:model.getValue(),revision:model.getVersionId(),identity:model.id+':'+model.uri?.toString()};
   })()`)
@@ -201,25 +218,68 @@ export async function readCalculationSources(page: Page, frame: string, origin: 
 export async function observeCalculationSubmit(page: Page, journal: Diagnostics, origin: string,
   authority: CalculationSubmitAuthority, ticket: Ticket) {
   const current = () => worker(page, ticket.frameId, origin, authority, authority.workerVersion, 'either')
-  if (documentOf(page, ticket.frameId, await current()) !== ticket.document) return { status: 'outcome_unknown' as const }
+  if (documentOf(page, ticket.frameId, await current()) !== ticket.document) {
+    return { status: 'outcome_unknown' as const, reason: 'worker_before_unverified' as const }
+  }
   const events = journal.query(ticket.cursor, JOURNAL_LIMIT, page.id)
-  if (events.truncated || events.events.length >= JOURNAL_LIMIT) return { status: 'outcome_unknown' as const }
+  if (events.truncated || events.events.length >= JOURNAL_LIMIT) {
+    return { status: 'outcome_unknown' as const, reason: 'events_truncated' as const }
+  }
   const starts = events.events.filter(event => sameCreate(event, ticket.frameId, origin))
-  if (starts.length !== 1 || !starts[0].request_id) return { status: 'outcome_unknown' as const }
+  if (starts.length !== 1 || !starts[0].request_id) {
+    return { status: 'outcome_unknown' as const, reason: 'create_count_mismatch' as const, startsCount: starts.length }
+  }
   const sent = starts[0], id = sent.request_id!
   const replies = events.events.filter(event => event.kind === 'response' && event.request_id === id)
   const endings = events.events.filter(event => ['finished','failed'].includes(event.kind) && event.request_id === id)
   if (replies.length !== 1 || endings.length !== 1 || replies[0].status !== 200 || replies[0].frame_id !== ticket.frameId ||
       replies[0].url !== sent.url || endings[0].kind !== 'finished' ||
-      !(sent.seq < replies[0].seq && replies[0].seq < endings[0].seq)) return { status: 'outcome_unknown' as const }
+      !(sent.seq < replies[0].seq && replies[0].seq < endings[0].seq)) {
+    return { status: 'outcome_unknown' as const, reason: 'reply_unverified' as const,
+      repliesCount: replies.length, endingsCount: endings.length, httpStatus: replies[0]?.status ?? null }
+  }
   const raw = await page.originalRequestJson(id, ticket.frameId)
   const body = await page.responseBody(id, 16_384)
-  if (body.status !== 'available' || body.encoding !== 'utf8' || body.truncated) return { status: 'outcome_unknown' as const }
+  if (body.status !== 'available' || body.encoding !== 'utf8' || body.truncated) {
+    return { status: 'outcome_unknown' as const, reason: 'body_unavailable' as const, bodyStatus: body.status }
+  }
   let reply: unknown
-  try { reply = JSON.parse(body.body ?? '') } catch { return { status: 'outcome_unknown' as const } }
+  try { reply = JSON.parse(body.body ?? '') } catch {
+    return { status: 'outcome_unknown' as const, reason: 'body_json_invalid' as const }
+  }
+  if (!raw) return { status: 'outcome_unknown' as const, reason: 'request_json_unavailable' as const }
   const proof = projectCalculationSubmit(raw, reply, authority)
-  if (!proof || documentOf(page, ticket.frameId, await current()) !== ticket.document ||
-      !unambiguousCreate(journal, ticket.cursor, page.id, ticket.frameId, origin, id)) return { status: 'outcome_unknown' as const }
+  if (!proof) {
+    const req = object(raw), reqHead = object(req?.header), reqInput = fields(object(req?.data)?.input), reqParam = fields(object(req?.data)?.param)
+    const rep = object(reply), repHead = object(rep?.header), repOutput = fields(object(rep?.data)?.output)
+    const rawIds = object(reqInput?.get('ids')?.uint64ArrayValue)?.uint64Array ?? object(reqInput?.get('ids')?.stringArrayValue)?.stringArray
+    const rawGuids = object(reqInput?.get('guids')?.stringArrayValue)?.stringArray
+    const notes = object(reqInput?.get('versionnames')?.stringArrayValue)?.stringArray ?? object(reqInput?.get('versiondescs')?.stringArrayValue)?.stringArray
+    return { status: 'outcome_unknown' as const, reason: 'request_proof_mismatch' as const,
+      commandID: reqHead?.commandID ?? null,
+      paramKeys: reqParam ? [...reqParam.keys()] : [],
+      inputKeys: reqInput ? [...reqInput.keys()] : [],
+      checks: {
+        reqCommand513: reqHead?.commandID === 513,
+        reqIdPresent: reqHead?.requestID !== undefined,
+        dataType: reqParam?.get('type')?.int32Value ?? reqHead?.dataType ?? null,
+        createMode: reqInput?.get('createmode')?.int32Value ?? null,
+        idType: reqInput?.get('identifiertype')?.int32Value ?? null,
+        idExactMatch: Array.isArray(rawIds) && rawIds.length === 1 && typeof rawIds[0] === 'string' && rawIds[0] === authority.calculation.id,
+        guidExactMatch: Array.isArray(rawGuids) && rawGuids.length === 1 && rawGuids[0] === authority.calculation.guid,
+        noteExactMatch: Array.isArray(notes) && notes.length === 1 && notes[0] === authority.note,
+        replyCommand513: repHead?.commandID === 513,
+        replyPacketType2: repHead?.packetType === 2,
+        replyIdValid: transportId(repHead?.requestID),
+        replyRet0: repOutput?.get('ret')?.int32Value === 0
+      } }
+  }
+  if (documentOf(page, ticket.frameId, await current()) !== ticket.document) {
+    return { status: 'outcome_unknown' as const, reason: 'worker_after_unverified' as const }
+  }
+  if (!unambiguousCreate(journal, ticket.cursor, page.id, ticket.frameId, origin, id)) {
+    return { status: 'outcome_unknown' as const, reason: 'ambiguous_create' as const }
+  }
   return { status: 'original-receipt-observed' as const, requestId: id,
     requestSeq: sent.seq, resultSeq: replies[0].seq, finishedSeq: endings[0].seq,
     requestAt: sent.at, resultAt: replies[0].at, httpStatus: 200, ...proof,

@@ -99,7 +99,7 @@ export async function exercisePageState({ fixture, evidence, userData, call, rea
   await dispatch(b,stale.ref,outcome('opened',[{query:cancel('tabulator',record(1))}]))
   await dispatch(b,(await one(b,cancel('tabulator',record(1)))).ref,outcome('closed',[{query:open(record(1))}]))
   await manager.getByRole('button',{name:'交还给 Codex'}).click()
-  await manager.getByRole('heading',{name:'浏览器席位'}).waitFor()
+  await manager.locator('.overview .desk').waitFor()
   assert.equal((await query(b,open(record(1)))).items.length,1)
   mark('超时继续观察无重试，接管期间 AI 仍可协同操作，另一席数据保持独立')
 

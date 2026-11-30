@@ -1,12 +1,82 @@
 # 静航浏览器 Nagi
 
-静航是供 Codex 在后台操作、由人监管和接管的 macOS 浏览器。每个账号使用独立持久资料。席位总览以磨砂缩略图展示页面，底部显示平台、账号和控制状态。「查看」在独立窗口显示实时画面，Codex 继续操作。「接管」经确认后把原页面移入席位窗口。不同席位可以同时打开。点击「交还」回到只读查看，关闭接管窗口也会解除人工控制。
+> **静默后台航行，随时原页接管** —— 专为 AI Agent（Codex / MCP）打造、由人类低干扰监管与协同接管的 macOS 原生多席位浏览器。
 
-查看和接管窗口的地址栏默认仅显示和复制网址。右键地址栏选择「修改网址」可以打开编辑框。从查看窗口选择修改时，先确认接管，再前往新地址。接管页面支持原生网页右键菜单。总览通过席位的「更多操作」确认停止，设置抽屉可查看各运行席位已加载的浏览器扩展。
+静航（Nagi）基于 Electron Chromium 构建，面向真实复杂 Web 与企业级后台自动化场景。它将 AI 的多任务后台执行与人类的可视化监管、瞬时接管融为一体：每个账号运行在独立持久的隔离席位中，默认在后台静默工作而不抢占 macOS 前台焦点；当遇到登录、验证码、二次认证或需要人工决策时，一键将**同一个底层页面**无缝移入桌面窗口接管，处理完毕即刻交还，上下文零丢失。
 
-## 启动
+---
 
-本机构建目标为 Apple Silicon。项目使用 Node.js 26 与 npm。安装锁定依赖并生成应用后，可从 Finder 打开 `dist/mac-arm64/Nagi.app`。同一 macOS 用户的构建包和开发入口共享一个运行实例。
+## 目录
+
+- [为什么做静航：解决的核心痛点](#为什么做静航解决的核心痛点)
+- [核心特性一览](#核心特性一览)
+- [系统架构概览](#系统架构概览)
+- [快速开始](#快速开始)
+- [无人值守与后台启动](#无人值守与后台启动)
+- [Codex 接入指南](#codex-接入指南)
+  - [方式一：本机 Codex 插件（推荐）](#方式一本机-codex-插件推荐)
+  - [方式二：工作区 stdio 连接](#方式二工作区-stdio-连接)
+- [核心能力与 MCP 工具](#核心能力与-mcp-工具)
+  - [桌面管理与设置 MCP](#桌面管理与设置-mcp)
+  - [席位租约与子代理热交接](#席位租约与子代理热交接)
+  - [能力包与按平台工具策略](#能力包与按平台工具策略)
+  - [页面状态感知、按需操作与截图](#页面状态感知按需操作与截图)
+  - [列表行按钮与围栏定位](#列表行按钮与围栏定位)
+  - [工作流工具热更新](#工作流工具热更新)
+- [受管站点实践：WOS 4.5 深度适配](#受管站点实践wos-45-深度适配)
+- [实测基准与质量验证](#实测基准与质量验证)
+
+---
+
+## 为什么做静航：解决的核心痛点
+
+在使用 AI Agent 驱动浏览器完成真实工作时，传统方案（无头 Playwright、直接接管本机 Chrome、或纯视觉点击脚本）在日常高频使用中普遍存在以下痛点：
+
+| 痛点场景 | 传统浏览器自动化方案的局限 | 静航（Nagi）的解决方案 |
+| --- | --- | --- |
+| **1. 抢占前台焦点，打断人类工作** | 有头浏览器窗口频繁弹出、抢夺鼠标与键盘焦点，AI 运行期间电脑几乎无法正常办公；纯无头模式又完全「黑盒」，出错难以观察。 | **后台静默运行 + 可视化低干扰总览**：AI 席位在后台独立合成表面与固定视口中运行，绝不抢占 macOS 前台应用；管理窗口以磨砂缩略图呈现实时状态，点击「查看」可只读旁观实时画面而不中断 AI。 |
+| **2. 人机交接割裂，遇到验证码/登录即卡死** | 无头浏览器遇到扫码、图形验证码、短信 2FA 或复杂弹窗时往往直接失败；临时切出窗口往往意味着重载页面、丢失未保存表单与内存态。 | **同页零损耗接管（Same-Page Handover）**：点击「接管」经确认后，直接将后台原 `WebContentsView` 移入桌面窗口，完整保留未保存输入、弹窗、滚动位置与 JS 运行态；处理完点击「交还」或关闭窗口，自动解除人工控制并恢复后台尺度，AI 无缝续跑。 |
+| **3. 多账号/多 Agent 并发串号与状态污染** | 多任务共享同一份浏览器配置时，Cookie、IndexedDB、LocalStorage 和活动标签页互相覆盖，容易张冠李戴。 | **严格席位隔离 + 席位租约机制**：每个席位使用独立的 Electron Session 分区（支持持久化资料按名恢复，也支持内存级临时分区）；支持为单个席位签发独立租约令牌（Slot Lease），让主控 Agent 与子代理按席位隔离操作、热交接与随时回收。 |
+| **4. 复杂页面定位脆弱、Token 消耗高、响应慢** | 纯截图多轮识别慢且耗费大量 Token；普通 CSS 选择器在嵌套 iframe、虚拟滚动表格（jsGrid / Tabulator）、重复「编辑」按钮等企业后台中极易误点。 | **同源隔离状态索引 + 语义合并核验**：在同源隔离环境建立轻量页面状态索引（`query_page_state` / `act_on_page_state` / `run_page_flow`），配合列表行单元格唯一匹配、最小祖先围栏定位、区域截图与像素级 `hit_test_page`，实测单任务工具正文 Token 降低 **68%**（2593 → 816），耗时减半且 72/72 零误点。 |
+| **5. 缺少可验证的业务闭环与安全护栏** | 点击按钮后只能靠「盲等几秒」猜结果；开放任意脚本执行和全局网络读取在企业系统里存在误操作、重复提交与凭据泄露风险。 | **写入门闩 + 网络回执关联 + 能力包策略**：点击动作支持直接关联同轮 HTTP 业务回执与 UI 终态；通过**能力包（Capability Packs）**按平台精细管控可用工具，受管平台启用凭据隔离、一次性票据消费与冷读核验；MCP 仅监听本地 `127.0.0.1` 并严格校验 Host、Origin 与 Bearer Token。 |
+| **6. 业务脚本与日常浏览器割裂** | 每次更新自动化逻辑都要重装主程序；日常浏览器扩展、个人主页与 AI 工具分散在多套环境里。 | **工作流热更新 + 个人浏览融合**：内置工作流插件桥支持不重启主程序热加载业务模块；同时支持自适应原生视口的个人浏览窗口、一键导入本机 Chrome 扩展、离线 ZIP/CRX 扩展识别及新标签页扩展起始页。 |
+
+---
+
+## 核心特性一览
+
+- **磨砂席位总览与独立窗口**：以单列磨砂缩略图展示所有运行席位，底部清晰标注平台、账号核验状态与当前控制者（待命 / AI 自动化 / 人工接管）；不同席位可同时打开独立查看或接管窗口。
+- **安全的地址栏与原生网页体验**：查看/接管窗口地址栏默认只读展示并支持一键复制实际网址，右键选择「修改网址」可进入编辑（查看模式下先确认接管再导航）；接管页面完整支持 Chromium 原生网页右键菜单。
+- **本地高安全 MCP 入口**：基于官方 MCP TypeScript SDK 实现 loopback Streamable HTTP 服务，并提供无令牌泄露风险的本机 Codex 插件与 stdio 桥接脚本。
+- **批量只读观测与脱敏诊断**：`observe_pages` 支持跨多席位并发读取 DOM 摘要与指定网络请求回执，配合 `read_diagnostics`、`read_request`、`read_response` 与后台页面通知（`site_notice`），高效排障且保护私密认证数据。
+- **可扩展的能力包系统**：内置 `Core` 基础能力包，支持以 `.nagi-pack` 归档形式安装、校验（SHA-256）、启用/停用、卸载和导出第三方或企业站点能力包，并可按平台自定义工具禁用规则。
+
+---
+
+## 系统架构概览
+
+静航采用清晰的分层架构，通用浏览器能力与特定站点适配严格解耦：
+
+- **展示与 IPC 层（`src/renderer/`、`src/preload/`）**：管理窗口、席位总览、独立查看/接管窗口、设置抽屉与能力包管理界面，仅通过校验后的 IPC 与主进程通信。
+- **席位与写入控制层（`src/slots/`）**：管理席位生命周期、资料持久化、控制权交接与独立席位写入门闩（`WriteGate`），确保多席并发互不干扰。
+- **传输、租约与能力包层（`src/mcp/`、`src/packs/`、`src/main/`）**：承载本机 MCP HTTP 服务、主控/席位级 Bearer Token 认证与租约管理、能力包注册与工具策略拦截。
+- **浏览器基础层（`src/browser/`）**：封装 Electron `WebContentsView`、CDP 输入/截图/网络/控制台观测、同源隔离页面状态索引与 `browser-harness` 桥接。
+- **站点适配层（`src/sites/`）**：封装可验证的列表行动作、页面状态编排以及面向 WOS 4.5 等企业平台的受管认证、原生编辑器与持久化事务。
+
+详细边界、一致性保障与验证契约见 [架构、功能地图与验证契约](.ai/docs/architecture.md)。
+
+---
+
+## 快速开始
+
+### 环境要求
+
+- **操作系统**：macOS（Apple Silicon `arm64`）
+- **运行时**：Node.js 26 与 npm
+
+### 安装依赖与打包启动
+
+安装锁定依赖并构建应用后，可从 Finder 或命令行打开 `dist/mac-arm64/Nagi.app`。同一 macOS 用户的正式包与开发入口共享同一个运行实例。
 
 ```sh
 npm ci
@@ -14,28 +84,50 @@ npm run package:mac
 open dist/mac-arm64/Nagi.app
 ```
 
-工作流工具更新使用 `npm run build:codex-plugin -- --workflows-only`，在「设置 → 工作流工具」刷新即可。需要替换主程序时，使用已在钥匙串安装的 Developer ID Application 证书执行 `npm run package:mac:signed`。若有多个签名团队，可用 `NAGI_SIGN_TEAM_ID` 指定团队。产物位于 `dist/signed/mac-arm64/Nagi.app`。此入口校验签名，并在已有正式安装时核对两个版本的代码身份兼容。从临时签名首次切换到稳定签名时，系统可能再次请求授权。
+- **开发模式**：`npm run dev`
+- **工作流工具热更新构建**：`npm run build:codex-plugin -- --workflows-only`，构建完成后在「设置 → 工作流工具」点击刷新即可生效。
+- **正式签名打包**：替换正式主程序时，使用钥匙串中已安装的 `Developer ID Application` 证书执行：
+  ```sh
+  npm run package:mac:signed
+  ```
+  若有多个签名团队，可通过 `NAGI_SIGN_TEAM_ID` 指定。产物位于 `dist/signed/mac-arm64/Nagi.app`，构建脚本会自动校验签名并核对与已有正式安装的代码身份兼容性（从临时签名首次切换到稳定签名时，系统可能再次请求授权）。
 
-安装并启用 iTab 一类的新标签页扩展后，在「设置 → 常规与工作区 → 扩展起始页」选择它。打开个人浏览器和新建标签页时都会使用该扩展。扩展停用后，打开浏览器使用保留的起始网址，新标签页恢复空白。
+### 个人浏览与扩展起始页
 
-已打开静航时，从席位总览右上角打开「设置」，在「MCP 接入」中复制配置到 Codex 的 `config.toml`。在新的 Codex 会话中调用 `list_slots`，再用 `start_slot` 创建资料或恢复已保存的资料。首次创建提供 `profile_id`、`url`，可选平台和视口。席位上的页面操作使用返回的 `slot_id` 和 `page_id`。恢复只传资料名称即可。账号标签在有受支持的页面身份证据前显示「尚未核实」。
+安装并启用 iTab 一类的新标签页扩展后，可在「设置 → 常规与工作区 → 扩展起始页」选择该扩展。此后打开个人浏览器和新建标签页均会自动加载该扩展；停用扩展后自动回退至保留的起始网址与空白新标签页。个人浏览窗口使用 Chromium 原生自适应视口，AI 后台席位则维持各自配置的固定视口。
 
-## 无人值守启动
+### 首次连接 Codex
+
+打开静航后，从席位总览右上角打开「设置 → MCP 接入」，复制配置到 Codex 的 `config.toml`（或使用下方推荐的本机 Codex 插件）。在新的 Codex 会话中：
+
+1. 调用 `list_slots` 检查连通性与当前席位；
+2. 调用 `start_slot` 创建新资料（传入 `profile_id`、`url`，可选平台与 `viewport`）或按资料名恢复已保存的资料；
+3. 使用返回的 `slot_id` 和 `page_id` 执行页面操作。账号标签在获得受支持的页面身份证据前会显示「尚未核实」。
+
+---
+
+## 无人值守与后台启动
 
 ```sh
 ./dist/mac-arm64/Nagi.app/Contents/MacOS/Nagi --background
 ```
 
-后台入口使用与普通启动相同的持久资料、MCP 地址和配置。重复运行带 `--background` 的入口会将当前实例留在后台。通过 `--show-inactive` 展示管理窗口时，当前前台应用保持焦点。直接执行该二进制可正常打开窗口。两个选项同时出现时，`--background` 优先。
+后台入口复用与普通启动相同的持久资料、MCP 地址和配置：
 
-- macOS 首次启动固定使用系统账户的 `~/Library/Application Support/Nagi` 和 `127.0.0.1:47136`。带自定义资料、目录参数、监听或夹具覆盖的首次启动会退出。已有实例运行时，这些启动请求仅转发显示模式。后台启动后，点 Dock 图标可随时打开管理窗口。
-- 脚本可读取该目录下的 `nagi-ready.json`，核对 PID 后用配置中的 Bearer token 发出真实 MCP `initialize` 或 `list_slots`。文件中的就绪信息在正常退出时清理。进程启动失败时检查退出码和同目录私有的 `nagi-errors.log`。
-- 目录中的 `mcp.token` 属于本机连接密钥。适合用私有环境变量提供给 Codex 的 `bearer_token_env_var`，避免将内容写入工作区。HTTP 入口拒绝其他主机和浏览器 Origin。
-- `browser-harness 0.1.13` 使用本机安装。默认查找 `~/.local/bin/browser-harness`，也可用 `NAGI_BROWSER_HARNESS` 指向安装位置。启动席位后通过 `harness_status` 查询目标的连接状态。
+- 重复运行 `--background` 会保持当前实例在后台运行；
+- 使用 `--show-inactive` 展示管理窗口时，当前前台应用保持焦点；直接执行二进制则正常打开窗口；两者同时出现时 `--background` 优先；
+- macOS 首次启动固定使用 `~/Library/Application Support/Nagi` 与 `127.0.0.1:47136`（带自定义目录、监听或夹具覆盖的首次冷启动会安全退出）；后台启动后点击 Dock 图标可随时唤出管理窗口；
+- 外部脚本可读取同目录下的 `nagi-ready.json`，核对 PID 后使用本机 Bearer Token 发起 MCP `initialize` 或 `list_slots`（正常退出时自动清理就绪文件，异常退出可查阅私有 `nagi-errors.log`）；
+- 同目录的 `mcp.token` 为本机连接密钥，建议通过私有环境变量注入 Codex 的 `bearer_token_env_var`，切勿写入代码仓库；HTTP 服务默认拒绝非 loopback Host 及浏览器 Origin；
+- 本机 `browser-harness 0.1.13` 默认查找 `~/.local/bin/browser-harness`（可通过 `NAGI_BROWSER_HARNESS` 覆盖），启动席位后可通过 `harness_status` 查询连接状态。
 
-## Codex 插件
+---
 
-在静航仓库安装依赖后，生成本机 marketplace 并用 Codex 安装插件。静航在后台运行时，新建 Codex 会话即可从「静航浏览器」插件发现 `nagi_browser`，用 `list_slots` 检查当前连接。
+## Codex 接入指南
+
+### 方式一：本机 Codex 插件（推荐）
+
+在静航仓库安装依赖后，生成本机 marketplace 并通过 Codex 安装插件。静航在后台运行时，新建 Codex 会话即可从「静航浏览器」插件发现 `nagi_browser`，用 `list_slots` 验证连接。
 
 ```sh
 npm run build:codex-plugin
@@ -43,47 +135,20 @@ codex plugin marketplace add "$PWD/dist/nagi-codex-marketplace"
 codex plugin add nagi@nagi-local
 ```
 
-构建将当前 Node 的绝对路径和打包桥的绝对路径写入本机插件配置。macOS 的桥和工作流工具发布到 `~/Library/Application Support/Nagi/codex-plugin/`，设置页可以从该目录读取清单。旧版安装完成构建后，再执行一次 `codex plugin add nagi@nagi-local` 以更新已安装的入口。重新选择 Node 时重新构建并更新本机插件。默认连接本机正在运行的静航实例，令牌由桥从本机私有文件中读取。
+构建过程会将当前 Node 与打包桥的绝对路径写入本机插件配置，macOS 的桥和工作流工具发布到 `~/Library/Application Support/Nagi/codex-plugin/`，供设置页直接读取清单。更新构建或切换 Node 版本后，重新执行 `codex plugin add nagi@nagi-local` 即可刷新入口。令牌由桥从本机私有目录自动读取，无需在配置中明文暴露。
 
-`npm run test:codex-plugin` 用隔离 Codex 安装并只读连接当前默认静航。`npm run test:codex-plugin -- --installed` 复核本机已安装插件。已有工作区的 `nagi` MCP 可以保留，插件使用独立的 `nagi_browser` 名称。
+验证插件连通性：
 
-### 通过 MCP 管理静航设置
+```sh
+npm run test:codex-plugin               # 隔离 Codex 安装并只读连接默认静航
+npm run test:codex-plugin -- --installed # 复核本机已安装插件
+```
 
-| 工具 | 用途 |
-| --- | --- |
-| `get_nagi_settings` | 查看主题、个人起始页、已安装扩展及 MCP 本机地址。 |
-| `set_nagi_preferences` | 用 `theme`、`startup_url` 或 `startup_extension_id` 更新指定设置。省略的字段保留，起始网址和扩展均可用 `null` 清除。扩展编号从 `get_nagi_settings` 读取。 |
-| `list_chrome_extensions`、`install_browser_extension` | 查看本机 Chrome 已安装的扩展，按其 `chrome_id` 导入。省略编号时打开 macOS 文件选择器。 |
-| `update_browser_extension`、`remove_browser_extension` | 用静航的 `extension_id` 启用、停用、固定、取消固定或移除扩展。 |
-| `list_seat_browser_extensions` | 查看某个席位实际加载的扩展。 |
-| `list_workflow_tools` | 刷新并查看工作流工具和工具目录。 |
+> 已有工作区的 `nagi` MCP 配置可继续保留，插件使用独立的 `nagi_browser` 名称，互不冲突。
 
-桌面和 MCP 共用保存入口，修改后设置窗口会同步更新。MCP 地址查询只返回本机连接地址。视口属于单个席位，创建 AI 席位时可通过 `start_slot` 的 `viewport` 指定。
+### 方式二：工作区 stdio 连接
 
-### WOS 编辑器工作流工具
-
-「WOS 前端组态」与「WOS 后端代码编辑器」独立安装和升级。前端读取当前画布和组件，并调用宿主已登记的装配、保存与核对流程。后端读取当前方法与源码版本，并按原票保存、冷读和编译。两者都需要正式静航实例及 WOS 为具体任务分配的租约和对象锁。
-
-| 工具 | Codex 入口 | 用法 |
-| --- | --- | --- |
-| NAGI-003 前端组态 | `nagi_workflow_wos_frontend_editor_run` | [输入、操作和保存回执](.ai/docs/wos-frontend-editor.md) |
-| NAGI-004 后端代码编辑器 | `nagi_workflow_wos_backend_editor_inspect`、`nagi_workflow_wos_backend_editor_run` | [源码校验、持久化和编译回执](.ai/docs/wos-backend-editor.md) |
-
-单独更新时，在项目目录运行 `npm run build:codex-plugin -- --workflows-only --module=wos_frontend_editor` 或将末尾模块名换为 `wos_backend_editor`。首次使用需要包含原生编辑器工具的 Nagi 版本。工作流发布后从当前 Codex 连接刷新清单。[测试范围与新旧方式对照](test-results/wos-editor-speed/acceptance.md)
-
-### 工作流工具热更新
-
-静航桌面进程提供页面、席位、CDP 和写入权限。Codex 的静航插件桥从本机目录加载业务模块。第一次升级到支持热更新的桥后，新的模块可以在当前 MCP 连接生效。正在运行的调用会继续使用开始时加载的版本。
-
-- 用 `list_nagi_workflow_plugins` 刷新工作流工具清单，查看版本、加载状态和可调用的工具。新增或移除工具时，桥也会发送 MCP 工具列表变化通知。
-- 内置操作记录模块可以通过 `npm run build:codex-plugin -- --workflows-only` 独立构建并发布。其他受信任的本机模块放入桥所在目录下的 `workflow-plugins/`，用同目录文件原子替换。桌面入口为「设置 → 工作流工具」，可查看中文名、固定编号、版本及加载状态，并打开工作流目录。新增模块导出中文名 `workflowName` 和唯一固定编号 `workflowNumber`（例如 `NAGI-002`），升级时保留原编号。旧模块沿用由文件名派生的编号。模块导出 `workflowApiVersion = 1`、`workflowVersion`、`operationTools` 和 `operationHandler(directory, forward)`。工具名使用 `nagi_workflow_<文件名>_` 前缀。模块通过 `forward` 复用现有 Nagi MCP 工具和席位授权。
-- `run_nagi_operation` 接收调用方预先生成的 UUID、目标和固定步骤。步骤通过现有工具执行，确认结果后继续。有需要时用 `max_steps` 停在已验收的边界。换 Codex 会话后，先用 `get_nagi_operation` 查记录，再用相同 UUID 和参数续跑。原生业务结果未知时，建表和建页支持先用原票据观察。找不到可核实回执时保留待核状态。
-- 操作记录存放在静航资料目录的 `operations/`，保留步骤、目标、参数摘要及验证结果。浏览器停止或更换会话后仍可读取。跨席位继续前需要重新核对业务对象和当前授权。
-- 构建插件后用 `node tests/e2e/workflow-plugin.mjs` 验证热安装、热替换、故障回退、工具通知和跨桥查回。测试连接正在运行的静航。
-
-## Codex 的工作区 stdio 连接
-
-在已信任工作区的 `.codex/config.toml` 配置下面入口，Node 使用稳定的可执行路径，脚本使用 Nagi 仓库的绝对路径。运行前需要已启动打包版静航，且仓库已按锁文件安装依赖。
+在已信任工作区的 `.codex/config.toml` 中配置 stdio 入口（运行前需已启动打包版静航，且本仓库已按锁文件安装依赖）：
 
 ```toml
 [mcp_servers.nagi]
@@ -93,101 +158,59 @@ startup_timeout_sec = 10
 tool_timeout_sec = 90
 ```
 
-入口从默认静航资料目录读取当前用户持有的 `0600` 就绪和令牌文件。它核对 loopback 监听、PID 和打包应用进程归属，并以真实 MCP 握手检查服务。令牌只进入本机 HTTP 请求头。macOS 的 MCP 服务配置应使用默认资料目录。MCP 的只读和破坏性标注描述工具行为，Codex 的审批仍由工作区权限决定。应用重启后重新连接。项目用 `npm run test:codex` 驱动真实 Codex app-server 验证工具发现、调用、返回图片及工具错误。
+入口脚本从默认静航资料目录读取当前用户持有的 `0600` 就绪与令牌文件，核对 loopback 监听、PID 与打包应用归属，并执行真实 MCP 握手。令牌仅进入本机 HTTP 请求头。可使用 `npm run test:codex` 驱动真实 Codex app-server 验证工具发现、调用、图片返回及错误处理。
 
-在 WOS 工作区的现有 `args` 后附加 `"--wos-bound-observe", "/Users/admin/Documents/DEV/WOS4.5VSY"`，可将 `observe_pages` 限定在该项目官方锁表当前绑定的根页。调用中省略 `frame_id`。静航读取前后各执行一次只读 `wos4 lock Status`。任一目标未绑定或绑定归属、租约、代次在读前读后不一致，整批返回错误。其他工具仍沿用工作区自己的审批配置。
+在 WOS 工作区的 `args` 后附加 `"--wos-bound-observe", "/Users/admin/Documents/DEV/WOS4.5VSY"`，可将 `observe_pages` 限定在该项目官方锁表当前绑定的根页（调用时省略 `frame_id`），读取前后各执行一次只读 `wos4 lock Status` 核验归属、租约与代次一致性。
 
-## WOS 4.5 登录入口
+---
 
-- **Chrome 是 WOS 的默认入口。**既有任务租约、导航和浏览器命令在 WOS 项目目录内使用，详见 [WOS4.5VSY 的项目运行指南](../WOS4.5VSY/AGENTS.md)。静航作为可选入口。
-- **静航后台诊断**在 Nagi 目录运行下列命令。启动静航后，准备一个工作区外的本机 JSON 配置，填入 `wosRoot`、`taskPath`、`session`、`owner`、`contextId`、`leaseId`、`generation` 和 `entryUrl`。`wosRoot` 指向本机 WOS4.5VSY 根目录，`generation` 为当前租约的整数代次，`entryUrl` 使用 WOS 本机配置中的入口地址。可选 `responsePath` 指定同源响应路径，省略时观察最终入口文档。
+## 核心能力与 MCP 工具
 
-```sh
-npm run --silent diagnose:wos-login -- "$HOME/.config/nagi/wos-login.json"
-npm run --silent diagnose:wos-login -- "$HOME/.config/nagi/wos-login.json" --keep-slot
-```
+### 桌面管理与设置 MCP
 
-静航通过 WOS 自带的 `wos4 preflight` 核验同一任务和租约的导航 `Inspect` 与 `Operate`。两项通过后，命令打开独立 WOS 席位，并从该页面读取 DOM、视口、控制台、异常和网络观测。JSON 只输出识别结果、事件计数和响应类别与长度等摘要。默认关闭本次席位。`--keep-slot` 在诊断通过后保留当前席位，报告给出管理窗口卡片名称和席位号。失败会尝试关闭本轮席位，结果中的 `cleanup` 表示是否确认关闭。
+桌面设置抽屉与本机已认证 MCP 共用同一套保存、扩展管理与状态广播入口，修改后管理窗口实时同步。
 
-支持临时资料的构建在内存中隔离浏览器状态。旧版正在运行时，`--keep-slot` 使用其常规建席接口。旧版无人值守诊断可附加 `--allow-saved-profile` 使用同一接口。关闭卡片后，旧版创建的本地浏览器资料仍可恢复。已开的 WOS 席位可在管理窗口继续使用。
-
-### 受管认证
-
-静航启动时从 `userData/wos-login.json` 载入本机私有配置。支持资料路径覆盖的非 macOS 环境可用 `NAGI_WOS_LOGIN_CONFIG` 指定绝对路径。文件必须为当前用户持有的普通文件，权限为 `0600`。缺失或校验失败时静航以普通 Web 模式启动。配置指定 `wos_root`、三项表单选择器 `username_selector`、`password_selector`、`submit_selector`，以及下面一种验证方式。
-
-- 已知接口时配置 `receipt`，填写已核实的同源 POST 地址、方法和预期响应字段。
-- 首轮联验可配置 `terminal`，填写精确 `hash`、可见卡片 `selector` 和预期 `text`。静航按同页本轮 POST 的脱敏计数和桌面终态返回 `desktop_observed` 或 `timeout_unknown`。可选 `identity_selector` 提供精确的实际身份布尔校验。
-
-`wos_login` 接收席位、页面和 WOS 已绑定的任务租约。静航在写入门闩内使用 `wos4 browser check-nagi-lease` 核验绑定，从官方锁表选择账号并读取本机 INI。填值后再次核验当前租约与真实按钮命中，然后在受控顶层页面默认 JavaScript 环境调用当前输入框原型的 setter，依次派发 `input`、`change`、`blur`，并通过唯一按钮的 DOM `click()` 提交一次。可选 `sdk_origins` 列出用于归类跨源错误的精确 HTTP(S) origin。WebSocket（同源或许可来源）仅返回已握手、关闭及收发帧的计数，跨源 SDK 仅返回错误枚举。认证期间暂停公开画面、日志和响应正文的读取。出现未知结果时先观察当前页面，同一租约和页面的重复提交会被拒绝。
-
-WOS 席位在首导航之前使用直连。受管登录在填入凭据前关闭「记住密码」，默认选择器为 `#desktop-login-remember-password`，可用 `remember_selector` 指定已核实的替代控件。桌面模式的回执将 WellinOS 角色登录接口与其他 POST 分开，返回安全 MIME、字节数、白名单字段形态和错误类别。可用同一组租约参数调用 `wos_observe_login`，检查当前提示、桌面与实际账号这三项独立证据。
-
-平台确认的密码过期、锁定、停用、凭据校验失败和重复登录可提前结束等待。最近一次安全分类可在同一根页导航和租约下冷读。密码过期提示由持有人更新凭据。官方 WOS 适配器的接入要求见[认证席位联验](.ai/docs/architecture.md#认证席位联验)。
-
-在已有官方绑定的席位上，先在卡片核对「分配账号」，再点「接管」。接管栏继续显示分配账号。手动登录后点击「交还」，管理卡会在原页读回实际账号。若出现「账号不匹配」，应在同席位交还的页面核对登录人；「尚未核实」表示当前缺少可验证的业务页面身份。已有原租约的 Codex 也可调用 `wos_verify_identity` 冷读状态，无需先调用 `wos_login`。 桌面没有暴露账号字段时，打开「统一登录」后可从已登录的业务角色行冷读核验。工具仍只返回核验状态。
-
-`wos_navigate_modeling_group` 使用同一组租约参数，并附 `group: "孙宇飞"` 与 `intent: "Inspect"` 或 `"Operate"`。WOS 官方导航回调认证任务登记和请求意图。Inspect 只读。Operate 依次核对可见桌面入口、建模卡片或页签、同源建模分组树与目标根组选中态，定位会话与工作区范围内的导航终点。
-
-对于 WOS 任务明确登记的个人安全号池，`wos_inspect_security_pool` 使用同一租约和一项 `suffix`（`01` 至 `05`）。`Inspect` 只读当前阶段，`Operate` 通过可见菜单进入普通用户并精确筛选指定编号。需要安全角色时会停在统一登录。仅独立获准的 `wos_sign_in_security_role` 才提交「安全」行。出现人工确认或验证码时，使用管理窗口接管并按页面提示处理。之后再以原租约继续只读查询。结果仅包含目标存在、密码状态和重置入口是否可用。 主账号已到可验证桌面且身份仍待核实时，工具返回 `business_identity_pending`。经过授权的 `directive: "reveal_unified_login"` 只显露统一登录面板一次，随后独立 `Inspect` 冷读业务行。身份仍待核实时，安全角色登录和安全管理入口保持停用。
-
-
-
-### 编辑器发现与撤销
-
-在原租约绑定的静航席位中，先打开 WOS 已批准画面的原生脚本弹窗。调用 `wos_inspect_editor`，传入与 `wos_verify_identity` 相同的租约字段，再附上 WOS 对象锁的 `editor_target`。Ace 的画面与脚本身份由 WOS 回执和当前原生页面核验。发现结果包含 `frame_id`、`model_identity`、`sha256` 和 `utf8_bytes`。
-
-可在 `editor.frame_id` 指定已有证据的 frame。拒绝时 `code` 具体指向该 frame 的失败阶段，`details` 给出阶段、核对的 frame 数与通过身份核对的 frame 数。扫描多帧时，同样拒绝重复匹配，并汇总各阶段的失败数量。显式指定 frame 后，`details.facts` 还可同时看到祖先屏幕命中、Ace API、画面身份、连接和基线的布尔值或计数。发现成功时，同类数据在返回的 `facts` 中。先检查 `undo_supported` 再执行撤销试验。
-
-后端 Monaco 专项读取原生 `/worker-space/index.html` 的唯一 `guid`，与授权回执的 `calculation_guid` 对照，并核验活动方法为 `onCreate`。首次 `Inspect` 可以由 WOS 回执授予空的基线字段（两个字段均为 `null`），用于冷读实测哈希和字节数。WOS 冻结这组数据后才能授予 `Operate`。零字节源码同样可作为冻结基线。模型 URI 由当前 Monaco 原生模型生成，重开后应重新发现。
-
-经 WOS 批准执行 `wos_probe_editor_undo` 时，使用同一租约与 `editor_target`，并传入如下 JSON 字段，值取自上一轮发现。
-
-```json
-{
-  "editor": { "frame_id": "<frame_id>", "model_identity": "<model_identity>" },
-  "baseline_sha256": "<sha256>"
-}
-```
-
-`status: "restored"` 表示观察到一次临时编辑，原生 Undo 后独立读回全文与基线相同。该动作不确认、保存或编译。Undo 后临时编辑仍可被 Redo，因此保持当前撤销状态。出现 `editor_probe_outcome_unknown` 或撤销验证失败时，先从当前弹窗核对源文本。
-
-### 列表行按钮
-
-列表每行都有「编辑」时，给 `click_and_observe` 的 `target` 加 `within`。以下示例按模型名单元格选行，并沿用 `click_and_observe` 的 `slot_id`、`page_id`、可选 `frame_id` 和 `ui` 或 `receipt`。
-
-```json
-{
-  "target": {
-    "role": "button",
-    "text": "编辑",
-    "within": {
-      "row_selector": "tr",
-      "cell_selector": "td.model-name",
-      "cell_text": "测试模型 01"
-    }
-  }
-}
-```
-
-行、单元格和按钮在同一 frame 内匹配。单元格文字整理空白后全文相等，命中行和行内按钮必须各自唯一。滚动后行或按钮发生变化时，工具返回 `target_not_interactable`。
-
-同一屏幕多处出现「进入」时，可用 `within: {"fence_selector":"#system-cards","anchor":{"selector":".system-title","text":"组态"}}` 限定标题所在的区域，静航寻找容纳该标题和目标按钮的最小祖先。围栏、标题、按钮均来自当前文档，歧义时找不到可派发目标。
-
-需要核对表单值再点击时，在 `click_and_observe` 顶层传 `require_input: { "selector": "#name", "value": "INagiEditorProbe" }`。派发前在同一 frame 比较唯一可见且启用的普通文本输入框，按当前 `value` 精确比对。匹配失败返回 `input_precondition_failed`，回执省略输入值。
-
-## 页面状态、动作与截图
-
-页面加载时，静航在同源文档的隔离环境建立本地索引。每页和每个 frame 独立，页面正文按需读取。以下调用都须提供当前 `slot_id` 和 `page_id`，操作子框架时另传 `frame_id`。
-
-| MCP 工具 | 典型参数和结果 |
+| 工具 | 用途 |
 | --- | --- |
-| `query_page_state` | `query: {"region":"Inventory","record":"Record 02","role":"button","name":"Edit"}` 查一个记录操作。可传 `field` 与 `include_value:true` 读取指定字段，或用同一筛选加 `after` 比较版本。返回区域、动作引用、截断与当前范围状态。 |
-| `act_on_page_state` | 传当前 `ref`，可用下例的 `outcomes` 表达不同终态。返回动作 ID、是否已派发、匹配结果与证据。 |
-| `observe_page_action` | 传超时动作的 `action_id` 续查，期间无第二次点击。 |
-| `run_page_flow` | `steps` 中每步用 `target` 查询唯一控件，并提供 `outcomes`。某步未通过即停止。 |
-| `screenshot` | 原入口照常获取整页 PNG。加 `region_ref` 获取区域 PNG，说明该区域在页面视口的位置和尺寸，并返回短期 `screenshot_id`。 |
-| `hit_test_page` | 传 `screenshot_id,x,y` 读取图中该点当前的同源 DOM 上下文，包括 frame、角色、类名与标题。坐标相对于截图本身，导航和过期会撤销引用。 |
-| `page_state_metrics` | 返回首次索引及后续处理的耗时与区域数，供性能检查。 |
+| `get_nagi_settings` | 查看主题、个人起始页、已安装扩展及 MCP 本机地址。 |
+| `set_nagi_preferences` | 按字段更新 `theme`、`startup_url` 或 `startup_extension_id`（传 `null` 清除）。 |
+| `list_chrome_extensions`、`install_browser_extension` | 扫描本机 Chrome 已安装扩展并按 `chrome_id` 导入；省略编号时唤起 macOS 文件选择器。 |
+| `update_browser_extension`、`remove_browser_extension` | 按 `extension_id` 启用、停用、固定、取消固定或移除扩展。 |
+| `list_seat_browser_extensions` | 查看指定运行席位中实际已加载的扩展列表。 |
+| `list_workflow_tools` | 刷新并查看已注册的工作流工具及所在目录。 |
+
+### 席位租约与子代理热交接
+
+当一个主控 Agent 需要将某个已登录、已打开上下文的浏览器席位安全移交给子代理（或交接给下一个工作阶段）时，无需共享全局主令牌，可通过席位租约机制实现最小权限隔离：
+
+- `issue_slot_lease`：为指定 `slot_id` 签发独立的席位级 Bearer Token（支持指定 `holder` 和 `ttl_seconds`），持有该令牌的客户端仅能操作被授权的单个席位，无法越权访问其他席位或主控管理接口。
+- `handover_slot_lease`：将席位租约原子交接给下一个 `next_holder`（旧令牌立即失效并递增代次 `generation`），或省略 `next_holder` 将控制权直接回收至主控端。
+- `revoke_slot_lease` / `list_slot_leases`：随时吊销或查询当前活动租约。
+
+### 能力包与按平台工具策略
+
+静航将通用 Web 自动化与特定站点能力抽象为**能力包（Capability Packs）**，可在桌面「设置 → 能力包」集中管理：
+
+- **预装基础能力包（Core）**：提供多席位隔离、语义状态读写、门禁交互、截图录屏、脱敏网络观测（含 `read_request` / `read_response`）与席位租约热交接。
+- **站点能力包（`.nagi-pack`）**：支持从本地归档导入或导出，导入时强制校验 `manifest.json` 结构与全部文件的 SHA-256 完整性，支持多版本共存、故障自动回退至上一可用版本，以及启用/停用与卸载。
+- **细粒度工具策略**：支持按工具配置 `allow`（允许）、`disable_all`（全局禁用）或 `disable_on_platforms`（仅在指定平台禁用，例如默认在 `wos` 平台禁用通用 `read_request`），避免高风险通用工具绕过特定平台的受管护栏。
+
+### 页面状态感知、按需操作与截图
+
+页面加载时，静航在同源文档的隔离环境中建立轻量本地索引（不写盘、随文档销毁，密码控件与编辑器正文自动排除并进行密文脱敏）。以下调用均需提供 `slot_id` 与 `page_id`（操作子框架另传 `frame_id`）：
+
+| MCP 工具 | 典型参数与能力 |
+| --- | --- |
+| `query_page_state` | 按区域、记录、角色或字段精准查询，如 `query: {"region":"Inventory","record":"Record 02","role":"button","name":"Edit"}`；支持 `include_value: true` 读值及 `after` 版本对比。 |
+| `act_on_page_state` | 传入当前短期 `ref` 与预期 `outcomes`（见下例），一次调用完成派发与多终态业务核验。 |
+| `observe_page_action` | 对超时动作传入 `action_id` 续查结果，绝不触发第二次重复点击。 |
+| `run_page_flow` | 按固定步骤顺序执行多个 `target + outcomes`，任一步未达预期即安全中止。 |
+| `observe_pages` | 跨多席位/多页面批量并发只读观测 DOM 摘要与指定网络请求（支持 `text` 或白名单 `fields` 模式）。 |
+| `screenshot` | 获取整页 PNG；传入 `region_ref` 获取局部区域 PNG 并返回短期 `screenshot_id` 与视口坐标。 |
+| `hit_test_page` | 传入 `screenshot_id, x, y` 读取截图中该像素点对应的同源 DOM 语义上下文（frame、角色、类名、标题）。 |
+| `page_state_metrics` | 返回首次索引及增量更新耗时与区域数，用于性能诊断。 |
+
+多终态合并核验示例：
 
 ```json
 {
@@ -210,46 +233,85 @@ WOS 席位在首导航之前使用直连。受管登录在填入凭据前关闭�
 }
 ```
 
-保存结果如需持久化证明，仍需按站点契约重开读回。无权限、对象变化或命中歧义时不派发。工具里的 `not_found_in_range` 只覆盖当前已渲染范围。封闭 Shadow DOM、跨源子框架和画布内自绘目标可用截图检查。
+> 注：无权限、对象变化或命中歧义时不派发；`not_found_in_range` 仅覆盖当前已渲染范围；封闭 Shadow DOM、跨源子框架与 Canvas 自绘目标可结合 `screenshot` 视觉核查；保存持久化证明仍应按站点契约重开冷读。
 
-受管 WOS 的操作须经专项租约。可选 `wos_page_state` 接收原租约、`frame_id`、`page_state_target` 和 `action`。当前授权动作限定为 `open-properties`、`inspect-properties` 和 `cancel-properties`。`inspect-properties` 要求 `query: {"field":"<获准字段名>","include_value":true}`，打开和取消由授权回执提供唯一目标，并由后续只读调用核验终态。
+### 列表行按钮与围栏定位
 
-获准的 WOS 回归对象 `INagiEditorProbe` 可使用以下两条专项流程。
+针对后台表格中每行都有同名按钮（如「编辑」）的场景，可为 `click_and_observe` 的 `target` 指定 `within` 精确锁定唯一行：
 
-- `wos_worker_save` 使用原租约、`editor_target`、独立 `operation_id` 和 `action`。`apply-save` 另传 `editor:{frame_id,model_identity}` 与 WOS 已冻结的 `candidate_text`。每个操作号在本机持久占用，重复请求返回 `already_claimed`。可以用 `observe` 续查回执。正式关闭原 worker 后调用 `verify-closed`，从原入口重开后调用 `verify-reopened` 并传新 `editor:{frame_id}`。只有 GUID、方法、原生新框架、SHA-256 与字节数都一致才返回 `persisted`。恢复基线使用新的获准操作号。
-- `wos_calculation_property_roundtrip` 使用原租约、`frame_id`、`property_target` 和 `action`。只读 `inspect` 以原生列表或已打开的原生属性弹窗核对 GUID、类型和可见名称。回执中的 `facts` 给出范围、身份、字段和控件命中情况。数值 ID 若由 WOS 的既有工作区证据冻结，会注明 `id_source`。校验、改名与恢复分别使用 `validate`、`apply`、`restore` 和 WOS 的单次 `ticket`。确认前核对原生属性对象或从已核验列表行打开的同一个弹窗，等待字段就绪并读回请求值。无效名称需要在确认后出现准确原生通知，再取消并核对原行。有效更新由 WOS 业务回执与独立冷读确认。
-
-`wos_layout` 接收已获准页面的原租约、`layout_target` 和 `action`。先用 `inspect` 核对原生编辑器和准备宽度。`widen`、`save`、`preview` 分别携带各自的单次 `ticket`。对已尝试的保存，可用原票据调用 `observe-save` 只读复核。预览返回 `preview_page_id` 与 `preview_width_css`，可用同席位的 `screenshot` 采集。签名包的布局夹具可运行 `NAGI_TEST_EXECUTABLE=/path/to/Nagi.app/Contents/MacOS/Nagi node tests/e2e/wos-layout.mjs`。
-
-普通布局任务用同一组 `layout_column`、`layout_delta` 和 `layout_operation` 绑定各项动作。宿主在授权声明中选择 `component-box` 或 `component-button` 作为原生预览宽度来源。
-
-`wos_page_create` 使用同一组租约参数，并附 `create_target` 和 `action`。先由宿主打开已批准父模型的精灵图列表，再用 `inspect` 核对目标不存在。`create` 与 `observe` 使用同一原始单次 `ticket`。创建结果区分含独立列表记录的 `created` 和可续查的 `outcome_unknown`。用 `reopen` 从同一模型行打开独立页面文件，最后用 `inspect` 冷读实际版本、GUID 和空白状态。
-
-`wos_page_assemble` 使用原租约和 `assembly_target`。先 `snapshot-blank`，再用宿主冻结的任务素材 `apply`。`apply`、`save` 和 `preview` 分别使用各自的单次 `ticket`。`observe-save` 使用原保存票据。`cold-read` 只读取宿主从原生列表重开的同一个对象。预览结果中的 `preview_page_id` 可用于后台截图和业务验证。
-
-## 验证
-
-运行打包版状态和性能回归。
-
-```sh
-NAGI_TEST_EXECUTABLE="$PWD/dist/page-state-release/mac-arm64/Nagi.app/Contents/MacOS/Nagi" \
-NAGI_TEST_EVIDENCE=test-results/page-state-release/state npm run test:app -- --page-state
+```json
+{
+  "target": {
+    "role": "button",
+    "text": "编辑",
+    "within": {
+      "row_selector": "tr",
+      "cell_selector": "td.model-name",
+      "cell_text": "测试模型 01"
+    }
+  }
+}
 ```
 
-加 `NAGI_TEST_PAGE_STATE_MODEL=1` 可另跑同一任务的 Codex 模型试验，实测模型用量单独记录。隔离客户端基准报告的工具正文 token 采用 `o200k_base`。
+- 行、单元格和按钮在同一 frame 内匹配，单元格文字归一化空白后全等，且命中行与按钮必须各自唯一；滚动后行或按钮失效时返回 `target_not_interactable`。
+- 同屏存在多个「进入」按钮时，可使用围栏锚点 `within: {"fence_selector":"#system-cards","anchor":{"selector":".system-title","text":"组态"}}` 寻找容纳标题与目标按钮的最小祖先。
+- 需核对输入框当前值再点击时，在顶层传入 `require_input: { "selector": "#name", "value": "INagiEditorProbe" }`，不符时返回 `input_precondition_failed` 且不泄露实际输入值。
 
-#### 四路径实测
+### 工作流工具热更新
 
-jsGrid 与 Tabulator 各覆盖初始、排序后和第二页。四种等价路径交错运行，每种 18 次，共 72 次。每次均核对同一记录的编辑值、取消后回读，以及可信事件命中的记录。
+静航桌面主进程提供页面、席位、CDP 与写入门禁，Codex 插件桥从本机目录动态加载业务工作流模块，支持在当前 MCP 连接内热更新（正在执行中的调用继续使用启动时加载的版本）：
 
-| 路径 | 通过 | 调用数 | 工具正文 token 中位数 | MCP 客户端耗时中位数 / P95 |
-| --- | ---: | ---: | ---: | ---: |
-| 全表逐步 | 18/18 | 7 | 2593 | 30.15 / 133.55 ms |
-| 按目标逐步 | 18/18 | 7 | 1808 | 27.59 / 120.81 ms |
-| 按目标合并核验 | 18/18 | 3 | 1219 | 19.38 / 130.49 ms |
-| 固定流程 | 18/18 | 1 | 816 | 15.02 / 116.81 ms |
+- 使用 `list_nagi_workflow_plugins` 刷新清单并查看版本、状态与工具列表；工具增删时桥会主动推送 MCP `tools/list_changed` 通知。
+- 受信任的本机模块放入桥所在目录的 `workflow-plugins/`（原子文件替换），桌面「设置 → 工作流工具」可查看中文名 `workflowName`、固定编号 `workflowNumber`（如 `NAGI-002`）、版本与加载状态。模块需导出 `workflowApiVersion = 1`、`workflowVersion`、`operationTools` 与 `operationHandler(directory, forward)`，工具名使用 `nagi_workflow_<文件名>_` 前缀。
+- `run_nagi_operation` 接受调用方预生成的 UUID、目标与固定步骤（支持 `max_steps` 停在验收边界），记录持久化在资料目录的 `operations/`；更换 Codex 会话后可通过 `get_nagi_operation` 查回并用同 UUID 断点续跑。
+- 回归验证：`node tests/e2e/workflow-plugin.mjs`（覆盖热安装、热替换、故障回退、工具通知与跨桥查回）。
 
-四种路径均无错误对象命中或视觉回退。浏览器动作中位数为 5.61 至 6.60 ms，首次索引约 1.30 ms，后续单次更新约 0.33 至 0.43 ms。客户端计时包括 MCP 调用和观察，token 计算在计时结束后进行。当前账户的 Codex app-server 不提供 `gpt-6.2-sol`，该模型 medium 的真实回合和用量缺测。[逐轮数据](test-results/page-state-release/verified/page-state-benchmark.json) · [模型预检](test-results/page-state-release/model-preflight.json)
+---
+
+## 受管站点实践：WOS 4.5 深度适配
+
+静航在真实工业/企业平台 **WOS 4.5（WellinOS / WellinFusion）** 上完成了端到端受管自动化验证，涵盖多席隔离、受管登录、建模导航、前后端原生编辑器与业务持久化闭环。
+
+### WOS 编辑器工作流工具
+
+「WOS 前端组态」与「WOS 后端代码编辑器」支持独立构建和热升级，运行需依赖正式静航实例及 WOS 分配的任务租约与对象锁：
+
+| 工具 | Codex 入口 | 详细文档 |
+| --- | --- | --- |
+| NAGI-003 前端组态 | `nagi_workflow_wos_frontend_editor_run` | [输入、操作和保存回执](.ai/docs/wos-frontend-editor.md) |
+| NAGI-004 后端代码编辑器 | `nagi_workflow_wos_backend_editor_inspect`、`nagi_workflow_wos_backend_editor_run` | [源码校验、持久化和编译回执](.ai/docs/wos-backend-editor.md) |
+
+单独更新命令：`npm run build:codex-plugin -- --workflows-only --module=wos_frontend_editor`（或替换为 `wos_backend_editor`）。新旧方式耗时对照见 [测试范围与新旧方式对照](test-results/wos-editor-speed/acceptance.md)。
+
+### 登录入口诊断与受管认证
+
+- **Chrome 是 WOS 默认入口**，详见 [WOS4.5VSY 项目运行指南](../WOS4.5VSY/AGENTS.md)；静航作为可选后台入口。
+- **静航后台诊断**：准备位于工作区外的本机 JSON 配置（含 `wosRoot`、`taskPath`、`session`、`owner`、`contextId`、`leaseId`、`generation`、`entryUrl`，可选 `responsePath`），经 `wos4 preflight` 核验后在独立席位读取脱敏 DOM 与网络观测：
+  ```sh
+  npm run --silent diagnose:wos-login -- "$HOME/.config/nagi/wos-login.json"
+  npm run --silent diagnose:wos-login -- "$HOME/.config/nagi/wos-login.json" --keep-slot
+  ```
+- **受管认证（`wos_login` / `wos_observe_login` / `wos_verify_identity`）**：
+  - 从 `userData/wos-login.json`（要求当前用户持有且权限 `0600`）载入表单与验证配置（`receipt` 或 `terminal`）。
+  - 在席位写入门闩内调用 `wos4 browser check-nagi-lease` 核验绑定，关闭「记住密码」，在受控顶层页面默认环境派发输入与单次提交，认证期间暂停公开画面、日志与正文读取。
+  - WOS 席位首导航前应用直连；支持识别密码过期、锁定、停用、凭据错误与重复登录等业务终态并提前结束等待。
+  - 人工接管登录后点击「交还」，管理卡自动冷读实际账号并在错号时标红阻断；桌面未暴露账号字段时可从「统一登录」业务角色行冷读核验。
+- **建模导航与安全号池**：
+  - `wos_navigate_modeling_group` 经官方导航回调核验 `Inspect` / `Operate` 权限，安全定位授权根组。
+  - `wos_inspect_security_pool` 与独立获准的 `wos_sign_in_security_role` 支持在个人安全号池中精确筛选编号并返回脱敏状态；遇验证码或人工确认时通过管理窗口接管处理。
+
+### 编辑器发现、撤销与专项持久化流程
+
+- **编辑器发现与撤销往返（`wos_inspect_editor` / `wos_probe_editor_undo`）**：支持前端 Ace 与后端 `/worker-space/index.html` Monaco 原生模型发现，严格核对 `frame_id`、GUID、活动方法（`onCreate`）、`model_identity`、SHA-256 与 UTF-8 字节数；支持原生单次临时编辑与 Undo 恢复核验，不触发保存或编译。
+- **受管属性桥（`wos_page_state`）**：按专项租约开放 `open-properties`、`inspect-properties`、`cancel-properties` 白名单操作。
+- **后端保存与属性往返（`wos_worker_save` / `wos_calculation_property_roundtrip`）**：通过本机持久占用的 `operation_id` 与一次性 `ticket` 防止重复提交，以真正关闭重开后的独立冷读与 SHA-256 比对证明持久化。
+- **页面布局、精灵图创建与页面装配（`wos_layout` / `wos_page_create` / `wos_page_assemble`）**：支持基于单次票据的原生列宽调整与预览截图、空白页面精灵图创建与重开冷读，以及从冻结任务素材装配布局、控件、变量、连接与表格数据。签名包布局夹具回归：`NAGI_TEST_EXECUTABLE=/path/to/Nagi.app/Contents/MacOS/Nagi node tests/e2e/wos-layout.mjs`。
+
+---
+
+## 实测基准与质量验证
+
+### 常规开发检查
 
 ```sh
 npm run typecheck
@@ -257,22 +319,34 @@ npm run test:unit
 npm run build
 ```
 
-macOS 安装验收使用 `tests/e2e/official-single-instance.mjs`。`cold <证据目录>` 要求静航已正常退出，用于核验冷启动拒绝覆盖。`running <证据目录> <正式包副本> [开发用 Electron 可执行文件]` 在正式实例已启动后验证同一进程、管理窗口和回环监听。旧的 `test:app`、`test:vertical`、`test:codex` 依赖独立应用资料与本地同源夹具，只适用于仍支持该启动方式的测试环境。
+### 页面状态四路径实测基准
 
-- **WOS 登录入口实站首验。**静航 MCP 观察到 WellinOS 登录入口、登录控件和密码框。实测视口为 1920 × 1080，DPR 和缩放均为 1，首轮诊断席位已归还。[实站首验记录](test-results/wos-live/20261119012725277/checks.json)
-- **2026-11-19 · C07 Ace 实站通过。**05 从根组冷启动完成首验。正式 01/02 双席复验中，01 经原生 Undo、取消并放弃配置变更，重开同一连接读回 2645 个 UTF-8 字节，SHA-256 与基线一致。02 的 frame 和选中根组保持一致，macOS 前台应用未变。[05 首验](../WOS4.5VSY/wos4-artifacts/tasks/S01孙宇飞-20261012-WellinFusion入口录制复验/snapshots/nagi-editor-route-0de62e4a285b434e8e2939fb05f93a46/summary.json) · [01/02 双席复验](../WOS4.5VSY/wos4-artifacts/tasks/S01孙宇飞-20261012-WellinFusion入口录制复验/snapshots/nagi-editor-route-b8c1a57789b34e0ea6d5554b4447986c/双席对照.json)
-- **Monaco 实站及夹具。**02 的请求式计算 `INagiEditorProbe` 在真实 worker-space 完成原生 Undo、切换方法和关闭后重开，仍是零字节并与基线 SHA-256 一致。应用夹具另覆盖全文替换、保存回执和重开读回。[02 后端双席验收](../WOS4.5VSY/wos4-artifacts/tasks/S01孙宇飞-20261012-WellinFusion入口录制复验/snapshots/nagi-editor-route-4539e181560341be978bdc3801943a44/后端双席验收.json) · [应用回归](test-results/wos-worker-registered/checks.json)
-- **Monaco 持久化实站。**正式 02 对 `INagiEditorProbe.onCreate` 保存 248 字节注释，关闭整个脚本窗口后从同 GUID 的列表行重开，读回哈希与候选一致。反向保存后再次关闭重开，读回 0 字节且哈希与空基线一致。正式 01 同期从组态首页进入项目，两个操作区间重叠 8788 毫秒，macOS 前台应用保持一致。[后端实站流水](../WOS4.5VSY/wos4-artifacts/tasks/S01孙宇飞-20261012-WellinFusion入口录制复验/snapshots/nagi-backend-editor-save-8260c10e1fae193825f33f2c/journal.json) · [双席实站回执](../WOS4.5VSY/wos4-artifacts/tasks/S01孙宇飞-20261012-WellinFusion入口录制复验/snapshots/nagi-collaboration-332342055638833/summary.json)
-- **WOS 属性桥实站。**正式双席核验后，`INagiEditorProbe` 的唯一行打开属性，读回「名称」「触发类型」，取消后原行仍可操作。[属性桥实站回执](../WOS4.5VSY/wos4-artifacts/tasks/S01孙宇飞-20261012-WellinFusion入口录制复验/snapshots/nagi-page-state-properties-01a3dd9372844fc588cead89a67391ca/summary.json)
-- **WOS 属性名称往返实站。**正式 02 收到原生无效名称提示并取消，再以同一 GUID 提交临时名称和恢复原名。两次更新分别核对成功的 WOS 业务回包和列表读回，最终原名一行、临时名零行。回包使用原操作保留的观测复核。[实站业务回执](../WOS4.5VSY/wos4-artifacts/tasks/S01孙宇飞-20261012-WellinFusion入口录制复验/snapshots/nagi-calculation-property-roundtrip-8260c10e1fae193825f33f2c/原生业务回执复核.json) · [签名包回归](test-results/wos-persistence-async-dialog/checks.json)
-- **05 同源 iframe 补装通过。**建模子框架重新建立 3 个区域的索引，查询从唯一可用的「新建」按钮取得引用，同版本续查返回 `unchanged`。[05 实站复验](test-results/page-state-release/wos-05-frame-regression.json)
+在打包版应用中使用 jsGrid 与 Tabulator（覆盖初始、排序后、第二页），四种等价操作路径交错运行各 18 次（共 72 次），均核对编辑值、取消回读与可信事件命中：
 
-### 首版打包验收记录
+| 路径 | 通过率 | MCP 调用数 | 工具正文 Token 中位数 (`o200k_base`) | MCP 客户端耗时中位数 / P95 |
+| --- | ---: | ---: | ---: | ---: |
+| 全表逐步 | 18/18 | 7 | 2593 | 30.15 / 133.55 ms |
+| 按目标逐步 | 18/18 | 7 | 1808 | 27.59 / 120.81 ms |
+| 按目标合并核验 | 18/18 | 3 | 1219 | 19.38 / 130.49 ms |
+| **固定流程（`run_page_flow`）** | **18/18** | **1** | **816** | **15.02 / 116.81 ms** |
 
-2026-11-19，在 Apple Silicon Mac 上验收 `Nagi.app` 0.1.0。产物使用本地 ad-hoc 签名，通过 `codesign --verify --deep --strict`。受测 `app.asar` 的 SHA-256 为 `fcae15179033bc347c17a2a586bd01b6285d9c91df3058ef75ac8c93afc4f145`。
+四种路径均为 **0 错误对象命中、0 视觉回退**；浏览器动作中位数 5.61–6.60 ms，首次索引约 1.30 ms，后续增量更新 0.33–0.43 ms。[逐轮数据](test-results/page-state-release/verified/page-state-benchmark.json) · [模型预检](test-results/page-state-release/model-preflight.json)
 
-- [同页接管](test-results/vertical/checks.json) 3 项。隐藏窗口内实际切换原 WebContents，并核对未保存内容、模态、滚动、内存标记和视口。
-- [打包应用离线回归](test-results/app/checks.json) 11 项。涵盖稳定格位、同源隔离、连续截图、两种预览、CDP 与已安装的真实 browser-harness、故障恢复、Monaco 和持久化。
-- [真实 Codex 与冷启动回归](test-results/codex/checks.json) 4 项。涵盖正常冷启动、重复后台启动、端口冲突日志及 Codex 真正通过 MCP 发现和调用工具。
+运行打包版页面状态与性能回归：
 
-最终安装包中的实际鼠标键盘接管和真实 WOS 站点联验记录在[活动看板](AI_BOARD.md)。
+```sh
+NAGI_TEST_EXECUTABLE="$PWD/dist/page-state-release/mac-arm64/Nagi.app/Contents/MacOS/Nagi" \
+NAGI_TEST_EVIDENCE=test-results/page-state-release/state npm run test:app -- --page-state
+```
+
+附加 `NAGI_TEST_PAGE_STATE_MODEL=1` 可同步运行 Codex 模型对照试验。macOS 单实例安装验收使用 `tests/e2e/official-single-instance.mjs`（支持 `cold` 与 `running` 模式）。
+
+### 实站与打包验收记录
+
+- **WOS 登录入口实站首验**：静航 MCP 核验 WellinOS 登录入口、控件与 1920 × 1080（DPR=1）视口。[实站首验记录](test-results/wos-live/20261119012725277/checks.json)
+- **前端 Ace 实站双席复验（2026-11-19）**：05 根组冷启动首验与 01/02 双席并发复验通过，原生 Undo 后重开读回 2645 UTF-8 字节与基线 SHA-256 一致，macOS 前台应用未变。
+- **后端 Monaco 持久化实站**：02 对 `INagiEditorProbe.onCreate` 完成 248 字节保存、关窗重开冷读与反向清零恢复，同期 01 并发进入组态项目（重叠 8788 ms），前台应用无切换。
+- **WOS 属性桥、名称往返与同源 iframe 补装**：完成无效名称拦截取消、同 GUID 改名恢复及业务回执复核；05 建模子框架同源补装 3 个区域索引，同版本续查返回 `unchanged`。[05 实站复验](test-results/page-state-release/wos-05-frame-regression.json)
+- **首版打包验收（`Nagi.app` 0.1.0，Apple Silicon）**：通过 `codesign --verify --deep --strict`，覆盖[同页接管](test-results/vertical/checks.json)（3 项）、[打包应用离线回归](test-results/app/checks.json)（11 项）及[真实 Codex 与冷启动回归](test-results/codex/checks.json)（4 项）。
+
+更多活跃进展与验收记录见 [活动看板](AI_BOARD.md) 与 [当前有效决定](MEMORY.md)。

@@ -10,6 +10,9 @@ import type { DesktopPreferencesPatch, ExtensionSettingsPatch } from '../shared/
 import type { Slots } from '../slots/service'
 import type { Harness } from '../browser/harness'
 import { observePages, observePagesSchema } from './observe'
+import { SlotLeaseRegistry, type McpAuthScope } from './slot-leases'
+import type { PackRegistry } from '../packs/registry'
+import { PACK_SHARE_TRANSPORTS } from '../packs/types'
 import { actOnState, queryState, resumeState, runStateFlow, stateAction, stateFlow, stateFrame, stateQuery, stateResume } from '../sites/page-state'
 import { SlotError } from '../slots/write-gate'
 import { WosConfigAccessError } from '../sites/wos-config-access'
@@ -22,7 +25,7 @@ import { objectLocator, openObject, saveAndVerify, saveRequest } from '../sites/
 import { guideWosDesktop, inspectWosSecurityPool, managedWosLogin, navigateWosModelingGroup, observeWosLoginState, signInWosSecurityRole, verifyWosIdentity, wosEditorRoundTrip, wosEditorDiscoveryTarget, wosEditorUndoTarget, wosGuideTarget, wosLoginTarget, wosModelingTarget, wosSecurityPoolTarget, wosSecuritySignInTarget } from '../sites/wos-login'
 import { wosCalculationProperty, wosCalculationPropertyTarget, wosLayout, wosLayoutTarget, wosPageState, wosPageStateTarget, wosWorkerSave, wosWorkerSaveTarget } from '../sites/wos-login'
 import { wosPageCreate, wosPageCreateTarget, wosTableExperiment, wosTableExperimentTarget } from '../sites/wos-login'
-import { AssemblyEventError, AssemblyIdentityError } from '../sites/wos-page-assembly-assets'
+import { AssemblyEventError, AssemblyIdentityError, AssemblyInvariantError } from '../sites/wos-page-assembly-assets'
 import { wosPageAssembly, wosPageAssemblyTarget } from '../sites/wos-login'
 import { wosProjectDirectoryIdentity, wosProjectDirectoryTarget } from '../sites/wos-login'
 import { wosClientScreenConfirm, wosClientScreenSelection, wosClientScreenSelectionTarget } from '../sites/wos-login'
@@ -45,7 +48,7 @@ function failure(error: unknown): CallToolResult {
     status: error.state,
     next_action: error.state === 'waiting' ? 'respond_to_macos_file_access_prompt_then_retry' : 'review_macos_file_access_then_retry'
   } : {}
-  return { ...output({ code, message, ...access, ...((error instanceof EditorProbeError || error instanceof FrontendReopenConflict || error instanceof AssemblyIdentityError || error instanceof AssemblyEventError) ? { details: error.details } : {}) }), isError: true }
+  return { ...output({ code, message, ...access, ...((error instanceof EditorProbeError || error instanceof FrontendReopenConflict || error instanceof AssemblyIdentityError || error instanceof AssemblyEventError || error instanceof AssemblyInvariantError) ? { details: error.details } : {}) }), isError: true }
 }
 
 const selector = z.string().trim().min(1).max(512)
@@ -71,27 +74,82 @@ export type RecordingOperations = {
 
 const readOnlyTools = new Set([
   'list_slots', 'list_frames', 'inspect_page', 'observe_pages', 'inspect_wos_seat', 'read_diagnostics', 'wos_observe_login', 'wos_project_directory_identity', 'wos_blue_client_runtime',
-  'read_response', 'read_dialog', 'wos_read_monaco', 'wos_inspect_editor', 'wos_frontend_editor_inspect', 'wos_backend_editor_state', 'screenshot', 'harness_status', 'harness_inspect',
+  'read_request', 'read_response', 'read_dialog', 'wos_read_monaco', 'wos_inspect_editor', 'wos_frontend_editor_inspect', 'wos_backend_editor_state', 'screenshot', 'harness_status', 'harness_inspect',
   'wos_client_screen_selection',
   'query_page_state', 'observe_page_action', 'page_state_metrics', 'hit_test_page', 'wos_published_call_capture', 'wos_blue_published_call_capture', 'wos_model_directory_capture',
-  'get_nagi_settings', 'list_workflow_tools', 'list_chrome_extensions', 'list_seat_browser_extensions', 'list_recordings'
+  'get_nagi_settings', 'list_workflow_tools', 'list_capability_packs', 'list_chrome_extensions', 'list_seat_browser_extensions', 'list_recordings',
+  'list_slot_leases'
 ])
 const nonDestructiveChanges = new Set(['start_slot', 'scroll_page', 'wos_verify_identity',
-  'set_nagi_preferences', 'update_browser_extension', 'start_recording', 'stop_recording'])
+  'set_nagi_preferences', 'update_browser_extension', 'start_recording', 'stop_recording',
+  'issue_slot_lease', 'handover_slot_lease', 'revoke_slot_lease'])
+const scopedForbiddenTools = new Set([
+  'start_slot', 'stop_slot', 'wos_start_leased_slot',
+  'issue_slot_lease', 'handover_slot_lease', 'revoke_slot_lease', 'list_slot_leases',
+  'get_nagi_settings', 'set_nagi_preferences', 'list_workflow_tools', 'list_capability_packs',
+  'list_chrome_extensions', 'install_browser_extension', 'update_browser_extension', 'remove_browser_extension',
+  'start_recording', 'stop_recording', 'list_recordings'
+])
 
 function toolAnnotations(name: string) {
   const readOnlyHint = readOnlyTools.has(name)
   return { readOnlyHint, destructiveHint: !readOnlyHint && !nonDestructiveChanges.has(name) }
 }
 
-export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOperations, localWosLogin?: string, recordings?: RecordingOperations) {
+export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOperations, localWosLogin?: string, recordings?: RecordingOperations, leases?: SlotLeaseRegistry, scope: McpAuthScope = { kind: 'master' }, packs?: PackRegistry) {
   const mcp = new McpServer({ name: 'Nagi', version: '0.1.0' })
+  const scopedPlatform = scope.kind === 'slot' ? (slots.slotPlatform?.(scope.slotId) ?? null) : null
+  const scopedDisabled = scope.kind === 'slot'
+    ? (packs ? packs.disabledGenericToolsForPlatform(scopedPlatform) : (scopedPlatform === 'wos' ? new Set(['read_request']) : new Set<string>()))
+    : new Set<string>()
+  const wosPackEnabled = packs ? packs.isPlatformPackEnabled('wos') : true
+  const isWosTool = (toolName: string) => toolName.startsWith('wos_') || toolName === 'inspect_wos_seat'
   function register<T extends z.ZodRawShape>(
-    name: string, description: string, input: z.ZodObject<T>, handler: (args: z.infer<z.ZodObject<T>>) => unknown
+    name: string, description: string, input: z.ZodObject<T>, handler: (args: z.infer<z.ZodObject<T>>) => unknown,
+    annotationsOverride?: { readOnly?: boolean; nonDestructive?: boolean }
   ) {
-    mcp.registerTool(name, { description, inputSchema: input as z.ZodType, annotations: toolAnnotations(name) }, async (args) => {
+    if (isWosTool(name) && !wosPackEnabled) return
+    if (packs && packs.effectiveRuleForTool(name).mode === 'disable_all') return
+    if (scope.kind === 'slot') {
+      if (scopedForbiddenTools.has(name) || scopedDisabled.has(name)) return
+      if (isWosTool(name) && scopedPlatform !== 'wos') return
+    }
+    const annotations = annotationsOverride
+      ? { readOnlyHint: Boolean(annotationsOverride.readOnly), destructiveHint: !annotationsOverride.readOnly && !annotationsOverride.nonDestructive }
+      : toolAnnotations(name)
+    mcp.registerTool(name, { description, inputSchema: input as z.ZodType, annotations }, async (args) => {
       try {
-        const result = await handler(input.parse(args))
+        const parsed = input.parse(args)
+        const targetSlotId = (parsed as { slot_id?: unknown }).slot_id
+        if (typeof targetSlotId === 'string' && packs && name !== 'list_slots') {
+          const targetPlatform = slots.slotPlatform?.(targetSlotId) ?? null
+          if (packs.isToolDisabledForPlatform(targetPlatform, name)) {
+            throw new SlotError(
+              'generic_tool_disabled_for_platform',
+              `Tool ${name} is disabled on ${targetPlatform ?? 'this'} seats by capability pack policy.`
+            )
+          }
+        }
+        if (scope.kind === 'slot') {
+          if (scopedForbiddenTools.has(name)) {
+            throw new SlotError('slot_scope_forbidden', `Scoped slot token cannot invoke ${name}.`)
+          }
+          if (name === 'observe_pages') {
+            const queries = (parsed as { queries?: Array<{ slot_id?: string }> }).queries ?? []
+            if (!queries.length || queries.some((item) => item.slot_id !== scope.slotId)) {
+              throw new SlotError('slot_scope_mismatch', 'Scoped slot token may only observe its assigned slot.')
+            }
+          } else if (name !== 'list_slots') {
+            const targetSlot = (parsed as { slot_id?: unknown }).slot_id
+            if (typeof targetSlot !== 'string') {
+              throw new SlotError('slot_scope_forbidden', `Scoped slot token cannot invoke ${name}.`)
+            }
+            if (targetSlot !== scope.slotId) {
+              throw new SlotError('slot_scope_mismatch', 'Scoped slot token is restricted to its assigned slot.')
+            }
+          }
+        }
+        const result = await handler(parsed)
         return output(result)
       } catch (error) {
         return failure(error)
@@ -142,11 +200,52 @@ export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOpera
       z.strictObject({}), () => recordings.list())
   }
   register('list_slots', 'List active slots and saved profile names. Account identity is null until verified.',
-    z.object({}), () => slots.snapshot(false))
+    z.object({}), () => {
+      const snap = slots.snapshot(false)
+      if (scope.kind === 'slot') {
+        return {
+          slots: snap.slots.filter((item) => item.slot_id === scope.slotId),
+          profiles: [],
+          takeover: snap.takeover?.slot_id === scope.slotId ? snap.takeover : null
+        }
+      }
+      return snap
+    })
   register('start_slot', 'Start a slot, or recover a saved profile by profile_id. New profiles require a URL. Set ephemeral to use a disposable partition.',
     startSchema, (args) => slots.start(args))
   register('stop_slot', 'Stop a Codex-controlled slot. Persisted profiles remain available for recovery.',
-    slotTarget, ({ slot_id }) => slots.stop(slot_id))
+    slotTarget, async ({ slot_id }) => {
+      const stopped = await slots.stop(slot_id)
+      leases?.clearSlot(slot_id)
+      return stopped
+    })
+  if (leases) {
+    const holderName = z.string().trim().min(1).max(128)
+    const ttlSeconds = z.number().int().min(30).max(86400).optional()
+    const requireActiveSlot = (slotId: string) => {
+      if (!slots.snapshot(false).slots.some((item) => item.slot_id === slotId)) {
+        throw new SlotError('slot_not_found', 'Target slot is not running.')
+      }
+    }
+    register('issue_slot_lease', 'Issue a slot-scoped Bearer token for one running seat so a subagent or peer AI can only access that slot.',
+      z.strictObject({ slot_id: z.uuid(), holder: holderName, ttl_seconds: ttlSeconds, replace: z.boolean().optional() }),
+      (args) => {
+        requireActiveSlot(args.slot_id)
+        return leases.issue(args)
+      })
+    register('handover_slot_lease', 'Atomically revoke the current holder on a running seat and either mint a fresh token for next_holder or reclaim exclusive control for the master token.',
+      z.strictObject({ slot_id: z.uuid(), next_holder: holderName.nullish(), expected_lease_id: z.uuid().optional(), ttl_seconds: ttlSeconds }),
+      (args) => {
+        requireActiveSlot(args.slot_id)
+        return leases.handover(args)
+      })
+    register('revoke_slot_lease', 'Revoke the active slot-scoped token for a seat without closing the browser.',
+      z.strictObject({ slot_id: z.uuid(), lease_id: z.uuid().optional() }),
+      (args) => leases.revoke(args))
+    register('list_slot_leases', 'List active slot-scoped leases (never returns raw tokens).',
+      z.strictObject({ slot_id: z.uuid().optional() }),
+      (args) => ({ leases: leases.list(args.slot_id) }))
+  }
 
   register('recover_page', 'Rebuild a disconnected main page in the same account session. Returns its new page ID.',
     pageTarget, (args) => slots.recoverRoot(args.slot_id, args.page_id))
@@ -318,6 +417,13 @@ export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOpera
         args.after, args.limit, args.page_id, args.kind, args.since
       ) }
     })
+  register('read_request', 'Read this page’s retained HTTP request body in plaintext with sensitive fields redacted. Disabled on WOS managed seats.',
+    pageTarget.extend({ request_id: z.string().min(1).max(200), max_bytes: z.number().int().min(1).max(131072).default(65536) }),
+    async (args) => {
+      slots.requireGenericToolAllowed(args.slot_id, 'read_request', packs ? (p, t) => packs.isGenericToolDisabled(p, t) : undefined)
+      const page = slots.page(args.slot_id, args.page_id)
+      return { slot_id: args.slot_id, page_id: args.page_id, ...await page.requestBody(args.request_id, args.max_bytes) }
+    })
   register('read_response', 'Read this page’s retained CDP response body, with explicit truncation and expiry.',
     pageTarget.extend({ request_id: z.string().min(1).max(200), max_bytes: z.number().int().min(1).max(131072).default(65536),
       native_wos_query: wosNativeQuery.optional(), native_wos_au_role_query: wosNativeAuRoleQuery.optional(),
@@ -399,6 +505,9 @@ export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOpera
     inputSchema: pageTarget.extend({ frame_id: frameId, region_ref: z.string().min(1).max(160).optional() }),
     annotations: toolAnnotations('screenshot') }, async ({ slot_id, page_id, frame_id, region_ref }) => {
     try {
+      if (scope.kind === 'slot' && slot_id !== scope.slotId) {
+        throw new SlotError('slot_scope_mismatch', 'Scoped slot token is restricted to its assigned slot.')
+      }
       const page = slots.page(slot_id, page_id)
       const frame = region_ref ? await stateFrame(page, frame_id) : undefined
       const stamp = page.observationStamp()
@@ -423,6 +532,16 @@ export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOpera
     pageTarget, async (args) => ({ ...args, ...await harness.inspect(slots.page(args.slot_id, args.page_id)) }))
   register('harness_click', 'Use the installed browser-harness package for one gated CSS-coordinate click.',
     pageTarget.extend(point.shape), (args) => harness.click(slots, args.slot_id, args.page_id, args.x, args.y))
+  if (packs) {
+    register('list_capability_packs', 'List preinstalled Core pack and installed capability packs with their tool filter policies and share transport status.',
+      z.strictObject({}), () => ({
+        directory: packs.rootDirectory,
+        platforms: packs.availablePlatforms(),
+        packs: packs.list(),
+        transports: PACK_SHARE_TRANSPORTS
+      }))
+    packs.registerActiveSitePacks({ slots, localWosLogin, SlotError, registerTool: register })
+  }
   return mcp
 }
 
@@ -437,7 +556,7 @@ async function jsonBody(req: IncomingMessage) {
   return JSON.parse(Buffer.concat(parts).toString('utf8'))
 }
 
-export async function listenMcp(slots: Slots, harness: Harness, port: number, token: string, settings: SettingsOperations, localWosLogin?: string, recordings?: RecordingOperations) {
+export async function listenMcp(slots: Slots, harness: Harness, port: number, token: string, settings: SettingsOperations, localWosLogin?: string, recordings?: RecordingOperations, leases = new SlotLeaseRegistry(), packs?: PackRegistry) {
   const secret = Buffer.from('Bearer ' + token)
   const server = createServer(async (req, res) => {
     const headers = req.headers
@@ -450,16 +569,30 @@ export async function listenMcp(slots: Slots, harness: Harness, port: number, to
       res.writeHead(404).end()
       return
     }
-    const supplied = Buffer.from(headers.authorization ?? '')
-    if (supplied.length !== secret.length || !timingSafeEqual(supplied, secret)) {
-      res.writeHead(401, { 'WWW-Authenticate': 'Bearer' }).end()
+    const authHeader = headers.authorization ?? ''
+    const supplied = Buffer.from(authHeader)
+    let scope: McpAuthScope | null = null
+    if (supplied.length === secret.length && timingSafeEqual(supplied, secret)) {
+      scope = { kind: 'master' }
+    } else {
+      const slotScope = leases.authenticate(authHeader)
+      if (slotScope && slots.snapshot(false).slots.some((item) => item.slot_id === slotScope.slotId)) {
+        scope = slotScope
+      } else if (slotScope) {
+        leases.clearSlot(slotScope.slotId)
+      }
+    }
+    if (!scope) {
+      res.writeHead(401, { 'WWW-Authenticate': 'Bearer', 'Content-Type': 'application/json' }).end(
+        JSON.stringify({ error: 'unauthorized', code: 'slot_lease_revoked_or_invalid' })
+      )
       return
     }
     if (req.method !== 'POST') {
       res.writeHead(405, { Allow: 'POST' }).end()
       return
     }
-    const protocol = toolsFor(slots, harness, settings, localWosLogin, recordings)
+    const protocol = toolsFor(slots, harness, settings, localWosLogin, recordings, leases, scope, packs)
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
     try {
       const body = await jsonBody(req)
@@ -484,6 +617,7 @@ export async function listenMcp(slots: Slots, harness: Harness, port: number, to
   boundPort = address.port
   return {
     url: 'http://127.0.0.1:' + boundPort + '/mcp',
+    leases,
     close: () => { server.close(); server.closeAllConnections() }
   }
 }

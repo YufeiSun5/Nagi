@@ -3,8 +3,8 @@ import type { Expression } from '@babel/types'
 import type { DocumentData } from './wos-page-assembly-assets'
 
 // [伪代码-12] 将原生冷开文件中的压缩输入标识与已冻结控件逐项比对。
-// 原理：WOS 解码 ElementInput 后可能不再暴露 id，但 page_data.json 仍以 m1 保留原值。
-// 只读取当前画面的原生查询数据。两侧其余字段继续由完整控件指纹严格校验。
+// 原理：WOS 解码 ElementInput 后不回填 id，首次保存的 page_data.json 保留 m1，二次及以上保存则会同时省略 m1 和 id。
+// 只读取当前画面的原生查询数据；若 m1/id 存在且被篡改则拒绝，两侧其余字段继续由完整控件指纹严格校验。
 export function nativePageInputIds(response:DocumentData, pageName:string) {
   const record=(value:unknown)=>value&&typeof value==='object'&&!Array.isArray(value)?value as DocumentData:undefined
   const output=record(record(response?.data)?.output)?.keyValueList
@@ -27,7 +27,7 @@ export function nativePageInputIds(response:DocumentData, pageName:string) {
     !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))return
   const content=record(JSON.parse(Buffer.from(encoded,'base64').toString('utf8')))
   if(record(content?.pageProperty)?.name!==pageName||!Array.isArray(content?.objects))return
-  const ids=new Map<string,{name:string;id:string}>()
+  const ids=new Map<string,{name:string;id:string|null}>()
   const seen=new Set<string>()
   const scan=(value:unknown,depth=0):boolean=>{
     if(value===null||typeof value!=='object')return true
@@ -37,7 +37,12 @@ export function nativePageInputIds(response:DocumentData, pageName:string) {
     if(node.pn==='ElementInput'&&typeof node.d==='string'&&typeof node.b==='string'){
       if(seen.has(node.d))return false
       seen.add(node.d)
-      if(typeof node.m1==='string')ids.set(node.d,{name:node.b,id:node.m1})
+      const hasM1=Object.hasOwn(node,'m1')
+      const hasId=Object.hasOwn(node,'id')
+      if(!hasM1&&!hasId)ids.set(node.d,{name:node.b,id:null})
+      else if(hasM1&&typeof node.m1==='string'&&(!hasId||node.id===node.m1))ids.set(node.d,{name:node.b,id:node.m1})
+      else if(!hasM1&&hasId&&typeof node.id==='string')ids.set(node.d,{name:node.b,id:node.id})
+      else ids.set(node.d,{name:node.b,id:''})
     }
     return Object.values(node).every(item=>scan(item,depth+1))
   }

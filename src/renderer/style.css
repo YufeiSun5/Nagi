@@ -9,10 +9,14 @@
   --bar-height: 48px;
   --control-fade: 3s;
   --control-edge: var(--accent);
+  --control-rail-base: #4a120a;
+  --control-deep: #8c2313;
+  --control-glow-mid: #f56a38;
   --control-wash: var(--accent-soft);
   --control-border: var(--accent-border);
   --control-ink: var(--accent-text);
-  --control-spark: #ffdbba;
+  --control-spark: #ff8533;
+  --control-mote-core: #ff9c42;
   --control-glow: 23%;
   --control-dust: .55;
   --control-glint: .68;
@@ -150,14 +154,18 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --control-edge: #497bb6;
-  --control-wash: rgb(79 136 201 / 0.065);
-  --control-border: rgb(78 123 176 / 0.32);
-  --control-ink: #305a88;
-  --control-spark: #a2c5e9;
-  --control-glow: 12%;
-  --control-dust: .23;
-  --control-glint: .36;
+  --control-edge: #3b82f6;
+  --control-rail-base: #1e40af;
+  --control-deep: #2563eb;
+  --control-glow-mid: #60a5fa;
+  --control-wash: rgb(59 130 246 / 0.14);
+  --control-border: rgb(59 130 246 / 0.48);
+  --control-ink: #1d4ed8;
+  --control-spark: #7dd3fc;
+  --control-mote-core: #2563eb;
+  --control-glow: 32%;
+  --control-dust: .38;
+  --control-glint: .58;
   /* Light palette — studio alabaster, obsidian ink & signature vermilion */
   --canvas: #f5f5f7;
   --canvas-glow: rgb(0 0 0 / 0.015);
@@ -461,13 +469,14 @@ button.icon-button:hover:not(:disabled) { color: var(--text); }
   flex: none;
 }
 
-.brand-mark { flex: none; display: block; }
+.brand-mark { flex: none; display: block; transform: translateY(0.75px); }
 
 .brand-name {
   font-size: 13px;
   font-weight: 660;
   letter-spacing: 0.13em;
   color: var(--text);
+  transform: translateY(0.25px);
 }
 
 .bar-center {
@@ -1011,12 +1020,12 @@ body:has(.overview) { min-width: 0; }
 
 .slot[data-busy="true"] { border-color: var(--control-border); }
 .slot > .control-lighting {
-  --browser-top: 30px;
   position: absolute;
   inset: 0;
   z-index: 4;
   pointer-events: none;
   display: block;
+  border-radius: inherit;
 }
 .slot > .control-lighting i { position: absolute; }
 
@@ -1462,7 +1471,7 @@ button.danger-button:hover:not(:disabled) {
 
 /* Draw only on the browser chrome. The three rails occupy the same gutter
    that is reserved for them in the native WebContentsView bounds. */
-.control-lighting { display: contents; --light-corner: 14px; }
+.control-lighting { display: contents; --light-corner: 16px; }
 .control-lighting i {
   position: fixed;
   z-index: 1;
@@ -1481,65 +1490,130 @@ button.danger-button:hover:not(:disabled) {
 .control-lighting .light-top {
   inset: 0 0 auto;
   height: var(--browser-top);
-  background: linear-gradient(110deg, transparent, var(--control-wash) 29%, transparent 68%),
-    linear-gradient(0deg, color-mix(in srgb, var(--control-edge) var(--control-glow), transparent), var(--control-wash) 68%);
-  box-shadow: inset 0 1px var(--control-border), inset 0 -2px var(--control-edge);
+  --mote-rise: -84px;
+  background: none;
 }
-.light-left, .light-right {
-  top: var(--browser-top);
-  bottom: var(--light-corner);
-  width: var(--browser-edge);
-  background: linear-gradient(to right, var(--control-wash), var(--control-edge));
+.control-lighting[data-surface="card"] .light-top {
+  inset: 0;
+  height: auto;
+  border-radius: inherit;
+  --mote-rise: -234px;
+  background:
+    radial-gradient(84% 44% at 50% 100%,
+      color-mix(in srgb, var(--control-spark) 48%, transparent) 0%,
+      color-mix(in srgb, var(--control-edge) 26%, transparent) 44%,
+      transparent 76%),
+    linear-gradient(0deg,
+      color-mix(in srgb, var(--control-edge) 58%, transparent) 0%,
+      color-mix(in srgb, var(--control-glow-mid) 25%, transparent) 20%,
+      color-mix(in srgb, var(--control-edge) 9%, transparent) 36%,
+      transparent 50%);
+  box-shadow:
+    inset 0 -4px 14px color-mix(in srgb, var(--control-edge) 54%, transparent);
 }
-.light-left { left: 0; }
-.light-right { right: 0; transform: scaleX(-1); }
-.light-bottom {
-  inset: auto 0 0;
-  height: var(--light-corner);
-  --bend: transparent calc(var(--light-corner) - var(--browser-edge) - .5px),
-    var(--control-edge) calc(var(--light-corner) - var(--browser-edge) + .5px),
-    var(--control-wash) calc(var(--light-corner) - .5px), transparent var(--light-corner);
+.control-lighting .light-top::before {
+  content: "";
+  position: absolute;
+  inset: 44% 12% 0;
+  background: radial-gradient(74% 110% at 50% 100%,
+    color-mix(in srgb, var(--control-spark) 46%, transparent) 0%,
+    color-mix(in srgb, var(--control-glow-mid) 20%, transparent) 50%,
+    transparent 84%);
+  transform-origin: bottom center;
+  animation: nagi-campfire-breathe 3.8s ease-in-out infinite paused;
+}
+.control-lighting[data-surface="card"] .light-top::before {
+  inset: 50% 0 0;
+  background: radial-gradient(76% 110% at 50% 100%,
+    color-mix(in srgb, var(--control-spark) 56%, transparent) 0%,
+    color-mix(in srgb, var(--control-glow-mid) 25%, transparent) 48%,
+    transparent 82%);
+}
+.control-lighting .light-top .light-mote {
+  position: absolute;
+  bottom: 3px;
+  border-radius: 999px;
+  background: radial-gradient(circle,
+    var(--control-mote-core) 0%,
+    var(--control-spark) 52%,
+    var(--control-edge) 100%);
+  box-shadow:
+    0 0 7px 1.5px color-mix(in srgb, var(--control-edge) 86%, transparent),
+    0 0 14px 2.5px color-mix(in srgb, var(--control-spark) 46%, transparent);
+  opacity: 0;
+  animation: nagi-mote-rise 2s linear infinite paused;
+  will-change: transform, opacity;
+}
+.control-lighting[data-animating="true"] i::before,
+.control-lighting[data-animating="true"] i::after,
+.control-lighting[data-animating="true"] .light-top .light-mote { animation-play-state: running; }
+.light-frame {
+  inset: 0;
   --bend-mask: transparent calc(var(--light-corner) - var(--browser-edge) - .5px),
     black calc(var(--light-corner) - var(--browser-edge) + .5px),
     black calc(var(--light-corner) - .5px), transparent var(--light-corner);
-  --corner-size: var(--light-corner) 100% no-repeat;
-  --base-size: calc(100% - 2 * var(--light-corner)) var(--browser-edge) no-repeat;
-  background:
-    radial-gradient(circle at right top, var(--bend)) left bottom / var(--corner-size),
-    radial-gradient(circle at left top, var(--bend)) right bottom / var(--corner-size),
-    linear-gradient(to bottom, var(--control-edge), var(--control-wash)) center bottom / var(--base-size);
+  --campfire-mask: linear-gradient(0deg,
+    black 0%,
+    rgb(0 0 0 / 0.80) 12px,
+    rgb(0 0 0 / 0.44) 26px,
+    rgb(0 0 0 / 0.16) 40px,
+    transparent 54px);
+  --side-size: var(--browser-edge) calc(100% - var(--browser-top) - var(--light-corner) + 1px) no-repeat;
+  --corner-size: var(--light-corner) var(--light-corner) no-repeat;
+  --base-size: calc(100% - 2 * var(--light-corner) + 1px) var(--browser-edge) no-repeat;
+  background: linear-gradient(0deg,
+    var(--control-rail-base) 0%,
+    var(--control-deep) 48%,
+    var(--control-edge) 86%,
+    var(--control-edge) 100%);
   mask:
+    var(--campfire-mask) left top / 100% calc(var(--browser-top) + .5px) no-repeat,
+    linear-gradient(black, black) left var(--browser-top) / var(--side-size),
+    linear-gradient(black, black) right var(--browser-top) / var(--side-size),
     radial-gradient(circle at right top, var(--bend-mask)) left bottom / var(--corner-size),
     radial-gradient(circle at left top, var(--bend-mask)) right bottom / var(--corner-size),
     linear-gradient(black, black) center bottom / var(--base-size);
 }
-.control-lighting i::before, .control-lighting i::after {
+.light-frame::before,
+.light-frame::after {
   content: "";
   position: absolute;
-  inset: 0 0 -54px;
-  background-image: radial-gradient(circle at 11% 23%, currentColor .8px, transparent 1.3px),
-    radial-gradient(circle at 67% 73%, currentColor 1px, transparent 1.5px),
-    radial-gradient(circle at 89% 38%, currentColor .6px, transparent 1px);
-  background-size: 79px 54px;
-  opacity: var(--control-dust);
-  animation: nagi-float 4.2s linear infinite paused;
+  inset: 0;
+  background: linear-gradient(0deg,
+    transparent 0%,
+    color-mix(in srgb, var(--control-edge) 72%, transparent) 22%,
+    var(--control-mote-core) 46%,
+    var(--control-spark) 56%,
+    color-mix(in srgb, var(--control-edge) 52%, transparent) 78%,
+    transparent 100%);
+  transform: translateY(100%);
+  animation: nagi-rail-rise 9s linear infinite paused;
 }
-.control-lighting i::after {
-  color: color-mix(in srgb, var(--control-edge) 60%, white);
-  background-size: 127px 54px;
-  background-position: 17px 12px;
-  animation-duration: 6.3s;
-  opacity: var(--control-glint);
+.light-frame::after {
+  animation-delay: -4.5s;
+  opacity: 0.76;
 }
-.control-lighting :is(.light-left,.light-right)::before {
-  background: radial-gradient(circle at center, currentColor 1px, transparent 2px) 0 0 / 4px 27px;
-  color: var(--control-spark);
+@keyframes nagi-campfire-breathe {
+  0%, 100% { transform: scaleY(0.84) translateY(4px); opacity: 0.52; }
+  45% { transform: scaleY(1.14) translateY(-2px); opacity: 1; }
+  75% { transform: scaleY(0.96) translateY(1px); opacity: 0.78; }
 }
-.control-lighting[data-lit="true"] i::before,
-.control-lighting[data-lit="true"] i::after { animation-play-state: running; }
-@keyframes nagi-float { to { transform: translateY(-54px); } }
+@keyframes nagi-rail-rise {
+  0% { transform: translateY(100%); opacity: 0.15; }
+  14% { opacity: 1; }
+  84% { opacity: 1; }
+  100% { transform: translateY(-100%); opacity: 0.15; }
+}
+@keyframes nagi-mote-rise {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  12% { opacity: var(--mote-peak, 0.95); }
+  78% { opacity: calc(var(--mote-peak, 0.95) * 0.85); }
+  100% { transform: translate3d(var(--mote-dx, 8px), var(--mote-rise, -84px), 0); opacity: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .control-lighting i::before, .control-lighting i::after { animation: none; }
+  .control-lighting i::before,
+  .control-lighting i::after,
+  .control-lighting .light-top .light-mote { animation: none; }
 }
 
 .page-tabs > *, .browser-toolbar > * { position: relative; z-index: 2; }
@@ -3977,4 +4051,275 @@ body:has(.popover-card) {
   align-items: center;
   gap: 6px;
   flex: none;
+}
+
+/* ── Capability Packs settings layout ── */
+.pack-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+}
+
+.pack-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pack-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.pack-card + .pack-card,
+.pack-transport-row + .pack-transport-row {
+  border-top: 1px solid var(--hairline);
+}
+
+.pack-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+}
+
+.pack-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pack-card-actions .pack-btn,
+.pack-tool-controls .pack-btn {
+  padding: 4px 10px;
+  font-size: 12px;
+  min-height: 26px;
+}
+
+.pack-card-actions .pack-btn-danger {
+  color: #dc2626;
+}
+
+:root[data-theme="dark"] .pack-card-actions .pack-btn-danger {
+  color: #f87171;
+}
+
+.pack-status {
+  font-size: 11px;
+  font-weight: 560;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pack-status-ready {
+  color: #15803d;
+  background: rgba(22, 163, 74, 0.12);
+  border: 1px solid rgba(22, 163, 74, 0.28);
+}
+
+:root[data-theme="dark"] .pack-status-ready {
+  color: #4ade80;
+  background: rgba(74, 222, 128, 0.14);
+  border-color: rgba(74, 222, 128, 0.32);
+}
+
+.pack-status-disabled {
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--hairline);
+}
+
+.pack-status-previous_version_active {
+  color: #b45309;
+  background: rgba(217, 119, 6, 0.12);
+  border: 1px solid rgba(217, 119, 6, 0.3);
+}
+
+:root[data-theme="dark"] .pack-status-previous_version_active {
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.32);
+}
+
+.pack-status-unavailable {
+  color: #dc2626;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+:root[data-theme="dark"] .pack-status-unavailable {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.14);
+  border-color: rgba(248, 113, 113, 0.34);
+}
+
+.pack-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+  white-space: normal;
+  word-break: break-word;
+}
+
+.pack-filter-row,
+.pack-platform-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.pack-filter-label {
+  color: var(--muted);
+}
+
+.pack-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(128, 128, 128, 0.12);
+  border: 1px solid var(--hairline);
+  color: var(--text);
+}
+
+.pack-tools-drawer {
+  margin-top: 4px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--hairline);
+  background: rgba(128, 128, 128, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pack-tool-search {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--hairline);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.pack-tool-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pack-tool-item {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--hairline);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pack-tool-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+}
+
+.pack-tool-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pack-tool-name {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--text);
+  word-break: break-all;
+}
+
+.pack-custom-tag {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: var(--accent-text, var(--accent));
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  white-space: nowrap;
+}
+
+.pack-tool-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pack-rule-select {
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.pack-plat-chip {
+  padding: 2px 8px;
+  min-height: 22px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  border: 1px solid var(--hairline);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.pack-plat-chip.is-active {
+  color: #dc2626;
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+:root[data-theme="dark"] .pack-plat-chip.is-active {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.16);
+  border-color: rgba(248, 113, 113, 0.38);
+}
+
+.pack-tool-empty {
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  padding: 12px 0;
+}
+
+.pack-transport-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
 }

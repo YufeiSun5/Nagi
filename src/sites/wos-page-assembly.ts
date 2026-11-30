@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto'
 import type { Page } from '../browser/page'
 import type { Diagnostics } from '../browser/diagnostics'
 import { exactPreview, nativeUpdateFieldKinds, nativeUpdateFileContent, saveReceipt } from './wos-layout'
-import { protectedStructure, structurePatch, verifyStructureTarget } from './wos-page-structure'
+import { protectedStructureSnapshot, structurePatch, verifyStructureTarget } from './wos-page-structure'
 import { activePageEditor, applyStructurePatch, catalogGroupProjection, installEvent, installInput, installNativeBindings, installTable, installTree, installVariables, nativePress, readBacking, readEventBindings, readEventDialogFacts, readInputConfig, readTableConfig,
   nativeVariableRevision, reviseNativeText, sameEditor, scoped, sitePoint, tableEditorFacts, verifyAssemblyToolkits, waiting, type Editor } from './wos-page-assembly-dom'
-import { assemblyPageSize, blocked, canonical, chartConfiguration, componentIndex, extraWidgetProperties, hash, inputConfiguration, layoutGeometry,
+import { AssemblyInvariantError, assemblyPageSize, blocked, cacheInvariantSnapshot, canonical, chartConfiguration, componentIndex, explainInvariantMismatch, extraWidgetProperties, hash, inputConfiguration, layoutGeometry,
   layoutGeometryFields, layoutGeometryName, layoutGeometryValue, persistedExtraWidgetProperties, persistedWidgetProjection, tableConfiguration, type AssemblyAction,
   type AssemblyAssets, type AssemblyAuthority, type BehaviorRevision, type DocumentData, type TextPatch, type VariablePatch } from './wos-page-assembly-assets'
 import { SlotError } from '../slots/write-gate'
@@ -132,19 +132,36 @@ async function revisionInvariant(page:Page,e:Editor,a:AssemblyAuthority,origin:s
     delete node.text
     delete node.langKeys
   }
-  // 原理：原生重挂载可重签根和无脚本的禁用连接；节点、变量、绑定、脚本内容全部参与指纹。
+  // 原理：原生重挂载可重签图层、根、无脚本禁用连接及按钮禁用出口时间戳；其余节点、变量、绑定和脚本全部参与指纹。
+  const layer=Array.isArray(pageData.objects)&&pageData.objects.length===1?(pageData.objects[0] as DocumentData|undefined):undefined
+  const layerGuid=layer?.prototypeName==='layer'&&typeof layer.KSCGUID==='string'?layer.KSCGUID:undefined
   const rootGuid=root[0].KSCGUID
-  const normalize=(value:unknown):unknown=>{
-    if(Array.isArray(value))return value.map(normalize)
+  const inactiveLink=(link:unknown)=>link&&typeof link==='object'&&(link as DocumentData).enable===false&&
+    !(link as DocumentData).script&&(link as DocumentData).KSCGUID ? {...(link as DocumentData),KSCGUID:'@native-inactive-link'} : link
+  const normalize=(value:unknown,isRootPage=false):unknown=>{
+    if(Array.isArray(value))return value.map(item=>normalize(item))
     if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([key,child])=>{
+      if(isRootPage&&key==='currentLayer'&&layerGuid)return [key,'@native-layer']
+      if((key==='KSCGUID'||key==='parentGUID')&&layerGuid&&child===layerGuid)return [key,'@native-layer']
       if((key==='KSCGUID'||key==='parentGUID')&&child===rootGuid)return [key,'@native-root']
-      if(key==='linkList'&&Array.isArray(child))return [key,child.map(link=>normalize(
-        link?.enable===false&&!link.script&&link.KSCGUID ? {...link,KSCGUID:'@native-inactive-link'} : link))]
+      if(key==='linkList'&&Array.isArray(child))return [key,child.map(link=>normalize(inactiveLink(link)))]
+      if(key==='uiOutputLinkList'&&Array.isArray(child))return [key,child.map(row=>{
+        if(row&&typeof row==='object'&&row.key==='button.trigger.dataSetOutput'&&row.enable===false&&
+          row.method==='setButtonOutputData'&&Array.isArray(row.source)&&row.source.length===1&&
+          row.source[0]&&typeof row.source[0]==='object'&&row.source[0].name==='dataSetLink'&&
+          typeof row.source[0].id==='string'&&/^id-\d{13}$/.test(row.source[0].id)){
+          return normalize({...row,source:[{...row.source[0],id:'@native-button-output-id'}]})
+        }
+        return normalize(row)
+      })]
       return [key,normalize(child)]
     }))
     return value
   }
-  return hash(canonical(normalize({pageData,components:backing.components,variables:backing.variables,links:backing.links})))
+  const {renderComponents:_rc,updateFlag:_uf,languageRes:_lr,...stablePageData}=pageData
+  const normalized={pageData:normalize(stablePageData,true),components:normalize(backing.components),
+    variables:normalize(backing.variables),links:Array.isArray(backing.links)?backing.links.map(link=>normalize(inactiveLink(link))):normalize(backing.links)}
+  return {digest:hash(canonical(normalized)),normalized}
 }
 
 function remount(source:DocumentData,next=randomUUID().replaceAll('-','_')):DocumentData{
@@ -448,6 +465,9 @@ async function variableInvariant(page:Page,e:Editor,a:AssemblyAuthority,origin:s
 const needsNativeInputId=(expected:DocumentData,rows:DocumentData[])=>expected.prototypeName==='ElementInput'&&
   typeof expected.id==='string'&&rows.some(actual=>actual.KSCGUID===expected.KSCGUID&&!Object.hasOwn(actual,'id'))
 
+const inputIdVerified=(input:{name:string;id:string|null}|undefined,expected:DocumentData)=>
+  Boolean(input&&input.name===expected.UIName&&(input.id===expected.id||input.id===null))
+
 async function nativeInputIdWitness(page:Page,e:Editor,a:AssemblyAuthority,origin:string,journal?:Diagnostics) {
   const query=origin+'/api/v1/Query'
   const events=journal?.query?.(0,1200,page.id,'response').events??[]
@@ -512,7 +532,7 @@ async function fingerprint(page:Page,e:Editor,a:AssemblyAuthority,origin:string,
       if(persisted){
         const input=inputIds?.get(String(expected.KSCGUID))
         if(!persistedExtraWidgetProperties(registered[0],stored[0],expected,
-          Boolean(input&&input.name===expected.UIName&&input.id===expected.id),
+          inputIdVerified(input,expected),
           native.catalogGroups?.[String(expected.prototypeName)]))throw blocked('page_assembly_content_conflict')
         return componentSignature(expected,expected)
       }
@@ -527,7 +547,7 @@ async function fingerprint(page:Page,e:Editor,a:AssemblyAuthority,origin:string,
       throw blocked('page_assembly_content_conflict')
     return componentSignature(registered[0],expected)
   })
-  const nativeEvents=await readEventBindings(page,e,a,origin,assets.events)
+  const nativeEvents=await readEventBindings(page,e,a,origin,assets.events,persisted||Boolean(a.static_checkpoint||a.text_revision))
   const staticOnly=a.assembly_part==='static'
   if(!nativeEvents||nativeEvents.some(event=>staticOnly ? event.enabled||event.source_present :
     event.state!=='verified'&&!(allowPendingEvents&&event.state==='pending')))
@@ -663,7 +683,7 @@ async function savedDiagnostics(page:Page,live:Editor,a:AssemblyAuthority,origin
       stored_table_source_exact:!expectedTable||view.source===expectedTable.source,
       registered_table_source_exact:!expectedTable||native.source===expectedTable.source}
   })
-  const events=await readEventBindings(page,live,a,origin,assets.events)
+  const events=await readEventBindings(page,live,a,origin,assets.events,true)
   const binding=assemblyBindingFacts(data,nodes,registered)
   const {anchor_facts:layout_anchor,...layout}=assemblyLayoutFacts(data,assets.layout,a.native_blank_layer)
   let observed:Awaited<ReturnType<StrictReader>>|undefined, failure:string|null=null
@@ -703,7 +723,7 @@ async function savedDiagnostics(page:Page,live:Editor,a:AssemblyAuthority,origin
       const liveNode=registered.find(node=>node.KSCGUID===expected.KSCGUID)!
       const savedNode=stored.find(node=>node.KSCGUID===expected.KSCGUID)!
       const input=witness?.ids?.get(String(expected.KSCGUID))
-      const exact=Boolean(input&&input.name===expected.UIName&&input.id===expected.id)
+      const exact=inputIdVerified(input,expected)
       const field=expected.prototypeName==='ElementButton'?'text':'value'
       const toolkitGroup=backing?.catalogGroups?.[String(expected.prototypeName)]
       const difference=failure?(persistedWidgetProjection(liveNode,savedNode,expected,exact,toolkitGroup)??
@@ -813,7 +833,7 @@ async function readAppliedPrefix(page:Page,live:Editor,a:AssemblyAuthority,origi
       read.registered===read.stored?'verified':found&&read&&!read.registered&&!read.stored?'pending':'conflict')
   }
   const table=configStates.every(state=>state==='verified')
-  const currentEvents=await readEventBindings(page,live,a,origin,assets.events)
+  const currentEvents=await readEventBindings(page,live,a,origin,assets.events,Boolean(a.static_checkpoint))
   const event_modal_facts=await readEventDialogFacts(page,live,a,origin,currentEvents?.map(({event,link_guid})=>({event,link_guid}))??[])
   const firstEvent=currentEvents?.find(event=>event.event==='创建时')
   const createDetails={create_default_present:firstEvent?.default_found===true,create_named_present:firstEvent?.named_found===true,
@@ -910,7 +930,7 @@ async function applySlice(page:Page,live:Editor,a:AssemblyAuthority,origin:strin
   const steps=[
     ...(eventPart?[]:assets.configurations).map(config=>()=>phase('table',()=>installTable(page,live,a,origin,config,recheck))),
     ...(eventPart?[]:assets.inputs).map(config=>()=>phase('input',()=>installInput(page,live,a,origin,config,recheck))),
-    ...(a.assembly_part==='static'?[]:assets.events).map((event,index)=>()=>phase('event',()=>installEvent(page,live,a,origin,event,index,recheck)))
+    ...(a.assembly_part==='static'?[]:assets.events).map((event,index)=>()=>phase('event',()=>installEvent(page,live,a,origin,event,index,recheck,undefined,Boolean(a.static_checkpoint))))
   ]
   const completed=prefix?(eventPart?prefix.events:[...prefix.configurations,...prefix.events]):[]
   let processed=0
@@ -1009,13 +1029,16 @@ export async function runPageAssembly(page:Page,journal:Diagnostics,origin:strin
       ? {...node,text:revision.patch.after.text} : node)}
   }
   const checkContent=async(e:Editor,assets:AssemblyAssets)=>{
-    const checked=await fingerprint(page,e,a,origin,assets,Boolean(behavior||variable||structure||a.static_checkpoint)||action==='cold-read'||action==='preview'||action==='inspect-saved',false,journal)
+    const checked=await fingerprint(page,e,a,origin,assets,Boolean(revision||behavior||variable||structure||a.static_checkpoint)||action==='cold-read'||action==='preview'||action==='inspect-saved',false,journal)
     if(structure&&!structuralWrite){
       const patch=structurePatch(await readAssets(),assets,structure.target_guid)
       const target_sha256=verifyStructureTarget(e.state.data,assets,patch)
-      const invariant_sha256=protectedStructure(e.state.data,patch)
-      if(invariant_sha256!==structure.invariant_sha256)throw blocked('page_assembly_structure_invariant_changed')
-      return {...checked,invariant_sha256,target_sha256,change_kind:patch.kind,target_guid:patch.guid}
+      const snapshot=protectedStructureSnapshot(e.state.data,patch)
+      if(snapshot.digest!==structure.invariant_sha256)
+        throw new AssemblyInvariantError('page_assembly_structure_invariant_changed',
+          explainInvariantMismatch(structure.invariant_sha256,snapshot.normalized,'structure_revision',
+            protectedStructureSnapshot(assets.content,patch).normalized))
+      return {...checked,invariant_sha256:snapshot.digest,target_sha256,change_kind:patch.kind,target_guid:patch.guid}
     }
     const variable_invariant_sha256=variable&&!variableWriting
       ? await variableInvariant(page,e,a,origin,checked.section_sha256,variable.patch,'after') : undefined
@@ -1031,9 +1054,11 @@ export async function runPageAssembly(page:Page,journal:Diagnostics,origin:strin
       return {...verified,invariant_sha256}
     }
     if(!revised||!revision)return verified
-    const invariant_sha256=await revisionInvariant(page,e,a,origin,revision.patch,'after')
-    if(invariant_sha256!==revision.invariant_sha256)throw blocked('page_assembly_revision_conflict')
-    return {...checked,invariant_sha256}
+    const snapshot=await revisionInvariant(page,e,a,origin,revision.patch,'after')
+    if(snapshot.digest!==revision.invariant_sha256)
+      throw new AssemblyInvariantError('page_assembly_revision_conflict',
+        explainInvariantMismatch(revision.invariant_sha256,snapshot.normalized,'text_revision'))
+    return {...checked,invariant_sha256:snapshot.digest}
   }
   const requireCurrent=()=>{if(!current||current.identity!==key)throw blocked('page_assembly_transaction_missing');return current}
   const receipt={method:'POST',path:'/api/v1/Update',data_type:1103,model_type:1005,model_id:a.platform_id,
@@ -1113,7 +1138,9 @@ export async function runPageAssembly(page:Page,journal:Diagnostics,origin:strin
     if(before.content_sha256!==structure.before_sha256&&!before.legacy_content_sha256?.includes(structure.before_sha256))
       throw blocked('page_assembly_structure_baseline_drift')
     const originalTarget=verifyStructureTarget(live.state.data,assets,patch)
-    const invariant_sha256=protectedStructure(live.state.data,patch)
+    const beforeStructure=protectedStructureSnapshot(live.state.data,patch)
+    const invariant_sha256=beforeStructure.digest
+    cacheInvariantSnapshot(invariant_sha256,beforeStructure.normalized)
     if(action==='structure-baseline'){
       await recheck()
       return {status:'structure-baseline',...evidence(a,live),...numericVersion(a),...before,invariant_sha256,prior_sha256:structure.before_sha256,
@@ -1147,7 +1174,10 @@ export async function runPageAssembly(page:Page,journal:Diagnostics,origin:strin
     const target_sha256=verifyStructureTarget(after.state.data,next,patch)
     if(target_sha256===originalTarget)throw blocked('page_assembly_structure_target_unchanged')
     const checked=await fingerprint(page,after,a,origin,next,true,false,journal)
-    if(protectedStructure(after.state.data,patch)!==invariant_sha256)throw blocked('page_assembly_structure_invariant_changed')
+    const afterStructure=protectedStructureSnapshot(after.state.data,patch)
+    if(afterStructure.digest!==invariant_sha256)
+      throw new AssemblyInvariantError('page_assembly_structure_invariant_changed',
+        explainInvariantMismatch(invariant_sha256,afterStructure.normalized,'structure_revision'))
     await recheck()
     run.stage='applied';run.latest=after;run.fingerprint=checked.content_sha256
     return {status:'revised-structure',...evidence(a,after),...numericVersion(a),...checked,invariant_sha256,change_kind:patch.kind,target_guid:patch.guid,target_sha256}
@@ -1171,7 +1201,7 @@ export async function runPageAssembly(page:Page,journal:Diagnostics,origin:strin
     attempts.set(page,run)
     for(const [index,event] of updated.events.entries()){
       const previous=assets.events[index]
-      if(event.sourceSha256!==previous.sourceSha256)await installEvent(page,live,a,origin,event,index,recheck,previous.source)
+      if(event.sourceSha256!==previous.sourceSha256)await installEvent(page,live,a,origin,event,index,recheck,previous.source,true)
     }
     for(const [index,config] of updated.configurations.entries()){
       const previous=assets.configurations[index]
@@ -1218,8 +1248,10 @@ export async function runPageAssembly(page:Page,journal:Diagnostics,origin:strin
     const target=assets.controls.filter(node=>node.KSCGUID===revision.patch.component.guid&&
       node.UIName===revision.patch.component.name&&node.prototypeName===revision.patch.component.type)
     if(target.length!==1||target[0].text!==revision.patch.before.text)throw blocked('page_assembly_revision_conflict')
-    const before=await fingerprint(page,live,a,origin,assets)
-    const invariant=await revisionInvariant(page,live,a,origin,revision.patch,'before')
+    const before=await fingerprint(page,live,a,origin,assets,true,false,journal)
+    const beforeInvariant=await revisionInvariant(page,live,a,origin,revision.patch,'before')
+    const invariant=beforeInvariant.digest
+    cacheInvariantSnapshot(invariant,beforeInvariant.normalized)
     if(before.content_sha256!==revision.before_sha256)throw blocked('page_assembly_revision_conflict')
     if(action==='revision-baseline'){
       await recheck()
@@ -1233,9 +1265,11 @@ export async function runPageAssembly(page:Page,journal:Diagnostics,origin:strin
     const after=await activePageEditor(page,a,origin)
     mustCurrent(live,after)
     const updated=await fingerprint(page,after,a,origin,{...assets,controls:assets.controls.map(node=>
-      node.KSCGUID===revision.patch.component.guid ? {...node,text:revision.patch.after.text} : node)})
-    if(await revisionInvariant(page,after,a,origin,revision.patch,'after')!==invariant)
-      throw blocked('page_assembly_revision_invariant_changed')
+      node.KSCGUID===revision.patch.component.guid ? {...node,text:revision.patch.after.text} : node)},true,false,journal)
+    const afterInvariant=await revisionInvariant(page,after,a,origin,revision.patch,'after')
+    if(afterInvariant.digest!==invariant)
+      throw new AssemblyInvariantError('page_assembly_revision_invariant_changed',
+        explainInvariantMismatch(invariant,afterInvariant.normalized,'text_revision'))
     await recheck()
     run.stage='applied';run.latest=after;run.fingerprint=updated.content_sha256
     return {status:'revised-text',...evidence(a,after),...updated,invariant_sha256:invariant,patch:revision.patch}
@@ -1273,7 +1307,7 @@ export async function runPageAssembly(page:Page,journal:Diagnostics,origin:strin
     attempts.set(page,next)
     return applySlice(page,live,a,origin,assets,next,recheck,journal)
   }
-  if(action==='cold-read'&&current&&(sameEditor(current.original,live)||!['saved','previewed'].includes(current.stage)))
+  if(action==='cold-read'&&current&&((!current.coldVerified&&sameEditor(current.original,live))||!['saved','previewed'].includes(current.stage)))
     throw blocked('page_assembly_cold_editor_required')
   const checked=await checkContent(live,assets)
   if(action==='cold-read'&&!current&&a.recovered_saved_sha256){

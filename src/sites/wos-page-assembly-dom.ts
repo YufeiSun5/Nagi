@@ -377,15 +377,16 @@ export function reviseNativeText(page:Page,e:Editor,a:AssemblyAuthority,origin:s
   // [伪代码-1] 在同一编辑器原生属性快照仅修改指定按钮的 text 和 langKeys。
   // 原理：登记项与原生树、注册实例的旧值一致时才触发原生更新，维持既有布局和脚本。
   return scoped<boolean>(page,e,a,origin,`
-    const patch=${JSON.stringify(patch)}, prior=${JSON.stringify(canonical(e.state.data))};
+    const patch=${JSON.stringify(patch)}, prior=${JSON.stringify(e.state.data)};
     const canon=value=>Array.isArray(value)?'['+value.map(canon).join(',')+']':value&&typeof value==='object'
       ?'{'+Object.keys(value).sort().filter(key=>value[key]!==undefined)
         .map(key=>JSON.stringify(key)+':'+canon(value[key])).join(',')+'}':JSON.stringify(value)??'null';
-    if(canon(data)!==prior)return false;
+    const next=clone(data);
+    if(dialogs().length||canon(next)!==canon(prior))return false;
     const wanted=patch.component;
     const match=node=>node?.UIName===wanted.name&&node?.KSCGUID===wanted.guid&&node?.prototypeName===wanted.type;
     const live=v.comMap.compMap.get(wanted.name)?.propData;
-    const next=clone(data), target=exact(scan(next.objects).filter(match));
+    const target=exact(scan(next.objects).filter(match));
     const baseline=node=>match(node)&&node.text===patch.before.text&&
       JSON.stringify(node.langKeys)===JSON.stringify(patch.before.langKeys);
     if(!baseline(target)||!baseline(live))return false;
@@ -607,8 +608,8 @@ export async function installTable(page:Page,e:Editor,a:AssemblyAuthority,origin
     throw blocked('page_assembly_table_live_source_unverified')
 }
 
-function linkSource(event:AssemblyEvent,index:number) {
-  return `const want=${JSON.stringify({component:event.component,event:event.event,index,source:event.source,guid:event.nativeGuid})};
+function linkSource(event:AssemblyEvent,index:number,allowReissuedGuid=false) {
+  return `const want=${JSON.stringify({component:event.component,event:event.event,index,source:event.source,guid:event.nativeGuid,linkId:event.nativeLinkId,allowReissuedGuid})};
     const target=want.component?v.comMap.compMap.get(want.component):p;
     const manager=want.component?null:p.linkMng;
     const creation=!want.component&&want.event==='创建时';
@@ -652,7 +653,10 @@ function linkSource(event:AssemblyEvent,index:number) {
     const next=!want.component&&!link?readId(1001+want.index):{ok:true,value:null};
     const mayCreate=Boolean(!want.component&&targetVerified&&initial.ok&&links&&!link&&!ambiguous&&
       next.ok&&!next.value&&typeof manager?.addLinkById==='function');
-    const usable=Boolean(targetVerified&&link&&selectGuid(link)&&!ambiguous&&(!want.guid||selectGuid(link)===want.guid));
+    // 原理：静态保存冷重开后，WOS 可能重签组件空事件槽的 KSCGUID；持久化/事件段允许按唯一组件+事件名+原生事件编号认领当前槽位。
+    const guidMatch=!want.guid||selectGuid(link)===want.guid||Boolean(want.allowReissuedGuid&&want.component&&
+      (want.linkId==null||Number(link?.linkId)===want.linkId));
+    const usable=Boolean(targetVerified&&link&&selectGuid(link)&&!ambiguous&&guidMatch);
     const sourcePresent=typeof link?.script==='string'&&link.script.length>0;
     const empty=link?.script==null||link.script===''||link.script===false;
     const state=usable&&link.enable===true&&link.script===want.source?'verified':
@@ -660,14 +664,14 @@ function linkSource(event:AssemblyEvent,index:number) {
   `
 }
 
-export function readEventBindings(page:Page,e:Editor,a:AssemblyAuthority,origin:string,events:AssemblyEvent[]){
+export function readEventBindings(page:Page,e:Editor,a:AssemblyAuthority,origin:string,events:AssemblyEvent[],allowReissuedGuid=false){
   // [伪代码-12] 对每个登记事件只读取原生连接和源码匹配状态，不选中组件、启用连接或打开编辑器。
   return scoped<Array<{file:string;event:string;state:'verified'|'pending'|'conflict';link_guid:string|null;
     target_verified:boolean;manager_lookup:boolean;enumeration_available:boolean;default_lookup_ok:boolean;default_found:boolean;
     named_found:boolean;guid_available:boolean;enabled:boolean;source_present:boolean;source_exact:boolean;
     ambiguous:boolean;can_create:boolean;lookup_collision:boolean;
     identity_facts:ReturnType<typeof resolveNativeEventIdentity>['identity_facts']}>>(page,e,a,origin,`return [${events.map((event,index)=>
-      `(()=>{${linkSource(event,index)}return {file:${JSON.stringify(event.file)},event:want.event,state,link_guid:selectGuid(link),
+      `(()=>{${linkSource(event,index,allowReissuedGuid)}return {file:${JSON.stringify(event.file)},event:want.event,state,link_guid:selectGuid(link),
         target_verified:targetVerified,manager_lookup:managerLookup,enumeration_available:links!==null,
         default_lookup_ok:creation&&initial.ok,default_found:validDefault,named_found:matches.some(named),
         guid_available:Boolean(selectGuid(link)),enabled:link?.enable===true,source_present:sourcePresent,
@@ -690,8 +694,8 @@ export function readEventDialogFacts(page:Page,e:Editor,a:AssemblyAuthority,orig
 }
 
 export async function installEvent(page:Page,e:Editor,a:AssemblyAuthority,origin:string,event:AssemblyEvent,index:number,recheck:()=>Promise<void>,
-  previousSource?:string){
-  const lookup=linkSource(event,index)
+  previousSource?:string,allowReissuedGuid=false){
+  const lookup=linkSource(event,index,allowReissuedGuid)
   const previous=JSON.stringify(previousSource??'')
   await recheck()
   // [伪代码-1] 等待上一弹窗和拦截指针的遮罩退出，再打开登记事件。
@@ -742,18 +746,25 @@ export async function installEvent(page:Page,e:Editor,a:AssemblyAuthority,origin
   const propertyEditor=lookup+noOverlay+sameLink+`
     const property=v.$refs?.pagePropertyView;
     if(typeof property?.openScriptEditor!=='function'||typeof target.linkToPropertyJson!=='function')return null;
-    const groups=target.linkToPropertyJson();
-    if(!Array.isArray(groups))return null;
-    const group=creation&&(validDefault||propertySelected)?exact(pageCreationRows(groups)??[]):
-      exact(groups.flatMap(item=>Array.isArray(item?.children)?item.children:[]).filter(item=>item.name===want.event));
-    if(!group||group.KSCGUID!==${expectedGuid})return null;`
+    const findGroup=()=>{
+      const groups=target.linkToPropertyJson();
+      if(!Array.isArray(groups))return null;
+      const group=creation&&(validDefault||propertySelected)?exact(pageCreationRows(groups)??[]):
+        exact(groups.flatMap(item=>Array.isArray(item?.children)?item.children:[]).filter(item=>item.name===want.event));
+      return group&&group.KSCGUID===${expectedGuid}?{groups,group}:null;
+    };
+    if(!findGroup())return null;`
   // Vue 的属性行在独立读回就绪后才允许打开脚本编辑器，打开只发一次。
   if(!await waiting(()=>scoped<boolean>(page,e,a,origin,propertyEditor+`return true;`),2200))
     throw await fault('page_assembly_event_property_unverified','property_ready')
   await recheck()
+  // 原理：必须先启用原生连接再重新生成 linkToPropertyJson，避免旧 enable=false 快照被脚本编辑器确认时回写。
   const opened=await scoped<{guid:string}>(page,e,a,origin,propertyEditor+`
     link.enable=true;
-    property.openScriptEditor({linkObj:group,linkMng:groups});
+    const live=findGroup();
+    if(!live)return null;
+    if('enable' in live.group)live.group.enable=true;
+    property.openScriptEditor({linkObj:live.group,linkMng:live.groups});
     return {guid:link.KSCGUID};`)
   if(!opened)throw await fault('page_assembly_event_editor_unverified','open_script')
   const ace=eventDialogSurface+`

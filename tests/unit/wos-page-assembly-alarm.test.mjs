@@ -66,6 +66,19 @@ test('输入标识只在解码缺失且同文件原生压缩内容保留确切�
   assert.equal(ids.size,7)
   assert.equal(nativePageInputIds(packet([...compact,compact[0]]),a.layout.pageProperty.name),undefined)
   assert.equal(nativePageInputIds(packet(compact),'不同画面'),undefined)
+  // 二次及以上保存后，WOS 解码丢弃了内存中的 id，原生 page_data.json 同时省略 m1 与 id。
+  const resaved=inputs.map(node=>({pn:node.prototypeName,d:node.KSCGUID,b:node.UIName}))
+  const resavedIds=nativePageInputIds(packet(resaved),a.layout.pageProperty.name)
+  assert.equal(resavedIds.size,7)
+  for(const expected of inputs)assert.deepEqual(resavedIds.get(expected.KSCGUID),{name:expected.UIName,id:null})
+  const tamperedM1=nativePageInputIds(packet([{...resaved[0],m1:'UI_tampered'}]),a.layout.pageProperty.name)
+  assert.equal(tamperedM1.get(inputs[0].KSCGUID).id,'UI_tampered')
+  const tamperedId=nativePageInputIds(packet([{...resaved[0],id:'UI_tampered'}]),a.layout.pageProperty.name)
+  assert.equal(tamperedId.get(inputs[0].KSCGUID).id,'UI_tampered')
+  const badType=nativePageInputIds(packet([{...resaved[0],m1:123}]),a.layout.pageProperty.name)
+  assert.equal(badType.get(inputs[0].KSCGUID).id,'')
+  const conflicting=nativePageInputIds(packet([{...resaved[0],m1:inputs[0].id,id:'UI_conflict'}]),a.layout.pageProperty.name)
+  assert.equal(conflicting.get(inputs[0].KSCGUID).id,'')
   for(const expected of inputs){
     const {id,...decoded}=expected
     assert.deepEqual(ids.get(expected.KSCGUID),{name:expected.UIName,id})

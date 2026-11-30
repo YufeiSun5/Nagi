@@ -32,13 +32,16 @@ try {
   const windowRails = view.page.locator('.control-lighting i')
   const styleOfRails = nodes => nodes.map(el => ({
     rail: el.className, paint: getComputedStyle(el).backgroundImage,
-    particles: getComputedStyle(el, '::before').backgroundImage,
-    motion: getComputedStyle(el, '::before').animationName, speed: getComputedStyle(el, '::before').animationDuration
+    glow: getComputedStyle(el, '::before').backgroundImage,
+    motion: getComputedStyle(el, '::before').animationName,
+    speed: getComputedStyle(el, '::before').animationDuration,
+    motes: el.querySelectorAll('.light-mote').length
   }))
   for (const [controller, label] of [['human','人工控制'],['handover','正在交接'],['codex','待命']]) {
     await setBoth(false, controller)
     await card.getByText(label, {exact:true}).waitFor()
-    assert.equal(await rails.count(),4)
+    assert.equal(await rails.count(),1)
+    assert.equal(await windowRails.count(),2)
     assert.equal(await rails.first().isVisible(),false)
     assert.equal(await windowRails.first().isVisible(),false)
   }
@@ -51,8 +54,17 @@ try {
     await view.page.locator('.seat-mode-label').filter({hasText:/^自动操作$/}).waitFor()
     await rails.first().waitFor()
     await windowRails.first().waitFor()
-    assert.equal(await windowRails.count(),4)
-    assert.deepEqual(await rails.evaluateAll(styleOfRails),await windowRails.evaluateAll(styleOfRails))
+    const cardStyles = await rails.evaluateAll(styleOfRails)
+    const windowStyles = await windowRails.evaluateAll(styleOfRails)
+    assert.equal(cardStyles.length,1)
+    assert.equal(windowStyles.length,2)
+    assert.ok(cardStyles[0].motes >= 24 && windowStyles[0].motes >= 24)
+    for (const rail of windowStyles.slice(1)) {
+      assert.equal(rail.motes, 0)
+      assert.notEqual(rail.motion, 'none')
+    }
+    const darkMoteBg = await view.page.locator('.control-lighting .light-mote').first().evaluate(el => getComputedStyle(el).backgroundImage)
+    assert.ok(!darkMoteBg.includes('rgb(255, 255, 255)'), `dark mode mote must not use white: ${darkMoteBg}`)
     assert.equal(await manager.page.locator('.slot').nth(1).locator('.light-top').isVisible(),false)
     assert.deepEqual(await card.boundingBox(),bounds)
   }
@@ -62,6 +74,8 @@ try {
   }))
   for (const r of geometry) assert.ok(r.left >= bounds.x && r.top >= bounds.y &&
     r.right <= bounds.x + bounds.width + 1 && r.bottom <= bounds.y + bounds.height + 1)
+  assert.ok(Math.abs((geometry[0].right - geometry[0].left) - bounds.width) <= 4 &&
+    Math.abs((geometry[0].bottom - geometry[0].top) - bounds.height) <= 4, JSON.stringify({bounds, geometry}))
   await manager.page.screenshot({path:join(evidence,'busy-card.png')})
   const busyWindow = PNG.sync.read(await view.page.screenshot({path:join(evidence,'busy-window.png')}))
   const scale = busyWindow.width / await view.page.evaluate(() => innerWidth)
@@ -73,18 +87,18 @@ try {
       const offset = 4 * (row * busyWindow.width + column)
       return busyWindow.data[offset] - idleWindow.data[offset]
     }
-    for (const [x,y] of [[2.5,20],[2.7,10],[5.5,5.5],[10,2.7],[20,2.5]]) {
+    for (const [x,y] of [[3,22],[3,11],[6.5,6.5],[11,3],[22,3]]) {
       assert.ok(redGain(x,y) > 12, `missing ${side} curve at ${x},${y}`)
     }
-    assert.ok(Math.abs(redGain(1,1)) < 10 && Math.abs(redGain(10,10)) < 10)
+    assert.ok(Math.abs(redGain(1,1)) < 10 && Math.abs(redGain(14,14)) < 10)
   }
   for (const surface of [manager, view]) {
     await surface.page.evaluate(() => window.nagi.savePreferences({theme:'light'}))
     await surface.page.locator('html[data-theme="light"]').waitFor()
   }
-  assert.deepEqual(await rails.evaluateAll(styleOfRails),await windowRails.evaluateAll(styleOfRails))
-  assert.equal(await rails.first().evaluate(el => getComputedStyle(el).color), 'rgb(73, 123, 182)')
-  assert.equal(await card.locator('.control').evaluate(el => getComputedStyle(el).color), 'rgb(48, 90, 136)')
+  assert.equal(await rails.first().evaluate(el => getComputedStyle(el).color), 'rgb(59, 130, 246)')
+  assert.equal(await windowRails.first().evaluate(el => getComputedStyle(el).color), 'rgb(59, 130, 246)')
+  assert.equal(await card.locator('.control').evaluate(el => getComputedStyle(el).color), 'rgb(29, 78, 216)')
   await card.screenshot({path:join(evidence,'day-automatic-card.png')})
   await view.page.screenshot({path:join(evidence,'day-automatic-window.png')})
   await setBoth(false,'human')
@@ -96,7 +110,10 @@ try {
       const el = document.querySelector(selector)
       if (!el) return false
       const opacity = Number(getComputedStyle(el).opacity)
-      return opacity > 0 && opacity < .9
+      const mote = el.querySelector('.light-mote')
+      const running = getComputedStyle(el, '::before').animationPlayState === 'running' &&
+        (!mote || getComputedStyle(mote).animationPlayState === 'running')
+      return opacity > 0 && opacity < .9 && running
     }, selector)
   }
   await Promise.all([rails.first().waitFor({state:'hidden'}),windowRails.first().waitFor({state:'hidden'})])

@@ -9,15 +9,15 @@ test('横屏有空间时保持画面的原始像素尺寸，并预留所有边�
   const native = { width: 12, height: 28 }
   const area = { x: 0, y: 25, width: 2560, height: 1440 }
   const result = seatWindowBounds({ width: 1920, height: 1080 }, area, native)
-  assert.deepEqual(result, { x: 310, y: 144, width: 1940, height: 1202 })
+  assert.deepEqual(result, { x: 309, y: 144, width: 1942, height: 1203 })
   assert.deepEqual(browserPageBounds(result.width - native.width, result.height - native.height),
-    { x: 4, y: 90, width: 1920, height: 1080 })
+    { x: 5, y: 90, width: 1920, height: 1080 })
 })
 
 test('竖屏按高度等比缩小，并使用有负坐标的当前显示器', () => {
   const area = { x: -700, y: -100, width: 700, height: 734 }
   const result = seatWindowBounds({ width: 720, height: 1280 }, area, { width: 0, height: 0 })
-  assert.deepEqual(result, { x: -534, y: -100, width: 368, height: 734 })
+  assert.deepEqual(result, { x: -534, y: -99, width: 369, height: 733 })
 })
 
 test('小屏按宽度等比缩小，同时将原窗口位置限制在工作区', () => {
@@ -65,5 +65,5 @@ test('即使管理窗移低了，右侧的外框仍使用工作区上下沿', ()
 test('整数取整后接管可沿用原画面边界', () => {
   const area = { x: 0, y: 0, width: 1710, height: 1100 }
   const result = seatWindowBounds({ width: 1920, height: 1080 }, area, { width: 0, height: 0 })
-  assert.deepEqual(browserPageBounds(result.width, result.height), { x: 4, y: 90, width: 1701, height: 957 })
+  assert.deepEqual(browserPageBounds(result.width, result.height), { x: 5, y: 90, width: 1700, height: 956 })
 })

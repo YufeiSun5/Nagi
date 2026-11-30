@@ -95,7 +95,7 @@ export class Page {
   private nativeViewport = false
   private surfaceRevision = 0
   private inputSurfaceRevision = -1
-  private readonly requestIds = new Map<string, { url: string; frame_id?: string; postData?: string; loaderId?: string;
+  private readonly requestIds = new Map<string, { url: string; method?: string; headers?: Record<string, string>; frame_id?: string; postData?: string; loaderId?: string;
     raw: string; session?: string }>()
   private readonly knownResponses = new Map<string, { raw: string; session?: string }>()
   private readonly contexts = new Map<string, { id: number; uniqueId?: string }>()
@@ -298,7 +298,7 @@ export class Page {
         this.navigationRevision++
         break
       case 'Network.requestWillBeSent': {
-        const request = params.request as { url: string; method: string; postData?: string }
+        const request = params.request as { url: string; method: string; headers?: Record<string, unknown>; postData?: string }
         const frame_id = params.frameId as string | undefined
         if (this.privateJournal) {
           this.protectedRequests.add(request_id)
@@ -308,7 +308,15 @@ export class Page {
           this.privateCrossOrigin.add(request_id)
           return
         }
-        this.requestIds.set(request_id, { url: safeUrl(request.url), frame_id, loaderId: params.loaderId as string | undefined,
+        const safeHeaders: Record<string, string> = {}
+        if (!this.privateJournal && request.headers && typeof request.headers === 'object') {
+          for (const [k, v] of Object.entries(request.headers)) {
+            if (typeof v === 'string') safeHeaders[k] = v.slice(0, 1024)
+          }
+        }
+        this.requestIds.set(request_id, { url: safeUrl(request.url), method: request.method,
+          headers: Object.keys(safeHeaders).length ? safeHeaders : undefined,
+          frame_id, loaderId: params.loaderId as string | undefined,
           raw: rawId, session: sessionId || undefined,
           postData: this.privateJournal ? undefined : request.postData?.slice(0, 200_000) })
         if (this.requestIds.size > 2000) this.requestIds.delete(this.requestIds.keys().next().value!)
@@ -482,6 +490,92 @@ export class Page {
           this.redact(postData) !== postData) return null
       return JSON.parse(postData)
     } catch { return null }
+  }
+
+  private isSensitiveFieldName(name: string): boolean {
+    const lower = name.toLowerCase().trim()
+    if (/(?:_hint|_count|_length|_len|_type|_format|_mode|_name|_id|public_key|username|user_name)$/.test(lower)) {
+      if (!/(?:session_?id|api_?key|access_?key|secret|token|password|passwd|credential|authorization|cookie)/.test(lower)) {
+        return false
+      }
+      if (/(?:password_hint|token_count|public_key_id)$/.test(lower)) return false
+    }
+    return /(?:password|passwd|pwd|secret|token|session_?id|authorization|cookie|api_?key|access_?key|private_?key|credential|auth_?key|x-api-key|x-auth-token)/.test(lower)
+  }
+
+  private sanitizeHeaders(headers?: Record<string, string>): { headers: Record<string, string>; redacted: boolean } {
+    const out: Record<string, string> = {}
+    let redacted = false
+    if (!headers) return { headers: out, redacted }
+    for (const [key, rawVal] of Object.entries(headers)) {
+      if (this.isSensitiveFieldName(key)) {
+        out[key] = /^Bearer\s+/i.test(rawVal) ? 'Bearer [REDACTED]' : '[REDACTED]'
+        redacted = true
+      } else {
+        const cleaned = this.redact(rawVal).replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, '$1[REDACTED]')
+        if (cleaned !== rawVal) redacted = true
+        out[key] = cleaned
+      }
+    }
+    return { headers: out, redacted }
+  }
+
+  private sanitizeRequestText(raw: string): { text: string; redacted: boolean } {
+    let text = this.redact(raw)
+    text = text.replace(/"([^"\\]{1,80})"(\s*:\s*)"(?:[^"\\]|\\.)*"/g, (full, key: string, sep: string) =>
+      this.isSensitiveFieldName(key) ? `"${key}"${sep}"[REDACTED]"` : full
+    )
+    text = text.replace(/(^|[&?])([^=&?\s]{1,80})=([^&\s]*)/g, (full, prefix: string, key: string) =>
+      this.isSensitiveFieldName(key) ? `${prefix}${key}=[REDACTED]` : full
+    )
+    text = text.replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, '$1[REDACTED]')
+    return { text, redacted: text !== raw }
+  }
+
+  async requestBody(request_id: string, maximum: number) {
+    if (this.privateJournal || this.protectedRequests.has(request_id)) {
+      return { request_id, status: 'unknown_or_expired' as const }
+    }
+    const entry = this.requestIds.get(request_id)
+    if (!entry) return { request_id, status: 'unknown_or_expired' as const }
+    const headerInfo = this.sanitizeHeaders(entry.headers)
+    let raw = entry.postData
+    if (raw === undefined) {
+      try {
+        const res = await this.command<{ postData?: string }>('Network.getRequestPostData',
+          { requestId: entry.raw }, entry.session)
+        raw = res?.postData ?? ''
+      } catch {
+        raw = ''
+      }
+    }
+    if (!raw) {
+      return {
+        request_id,
+        method: entry.method ?? '',
+        url: entry.url,
+        headers: headerInfo.headers,
+        status: 'empty' as const,
+        body: '',
+        bytes: 0,
+        truncated: false,
+        redacted: headerInfo.redacted
+      }
+    }
+    const { text, redacted } = this.sanitizeRequestText(raw)
+    const buf = Buffer.from(text, 'utf8')
+    const retained = buf.subarray(0, maximum)
+    return {
+      request_id,
+      method: entry.method ?? '',
+      url: entry.url,
+      headers: headerInfo.headers,
+      status: 'available' as const,
+      body: retained.toString('utf8'),
+      bytes: buf.length,
+      truncated: buf.length > maximum,
+      redacted: redacted || headerInfo.redacted
+    }
   }
 
   async responseBody(request_id: string, maximum: number, privateJournal?: Diagnostics) {

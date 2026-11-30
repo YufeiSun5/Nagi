@@ -946,3 +946,190 @@ test('generic-method-v1 通用拆解任意字段的 @stringVarMap 包装并对�
   assert.ok(!preview.includes('secret-val') && !preview.includes('"pw"'))
   assert.ok(preview.includes('[redacted]'))
 })
+
+test('generic-method-v1 按 expected 中的布尔声明归一 WOS 整数 0/1，非布尔或越界整数仍拒绝', () => {
+  const expected = {
+    ok: true,
+    code: 'PLAN_CRUD_OK',
+    stage: 3,
+    nativeRet: 0,
+    emptyBeforeCount: 0,
+    createdIdObserved: true,
+    afterCreateStatus: '待处理',
+    sameRecord: true,
+    afterUpdateStatus: '已修复',
+    afterDeleteCount: 0
+  }
+  const authority = workOrderDebugAuthority.parse({
+    resource: 'backend-function:ELI_20261127/LightingDefectService',
+    calculation_guid: 'bb8d6b98-a16a-4f6d-b0b9-7d05eaae47ae',
+    worker_version: '0',
+    frame_id: 'FRAME-GENERIC-BOOL',
+    compile_operation_id: '11111111-1111-4111-8111-111111111111',
+    method: 'onCreate',
+    method_sha256: 'a'.repeat(64),
+    source_sha256: 'b'.repeat(64),
+    source_bytes: 512,
+    pause_line: 193,
+    sandbox_guid: 'e27a5ee8-a787-44bc-8156-b73eab1b8e85',
+    sandbox_name: 'ELI_Space_20261127',
+    sandbox_id: '1152921504606847442',
+    sandbox_repository_id: '288230376151730755',
+    sandbox_project: 'ELI_Project_20261127',
+    sandbox_project_id: '288230376151730753',
+    app_instance: 'ELI_Instance_20261127',
+    dataset: 'c'.repeat(64),
+    revision: 'generic-method-v1',
+    restore: { sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', bytes: 0, operation_id: '22222222-2222-4222-8222-222222222222' },
+    cases: { normal: { variable: 'resultText', expected } }
+  })
+  const wire = (patch = {}) => JSON.stringify({
+    map: {
+      ok: 1, code: 'PLAN_CRUD_OK', stage: 3, nativeRet: 0, emptyBeforeCount: 0,
+      createdIdObserved: 1, afterCreateStatus: '待处理', sameRecord: 1,
+      afterUpdateStatus: '已修复', afterDeleteCount: 0, ...patch
+    }
+  })
+  assert.deepEqual(correlateDebugValues(authority, { normal: wire() }), { normal: expected })
+  assert.equal(correlateDebugValues(authority, { normal: wire({ createdIdObserved: 2 }) }), undefined)
+  assert.equal(correlateDebugValues(authority, { normal: wire({ sameRecord: 0 }) }), undefined)
+  assert.equal(correlateDebugValues(authority, { normal: wire({ nativeRet: false }) }), undefined)
+})
+
+test('generic-method-v1 折叠变量树节点自动展开读回结果，超时无观测时输出安全暂停诊断', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  const origin = 'https://fixture.invalid'
+  const frame = 'FRAME-GENERIC-DIAG'
+  const url = origin + '/ide/backend/worker.html'
+  const source = 'resultText = "";\npauseMarker=(int32)1;\n'
+  const expected = { ok: true, code: 'SEED_OK', count: 3 }
+  const genericAuth = workOrderDebugAuthority.parse({
+    resource: 'backend-function:ELI_20261127/LightingDefectService',
+    calculation_guid: 'bb8d6b98-a16a-4f6d-b0b9-7d05eaae47ae',
+    worker_version: '0',
+    frame_id: frame,
+    compile_operation_id: '11111111-1111-4111-8111-111111111111',
+    method: 'onCreate',
+    method_sha256: createHash('sha256').update(source).digest('hex'),
+    source_sha256: createHash('sha256').update(source).digest('hex'),
+    source_bytes: Buffer.byteLength(source),
+    pause_line: 2,
+    sandbox_guid: 'e27a5ee8-a787-44bc-8156-b73eab1b8e85',
+    sandbox_name: 'ELI_Space_20261127',
+    sandbox_id: '1152921504606847442',
+    sandbox_repository_id: '288230376151730755',
+    sandbox_project: 'ELI_Project_20261127',
+    sandbox_project_id: '288230376151730753',
+    app_instance: 'ELI_Instance_20261127',
+    dataset: 'c'.repeat(64),
+    revision: 'generic-method-v1',
+    restore: { sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', bytes: 0, operation_id: '22222222-2222-4222-8222-222222222222' },
+    cases: { normal: { variable: 'resultText', expected } }
+  })
+
+  const runCase = async ({ revealOnExpand }) => {
+    const events = [], requests = new Map(), responses = new Map(), clicks = []
+    const diagnostics = {
+      get cursor() { return events.length },
+      query(after, limit, targetPage) {
+        assert.equal(targetPage, 'page')
+        return { truncated: false, events: events.filter(event => event.seq > after).slice(0, limit) }
+      }
+    }
+    const nativeTask = '99999999-9999-4999-8999-999999999999'
+    const entries = map => ({ keyValueList: Object.entries(map).map(([key, value]) => ({ key, value })) })
+    const str = stringValue => ({ stringValue }), int = int32Value => ({ int32Value })
+    const strings = (...stringArray) => ({ stringArrayValue: { stringArray } })
+    const ints = (...int32Array) => ({ int32ArrayValue: { int32Array } })
+    const control = input => ({ header: { commandID: 514, serviceType: 21, dataType: 21010 }, data: { input: entries(input) } })
+    const exchange = (id, action, request, response) => {
+      const target = origin + '/api/v1/' + action
+      requests.set(id, request); responses.set(id, response)
+      events.push({ seq: events.length + 1, page_id: 'page', kind: 'request', request_id: id, frame_id: frame, method: 'POST', url: target })
+      events.push({ seq: events.length + 1, page_id: 'page', kind: 'response', request_id: id, frame_id: frame, url: target, status: 200 })
+      events.push({ seq: events.length + 1, page_id: 'page', kind: 'finished', request_id: id, frame_id: frame, url: target })
+    }
+    let config = false, running = false, stopped = false, expanded = false, pauseTicks = 0
+    const pt = x => ({ x, y: 10 })
+    const page = {
+      id: 'page', rootNavigationRevision: 1, state: () => ({}), dialog: () => null,
+      observationStamp: () => ({ ready: true, navigation: 1, url }),
+      frameList: async () => [{ id: frame, url }],
+      frameOwnerHit: async (_frame, _origin, target) => ({ point: target }),
+      visibleFrameNodeIdentity: async (_, locator) => locator,
+      requestJson: id => requests.get(id),
+      originalRequestJson: async id => requests.get(id),
+      requestBelongsToDocument: (id, target) => target === frame && requests.has(id),
+      responseBody: async id => ({ status: 'available', encoding: 'utf8', truncated: false, body: JSON.stringify(responses.get(id)) }),
+      async evaluateInFrame(_target, expression) {
+        if (expression.includes('revealLineInCenterIfOutsideViewport')) return true
+        if (!expression.includes('const expected =')) {
+          return { model: { text: source, engine: 'monaco', revision: 1, time_origin: 1, model_identity: 'original-onCreate' }, point: pt(200), facts: {} }
+        }
+        if (running) {
+          pauseTicks++
+          if (pauseTicks === 2) t.mock.timers.tick(2_500)
+          if (!revealOnExpand && pauseTicks >= 6) t.mock.timers.tick(60_000)
+        }
+        const canRead = running && expanded && revealOnExpand
+        return {
+          document: 1, ready: !running, running, dirty: 0, stale: false, method: 'onCreate',
+          runtimeVerified: true, methodFromRuntime: running, stopped, stopIdle: stopped, blocked: false,
+          dialog: config ? 'config' : null, configSafe: config, configuration: config,
+          breakpoint: true, breakpointCount: 1, paused: running,
+          stackObserved: running, breakpointRegistered: running,
+          points: config ? { cancel: pt(20) } : {
+            config: pt(10), start: pt(90), stop: pt(95), gutter: pt(100),
+            ...(running && !expanded ? { expandVariableNode: pt(77) } : {})
+          },
+          locators: { config: 'configuration', cancel: 'cancel' },
+          values: canRead ? { normal: JSON.stringify({ map: { ok: 1, code: 'SEED_OK', count: 3 } }) } : {},
+          pauseDiag: {
+            panelsOpen: { variables: true, stack: true, breakpointPanel: true },
+            breakpointRowsCount: 1, stackRowsCount: 1, variableRowsCount: canRead ? 1 : 0,
+            collapsedVariableNodes: expanded ? 0 : 1,
+            targetMatches: canRead ? 1 : 0, targetVisible: canRead ? 1 : 0, targetHasTitle: canRead
+          }
+        }
+      },
+      async point(x) {
+        clicks.push(x)
+        if (x === 10) config = true
+        else if (x === 20) config = false
+        else if (x === 77) expanded = true
+        else if (x === 90) {
+          running = true
+          exchange('create', 'Create', control({
+            taskGUID: str(nativeTask), mode: int(1), spaceTimeGUID: str(genericAuth.sandbox_guid),
+            modelGUIDs: strings(genericAuth.calculation_guid), versions: ints(0)
+          }), {})
+        } else if (x === 95) {
+          running = false; stopped = true
+          exchange('del', 'Delete', control({ taskGUID: str(nativeTask), mode: int(1) }), {
+            header: { commandID: 514, serviceType: 21, requestID: 1, packetType: 2 },
+            data: { output: entries({ ret: int(0), errorcodes: ints(0) }) }
+          })
+        } else assert.fail('unexpected click ' + x)
+      }
+    }
+    const result = await runWorkOrderDebug(page, diagnostics, origin, genericAuth, ['fixture', 'fixture'], async () => genericAuth)
+    return { result, clicks }
+  }
+
+  const expandedRun = await runCase({ revealOnExpand: true })
+  assert.equal(expandedRun.result.status, 'runtime_observed')
+  assert.deepEqual(expandedRun.result.observations, { normal: expected })
+  assert.ok(expandedRun.clicks.includes(77))
+
+  const timedOutRun = await runCase({ revealOnExpand: false })
+  assert.equal(timedOutRun.result.status, 'runtime_inconclusive')
+  assert.equal(timedOutRun.result.failures.length, 1)
+  assert.equal(timedOutRun.result.failures[0].step, 'observe-pause')
+  assert.equal(timedOutRun.result.failures[0].code, 'backend_debug_pause_observation_timeout')
+  const preview = JSON.parse(timedOutRun.result.failures[0].actual_preview)
+  assert.equal(preview.reason, 'pause_observation_timeout')
+  assert.equal(preview.variable_expansions, 1)
+  assert.equal(preview.dom.panelsOpen.variables, true)
+  assert.equal(preview.native_query.stage, 'starts')
+  assert.equal(preview.native_query.queryCount, 0)
+})

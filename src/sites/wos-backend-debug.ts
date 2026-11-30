@@ -420,7 +420,7 @@ export function nativeDebugProbe(origin: string, authority: Authority, username:
         pickerLeaf = !!sameProject;
         const treePoint = (control, node) => {
           if (node && !blocked && method === 'onCreate' && expected.write?.field === 'reveal-space-node' && !actionPoint(node)) {
-            node.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+            node.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
           }
           remember(control, node);
         };
@@ -1073,7 +1073,10 @@ export async function runWorkOrderDebug(page: Page, diagnostics: Diagnostics, or
   const click = async (control: Control, matches: (state: NativeState) => boolean, onDispatch?: () => void) => {
     const dismiss = control === 'cancel'
     const code = control.replace(/[A-Z]/g, letter => '_' + letter.toLowerCase())
-    const reveal = control === 'openAccess' && formalAccess ? { field: 'reveal-access' as const } : undefined
+    const reveal = !formalAccess ? undefined
+      : control === 'openAccess' ? { field: 'reveal-access' as const }
+      : (control === 'project' || control === 'space') ? { field: 'reveal-space-node' as const }
+      : undefined
     let step = 'native_state'
     try {
       // 只在同一已验配置弹窗等待动态布局。访问窗的确认和取消也可能随校验信息重排。

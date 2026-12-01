@@ -362,8 +362,8 @@ export function extraWidgetProperties(node:DocumentData, expected:DocumentData=n
     !identityFields.has(key)&&key!=='detailConfig'&&declarativeProperty(expected,key,value)).map(([key])=>[key,node[key]]))
 }
 
-// [伪代码-11] 在同一原生注册与序列化结果中核对日期控件派生翻译键。
-// 原理：注册和序列化两侧分别核对。仅允许单日期的已知翻译键派生，以及已从原生冷开响应核实的输入 id。
+// [伪代码-11] 在同一原生注册与序列化结果中核对控件派生翻译键。
+// 原理：只对已核实的单日期翻译键、下拉占位翻译键和输入 id 使用原生序列化等价规则。
 export function persistedExtraWidgetProperties(registered:DocumentData, stored:DocumentData, expected:DocumentData,
   inputIdWitness=false,catalogGroupWitness?:string) {
   const projection=persistedWidgetProjection(registered,stored,expected,inputIdWitness,catalogGroupWitness)
@@ -378,6 +378,11 @@ export function persistedWidgetProjection(registered:DocumentData, stored:Docume
   const date=expected.prototypeName==='ElementDateTimePicker'&&(type==='date'||type==='month')&&
     typeof placeholder==='string'&&!!placeholder&&Array.isArray(langKeys)&&langKeys.length===1&&
     typeof langKeys[0]==='string'&&!!langKeys[0]
+  // 原理：ElementSelect 冷开省略占位翻译键，实际占位文案、默认值、选项和绑定仍逐项核验。
+  const selectPlaceholder=expected.prototypeName==='ElementSelect'&&typeof placeholder==='string'&&!!placeholder&&
+    Array.isArray(langKeys)&&langKeys.length===1&&langKeys[0]===placeholder&&
+    registered.placeholder===placeholder&&stored.placeholder===placeholder&&
+    !Object.hasOwn(registered,'langKeys')&&!Object.hasOwn(stored,'langKeys')
   const input=expected.prototypeName==='ElementInput'&&inputIdWitness&&
     typeof frozen.id==='string'&&/^UI_[0-9a-f]{32}$/i.test(frozen.id)
   // 原理：原生压缩记录未回存内置工具箱类目。只还原原目录的默认值，保留自定义值及两侧非空异值的逐项比较。
@@ -391,6 +396,7 @@ export function persistedWidgetProjection(registered:DocumentData, stored:Docume
   const differences=(node:DocumentData)=>{
     const actual=extraWidgetProperties(node,expected)!
     if(date&&canonical(actual.langKeys)===canonical([placeholder]))actual.langKeys=langKeys
+    if(selectPlaceholder)actual.langKeys=langKeys
     if(input&&!Object.hasOwn(node,'id'))actual.id=frozen.id
     if(defaultGroup)actual.groupName=catalogGroup
     const reference={...frozen,objectType:2,elementuiType:expected.prototypeName}

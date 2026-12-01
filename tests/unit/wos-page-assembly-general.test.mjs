@@ -8,7 +8,7 @@ import { createServer } from 'vite'
 
 const vite = await createServer({ configFile: false, server: { middlewareMode: true, watch: null, ws: false } })
 after(() => vite.close())
-const { assemblyAssets, assemblyAuthority, extraWidgetProperties } = await vite.ssrLoadModule('/src/sites/wos-page-assembly-assets.ts')
+const { assemblyAssets, assemblyAuthority, extraWidgetProperties, persistedWidgetProjection } = await vite.ssrLoadModule('/src/sites/wos-page-assembly-assets.ts')
 const sha = data => createHash('sha256').update(data).digest('hex')
 const guid = n => 'k' + n.toString(16).padStart(31, '0')
 
@@ -19,6 +19,19 @@ test('页面字符串修订支持结构化配置并按 UTF-8 字节限制', () =
       patch:{name:'runtimeConfig',guid:guid(200),type:2,before:'',after:value}}})
   assert.equal(assemblyAuthority.safeParse(draft(JSON.stringify({zones:Array(60).fill('数据区')}))).success,true)
   assert.equal(assemblyAuthority.safeParse(draft('区'.repeat(1400))).success,false)
+})
+test('冷开的下拉占位翻译键可省略，默认值、选项和两侧文案仍逐项核对', () => {
+  const native = { prototypeName: 'ElementSelect', objectType: 2, elementuiType: 'ElementSelect',
+    placeholder: '请选择', selectValue: '', selectData: [{ label: '一班', value: '一班' }] }
+  const expected = { ...native, langKeys: ['请选择'] }
+  const { registered, stored } = persistedWidgetProjection(native, native, expected)
+  assert.deepEqual({ registered, stored }, { registered: [], stored: [] })
+  assert.deepEqual(persistedWidgetProjection(native, { ...native, selectData: [] }, expected).stored, ['selectData'])
+  assert.deepEqual(persistedWidgetProjection({ ...native, selectValue: '一班' }, native, expected).registered, ['selectValue'])
+  assert.deepEqual(persistedWidgetProjection({ ...native, placeholder: '已变更' }, native, expected).registered,
+    ['langKeys', 'placeholder'])
+  assert.deepEqual(persistedWidgetProjection(native, { ...native, langKeys: ['不一致'] }, expected).stored, ['langKeys'])
+  assert.deepEqual(persistedWidgetProjection(native, native, { ...expected, langKeys: ['自定义文案'] }).stored, ['langKeys'])
 })
 const node = (prototypeName, UIName, n, parent) =>
   ({ prototypeName, UIName, KSCGUID: guid(n), ...(parent && { parentGUID: guid(parent) }) })

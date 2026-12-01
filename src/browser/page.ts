@@ -432,16 +432,23 @@ export class Page {
     }
   }
 
-  async command<T = unknown>(method: string, params: Record<string, unknown> = {}, sessionId?: string): Promise<T> {
+  async command<T = unknown>(method: string, params: Record<string, unknown> = {}, sessionId?: string, timeoutMs?: number): Promise<T> {
     if (this.closing || this.contents.isDestroyed() || !this.contents.debugger.isAttached()) {
       throw new SlotError('page_unavailable', 'The target page is no longer connected.')
     }
+    // Navigation and heavy SPA evaluations/screenshots on intranet hosts may exceed 5s;
+    // keep input dispatch commands strict at 5s.
+    const effectiveTimeout = timeoutMs ?? (
+      method === 'Page.navigate' ? 25_000
+      : (method === 'Runtime.evaluate' || method === 'Page.captureScreenshot') ? 12_000
+      : 5_000
+    )
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       return await Promise.race([
         this.contents.debugger.sendCommand(method, params, sessionId || undefined),
         new Promise<never>((_resolve, reject) => {
-          timer = setTimeout(() => reject(new SlotError('result_unknown', method + ' did not acknowledge. Inspect the page before retrying.')), 5000)
+          timer = setTimeout(() => reject(new SlotError('result_unknown', method + ' did not acknowledge. Inspect the page before retrying.')), effectiveTimeout)
         })
       ]) as T
     } finally {

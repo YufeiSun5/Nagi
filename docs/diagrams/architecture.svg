@@ -1,0 +1,232 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 690" width="1120" height="690" role="img" aria-label="Nagi Browser System Architecture">
+  <defs>
+    <pattern id="dotGrid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#CBD5E1" opacity="0.55" />
+    </pattern>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06" />
+    </filter>
+    <marker id="arrowIndigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4F46E5" />
+    </marker>
+    <marker id="arrowEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#059669" />
+    </marker>
+    <marker id="arrowSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#475569" />
+    </marker>
+    <marker id="arrowSky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#0284C7" />
+    </marker>
+    <style>
+      .font-sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .title { font-size: 18px; font-weight: 700; fill: #0F172A; }
+      .subtitle { font-size: 12px; font-weight: 500; fill: #64748B; }
+      .zone-label { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+      .box-title { font-size: 13.5px; font-weight: 700; fill: #0F172A; }
+      .box-sub { font-size: 11.5px; font-weight: 500; fill: #475569; }
+      .pill-text { font-size: 10.5px; font-weight: 600; }
+      .edge-label { font-size: 10.5px; font-weight: 600; fill: #475569; }
+    </style>
+  </defs>
+
+  <!-- Canvas Background -->
+  <rect x="0" y="0" width="1120" height="690" rx="16" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5" />
+  <rect x="1" y="1" width="1118" height="688" rx="15" fill="url(#dotGrid)" />
+
+  <!-- Header -->
+  <text x="32" y="38" class="font-sans title">Nagi Browser — System Architecture</text>
+  <text x="32" y="56" class="font-sans subtitle">Background multi-slot Chromium automation with zero-loss same-page human takeover</text>
+  <rect x="920" y="22" width="168" height="26" rx="13" fill="#EEF2FF" stroke="#C7D2FE" />
+  <text x="1004" y="39" text-anchor="middle" class="font-mono pill-text" fill="#4338CA">macOS · Electron · MCP</text>
+
+  <!-- ==================== ROW 1: CALLERS ==================== -->
+  <!-- AI Agents Card -->
+  <g filter="url(#cardShadow)">
+    <rect x="32" y="78" width="516" height="96" rx="12" fill="#FFFFFF" stroke="#6366F1" stroke-width="1.5" />
+    <rect x="32" y="78" width="516" height="28" rx="12" fill="#EEF2FF" />
+    <rect x="32" y="94" width="516" height="12" fill="#EEF2FF" />
+    <text x="48" y="97" class="font-sans zone-label" fill="#4338CA">AI Clients &amp; Orchestration</text>
+    <rect x="380" y="83" width="154" height="18" rx="9" fill="#FFFFFF" stroke="#C7D2FE" />
+    <text x="457" y="95" text-anchor="middle" class="font-mono pill-text" fill="#4F46E5">Streamable HTTP / stdio</text>
+
+    <rect x="48" y="116" width="150" height="46" rx="8" fill="#F8FAFC" stroke="#CBD5E1" />
+    <text x="123" y="135" text-anchor="middle" class="font-sans box-title" style="font-size:12.5px">Codex / Master Agent</text>
+    <text x="123" y="152" text-anchor="middle" class="font-mono box-sub" style="font-size:10.5px">Master Bearer Token</text>
+
+    <rect x="212" y="116" width="154" height="46" rx="8" fill="#FFFBEB" stroke="#FCD34D" />
+    <text x="289" y="135" text-anchor="middle" class="font-sans box-title" style="font-size:12.5px">Subagents</text>
+    <text x="289" y="152" text-anchor="middle" class="font-mono box-sub" style="font-size:10.5px">Slot-Scoped Lease Token</text>
+
+    <rect x="380" y="116" width="154" height="46" rx="8" fill="#FAF5FF" stroke="#D8B4FE" />
+    <text x="457" y="135" text-anchor="middle" class="font-sans box-title" style="font-size:12.5px">Workflow Plugins</text>
+    <text x="457" y="152" text-anchor="middle" class="font-mono box-sub" style="font-size:10.5px">Hot-Reload Bridge</text>
+  </g>
+
+  <!-- Human Operator Card -->
+  <g filter="url(#cardShadow)">
+    <rect x="572" y="78" width="516" height="96" rx="12" fill="#FFFFFF" stroke="#10B981" stroke-width="1.5" />
+    <rect x="572" y="78" width="516" height="28" rx="12" fill="#ECFDF5" />
+    <rect x="572" y="94" width="516" height="12" fill="#ECFDF5" />
+    <text x="588" y="97" class="font-sans zone-label" fill="#047857">Human Supervision &amp; Desktop UI (Renderer)</text>
+    <rect x="944" y="83" width="130" height="18" rx="9" fill="#FFFFFF" stroke="#A7F3D0" />
+    <text x="1009" y="95" text-anchor="middle" class="font-mono pill-text" fill="#059669">Validated IPC</text>
+
+    <rect x="588" y="116" width="154" height="46" rx="8" fill="#F8FAFC" stroke="#CBD5E1" />
+    <text x="665" y="135" text-anchor="middle" class="font-sans box-title" style="font-size:12.5px">Frosted Overview</text>
+    <text x="665" y="152" text-anchor="middle" class="font-sans box-sub" style="font-size:10.5px">Thumbnails &amp; Live Status</text>
+
+    <rect x="756" y="116" width="154" height="46" rx="8" fill="#ECFDF5" stroke="#6EE7B7" />
+    <text x="833" y="135" text-anchor="middle" class="font-sans box-title" style="font-size:12.5px">View / Takeover</text>
+    <text x="833" y="152" text-anchor="middle" class="font-sans box-sub" style="font-size:10.5px">Read-only or Same-Page</text>
+
+    <rect x="924" y="116" width="150" height="46" rx="8" fill="#F8FAFC" stroke="#CBD5E1" />
+    <text x="999" y="135" text-anchor="middle" class="font-sans box-title" style="font-size:12.5px">Settings &amp; Packs</text>
+    <text x="999" y="152" text-anchor="middle" class="font-sans box-sub" style="font-size:10.5px">Extensions &amp; Tool Rules</text>
+  </g>
+
+  <!-- Connector Arrows Row 1 -> Row 2 -->
+  <line x1="290" y1="174" x2="290" y2="218" stroke="#4F46E5" stroke-width="2" marker-end="url(#arrowIndigo)" />
+  <rect x="195" y="185" width="190" height="20" rx="10" fill="#FFFFFF" stroke="#C7D2FE" />
+  <text x="290" y="199" text-anchor="middle" class="font-mono edge-label" fill="#4338CA">127.0.0.1:47136 · Host/Origin</text>
+
+  <line x1="830" y1="174" x2="830" y2="218" stroke="#059669" stroke-width="2" marker-end="url(#arrowEmerald)" />
+  <rect x="735" y="185" width="190" height="20" rx="10" fill="#FFFFFF" stroke="#A7F3D0" />
+  <text x="830" y="199" text-anchor="middle" class="font-mono edge-label" fill="#047857">preload IPC · Takeover / Hand Back</text>
+
+  <!-- ==================== ROW 2: MAIN PROCESS ==================== -->
+  <g filter="url(#cardShadow)">
+    <rect x="32" y="224" width="1056" height="232" rx="14" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="6 4" />
+    <rect x="46" y="213" width="268" height="22" rx="11" fill="#0F172A" />
+    <text x="180" y="228" text-anchor="middle" class="font-sans zone-label" fill="#F8FAFC">Nagi Main Process (Electron)</text>
+  </g>
+
+  <!-- Column 1: MCP & Security -->
+  <g filter="url(#cardShadow)">
+    <rect x="52" y="248" width="320" height="190" rx="10" fill="#F8FAFC" stroke="#6366F1" stroke-width="1.4" />
+    <text x="68" y="270" class="font-sans box-title" fill="#312E81">MCP Gateway &amp; Governance</text>
+    <text x="68" y="286" class="font-mono box-sub" style="font-size:10.5px">src/mcp/ · src/packs/</text>
+
+    <rect x="68" y="298" width="288" height="38" rx="7" fill="#FFFFFF" stroke="#CBD5E1" />
+    <text x="80" y="315" class="font-sans box-title" style="font-size:12px">Auth &amp; Slot Lease Registry</text>
+    <text x="80" y="330" class="font-sans box-sub" style="font-size:10.5px">Master vs single-slot tokens · atomic handover</text>
+
+    <rect x="68" y="344" width="288" height="38" rx="7" fill="#FAF5FF" stroke="#D8B4FE" />
+    <text x="80" y="361" class="font-sans box-title" style="font-size:12px">Capability Packs (.nagi-pack)</text>
+    <text x="80" y="376" class="font-sans box-sub" style="font-size:10.5px">Core + site packs · SHA-256 verify &amp; rollback</text>
+
+    <rect x="68" y="390" width="288" height="36" rx="7" fill="#FFFBEB" stroke="#FCD34D" />
+    <text x="80" y="407" class="font-sans box-title" style="font-size:12px">Per-Platform Tool Policy Engine</text>
+    <text x="80" y="421" class="font-mono box-sub" style="font-size:10px">allow · disable_all · disable_on_platforms</text>
+  </g>
+
+  <!-- Column 2: Slot Service & WriteGate -->
+  <g filter="url(#cardShadow)">
+    <rect x="400" y="248" width="320" height="190" rx="10" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1.4" />
+    <text x="416" y="270" class="font-sans box-title" fill="#92400E">Slot Service &amp; WriteGate</text>
+    <text x="416" y="286" class="font-mono box-sub" style="font-size:10.5px">src/slots/ · src/main/</text>
+
+    <rect x="416" y="298" width="288" height="38" rx="7" fill="#FFFFFF" stroke="#FDE68A" />
+    <text x="428" y="315" class="font-sans box-title" style="font-size:12px">Per-Slot Independent WriteGate</text>
+    <text x="428" y="330" class="font-sans box-sub" style="font-size:10.5px">Serializes mutations · drains during handover</text>
+
+    <rect x="416" y="344" width="288" height="38" rx="7" fill="#FFFFFF" stroke="#FDE68A" />
+    <text x="428" y="361" class="font-sans box-title" style="font-size:12px">Same-Page View Orchestrator</text>
+    <text x="428" y="376" class="font-sans box-sub" style="font-size:10.5px">Reparents live WebContentsView with zero reload</text>
+
+    <rect x="416" y="390" width="288" height="36" rx="7" fill="#FFFFFF" stroke="#FDE68A" />
+    <text x="428" y="407" class="font-sans box-title" style="font-size:12px">Atomic Profiles &amp; Extensions</text>
+    <text x="428" y="421" class="font-sans box-sub" style="font-size:10.5px">Persistent / ephemeral partitions · CRX / ZIP</text>
+  </g>
+
+  <!-- Column 3: Browser Core & Site Adapters -->
+  <g filter="url(#cardShadow)">
+    <rect x="748" y="248" width="320" height="190" rx="10" fill="#F0F9FF" stroke="#0EA5E9" stroke-width="1.4" />
+    <text x="764" y="270" class="font-sans box-title" fill="#075985">Browser Core &amp; Site Engine</text>
+    <text x="764" y="286" class="font-mono box-sub" style="font-size:10.5px">src/browser/ · src/sites/</text>
+
+    <rect x="764" y="298" width="288" height="38" rx="7" fill="#FFFFFF" stroke="#BAE6FD" />
+    <text x="776" y="315" class="font-sans box-title" style="font-size:12px">Isolated Page State Index</text>
+    <text x="776" y="330" class="font-mono box-sub" style="font-size:10px">query_page_state · act · run_page_flow</text>
+
+    <rect x="764" y="344" width="288" height="38" rx="7" fill="#FFFFFF" stroke="#BAE6FD" />
+    <text x="776" y="361" class="font-sans box-title" style="font-size:12px">CDP Diagnostics &amp; Receipts</text>
+    <text x="776" y="376" class="font-sans box-sub" style="font-size:10.5px">Redacted requests/responses · hit_test_page</text>
+
+    <rect x="764" y="390" width="288" height="36" rx="7" fill="#FFFFFF" stroke="#BAE6FD" />
+    <text x="776" y="407" class="font-sans box-title" style="font-size:12px">Managed Site Contracts (e.g. WOS)</text>
+    <text x="776" y="421" class="font-sans box-sub" style="font-size:10.5px">Tickets · Monaco/Ace · cold-read verification</text>
+  </g>
+
+  <!-- Horizontal internal arrows -->
+  <line x1="372" y1="343" x2="396" y2="343" stroke="#475569" stroke-width="2" marker-end="url(#arrowSlate)" />
+  <line x1="720" y1="343" x2="744" y2="343" stroke="#475569" stroke-width="2" marker-end="url(#arrowSlate)" />
+
+  <!-- Connector Arrows Row 2 -> Row 3 -->
+  <line x1="168" y1="456" x2="168" y2="498" stroke="#0284C7" stroke-width="2" marker-end="url(#arrowSky)" />
+  <line x1="428" y1="456" x2="428" y2="498" stroke="#059669" stroke-width="2" marker-end="url(#arrowEmerald)" />
+  <line x1="690" y1="456" x2="690" y2="498" stroke="#4F46E5" stroke-width="2" marker-end="url(#arrowIndigo)" />
+  <line x1="952" y1="456" x2="952" y2="498" stroke="#475569" stroke-width="2" marker-end="url(#arrowSlate)" />
+
+  <!-- ==================== ROW 3: ISOLATED BROWSER SESSIONS ==================== -->
+  <!-- Slot 1 -->
+  <g filter="url(#cardShadow)">
+    <rect x="32" y="504" width="248" height="154" rx="12" fill="#FFFFFF" stroke="#0EA5E9" stroke-width="1.5" />
+    <rect x="32" y="504" width="248" height="30" rx="12" fill="#F0F9FF" />
+    <rect x="32" y="520" width="248" height="14" fill="#F0F9FF" />
+    <circle cx="48" cy="519" r="5" fill="#0EA5E9" />
+    <text x="60" y="523" class="font-sans box-title" style="font-size:12.5px">Slot #1 · AI Background</text>
+    <text x="48" y="554" class="font-mono box-sub" style="font-size:10.5px">partition: persist:acct-01</text>
+    <text x="48" y="574" class="font-sans box-sub">• Off-screen Chromium surface</text>
+    <text x="48" y="593" class="font-sans box-sub">• Fixed 1920 × 1080 viewport</text>
+    <text x="48" y="612" class="font-sans box-sub">• Never steals macOS focus</text>
+    <rect x="48" y="625" width="126" height="22" rx="11" fill="#E0F2FE" />
+    <text x="111" y="640" text-anchor="middle" class="font-mono pill-text" fill="#0369A1">AI Automating</text>
+  </g>
+
+  <!-- Slot 2 -->
+  <g filter="url(#cardShadow)">
+    <rect x="300" y="504" width="248" height="154" rx="12" fill="#FFFFFF" stroke="#10B981" stroke-width="1.5" />
+    <rect x="300" y="504" width="248" height="30" rx="12" fill="#ECFDF5" />
+    <rect x="300" y="520" width="248" height="14" fill="#ECFDF5" />
+    <circle cx="316" cy="519" r="5" fill="#10B981" />
+    <text x="328" y="523" class="font-sans box-title" style="font-size:12.5px">Slot #2 · Human Takeover</text>
+    <text x="316" y="554" class="font-mono box-sub" style="font-size:10.5px">partition: persist:acct-02</text>
+    <text x="316" y="574" class="font-sans box-sub">• Same WebContentsView mounted</text>
+    <text x="316" y="593" class="font-sans box-sub">• Forms, modals &amp; JS intact</text>
+    <text x="316" y="612" class="font-sans box-sub">• Native context menu &amp; input</text>
+    <rect x="316" y="625" width="142" height="22" rx="11" fill="#D1FAE5" />
+    <text x="387" y="640" text-anchor="middle" class="font-mono pill-text" fill="#047857">Same-Page Handover</text>
+  </g>
+
+  <!-- Slot 3 -->
+  <g filter="url(#cardShadow)">
+    <rect x="568" y="504" width="248" height="154" rx="12" fill="#FFFFFF" stroke="#6366F1" stroke-width="1.5" />
+    <rect x="568" y="504" width="248" height="30" rx="12" fill="#EEF2FF" />
+    <rect x="568" y="520" width="248" height="14" fill="#EEF2FF" />
+    <circle cx="584" cy="519" r="5" fill="#6366F1" />
+    <text x="596" y="523" class="font-sans box-title" style="font-size:12.5px">Slot #3 · Subagent Lease</text>
+    <text x="584" y="554" class="font-mono box-sub" style="font-size:10.5px">partition: temp:ephemeral-3</text>
+    <text x="584" y="574" class="font-sans box-sub">• In-memory isolated storage</text>
+    <text x="584" y="593" class="font-sans box-sub">• Scoped to single slot_id</text>
+    <text x="584" y="612" class="font-sans box-sub">• Auto-wiped on slot stop</text>
+    <rect x="584" y="625" width="136" height="22" rx="11" fill="#E0E7FF" />
+    <text x="652" y="640" text-anchor="middle" class="font-mono pill-text" fill="#4338CA">Scoped Lease Active</text>
+  </g>
+
+  <!-- Personal Browser -->
+  <g filter="url(#cardShadow)">
+    <rect x="836" y="504" width="252" height="154" rx="12" fill="#FFFFFF" stroke="#64748B" stroke-width="1.5" />
+    <rect x="836" y="504" width="252" height="30" rx="12" fill="#F1F5F9" />
+    <rect x="836" y="520" width="252" height="14" fill="#F1F5F9" />
+    <circle cx="852" cy="519" r="5" fill="#64748B" />
+    <text x="864" y="523" class="font-sans box-title" style="font-size:12.5px">Personal Browser</text>
+    <text x="852" y="554" class="font-mono box-sub" style="font-size:10.5px">partition: persist:personal</text>
+    <text x="852" y="574" class="font-sans box-sub">• Adaptive native viewport</text>
+    <text x="852" y="593" class="font-sans box-sub">• Imported Chrome extensions</text>
+    <text x="852" y="612" class="font-sans box-sub">• Custom extension new-tab page</text>
+    <rect x="852" y="625" width="124" height="22" rx="11" fill="#E2E8F0" />
+    <text x="914" y="640" text-anchor="middle" class="font-mono pill-text" fill="#334155">Daily Browsing</text>
+  </g>
+</svg>

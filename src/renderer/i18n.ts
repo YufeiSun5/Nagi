@@ -167,6 +167,7 @@ const zh = {
 
   // Capability packs section
   installedPacks: '已装能力包',
+  packSharedCore: '共享基础（Core）',
   openDir: '打开目录',
   hotReload: '热重载',
   refreshing: '刷新中…',
@@ -202,6 +203,7 @@ const zh = {
   packImportComplete: '能力包已合并。',
   packImportNotesRetry: '能力包已合并，工具注释名未写入。可重新导入以补充注释。',
   packToolNoteEdit: '编辑注释名',
+  packToolTechnicalName: '技术名',
   packToolNoteEditFor: (name: string) => `编辑 ${name} 的注释名`,
   packToolNoteLabel: '注释名',
   packToolNoteClear: '清除注释名',
@@ -453,6 +455,7 @@ const en: Messages = {
   authDesc: 'Randomly generated local bearer token',
 
   installedPacks: 'Installed Packs',
+  packSharedCore: 'Shared Core',
   openDir: 'Folder',
   hotReload: 'Reload',
   refreshing: 'Reloading…',
@@ -488,6 +491,7 @@ const en: Messages = {
   packImportComplete: 'Capability packs merged.',
   packImportNotesRetry: 'Packs merged. Tool notes could not be saved. Reimport to add them.',
   packToolNoteEdit: 'Edit Note Name',
+  packToolTechnicalName: 'Technical name',
   packToolNoteEditFor: (name) => `Edit note name for ${name}`,
   packToolNoteLabel: 'Note name',
   packToolNoteClear: 'Clear Note Name',
@@ -734,6 +738,7 @@ const ja: Messages = {
   authDesc: 'ローカル生成の Bearer トークン',
 
   installedPacks: '導入済みパック',
+  packSharedCore: '共通基盤（Core）',
   openDir: 'フォルダ',
   hotReload: '再読込',
   refreshing: '更新中…',
@@ -769,6 +774,7 @@ const ja: Messages = {
   packImportComplete: '機能パックを統合しました。',
   packImportNotesRetry: 'パックを統合しました。メモ名は再度導入して補ってください。',
   packToolNoteEdit: 'メモ名を編集',
+  packToolTechnicalName: '技術名',
   packToolNoteEditFor: (name) => `${name} のメモ名を編集`,
   packToolNoteLabel: 'メモ名',
   packToolNoteClear: 'メモ名を消去',

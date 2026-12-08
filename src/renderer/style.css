@@ -4806,6 +4806,25 @@ body:has(.popover-card) {
   padding: 0;
 }
 
+.pack-installed-group + .pack-installed-group {
+  border-top: 1px solid var(--hairline);
+}
+
+.pack-installed-group-summary {
+  padding: 10px 15px;
+  color: var(--text-soft);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pack-installed-group-summary .pack-meta-inline {
+  margin-inline-start: 8px;
+}
+
+.pack-installed-group[open] > .pack-installed-group-summary {
+  border-bottom: 1px solid var(--hairline);
+}
+
 .pack-card {
   display: flex;
   flex-direction: column;
@@ -4962,7 +4981,7 @@ body:has(.popover-card) {
 }
 
 .pack-tool-item + .pack-tool-item {
-  border-top: 1px solid var(--hairline);
+  box-shadow: inset 0 1px var(--hairline);
 }
 
 .pack-tool-top {
@@ -4981,6 +5000,7 @@ body:has(.popover-card) {
 }
 
 .pack-tool-name {
+  min-width: 0;
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 12px;
   color: var(--text-soft);
@@ -5302,7 +5322,7 @@ body:has(.popover-card) {
 }
 .pack-product-actions { padding: 6px 15px 12px; }
 .pack-product-actions > :first-child { margin-right: auto; }
-.pack-import-dialog {
+.pack-import-dialog, .pack-note-dialog {
   width: min(440px, calc(100vw - 28px));
   max-height: min(620px, calc(100dvh - 28px));
   box-sizing: border-box;
@@ -5313,7 +5333,7 @@ body:has(.popover-card) {
   color: var(--text);
   box-shadow: 0 18px 55px rgb(0 0 0 / .25);
 }
-.pack-import-dialog::backdrop { background: rgb(0 0 0 / .28); }
+.pack-import-dialog::backdrop, .pack-note-dialog::backdrop { background: rgb(0 0 0 / .28); }
 .pack-import-body { display: grid; gap: 10px; padding: 15px; }
 .pack-import-body h3 { margin: 0 0 4px; font-size: 15px; }
 .pack-import-row {
@@ -5326,11 +5346,26 @@ body:has(.popover-card) {
 .pack-import-row + .pack-import-row { border-top: 1px solid var(--hairline); }
 .pack-import-row > :last-child { flex: none; }
 .pack-import-digest { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
-.pack-tool-identifiers { display: grid; min-width: 0; gap: 2px; }
-.pack-tool-name[data-secondary="true"] { color: var(--muted); }
-.pack-tool-note { font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
-.pack-note-edit { align-self: flex-start; }
-.pack-note-editor { display: grid; gap: 6px; }
+.pack-tool-name[data-has-note="true"] {
+  color: var(--text);
+  font-family: inherit;
+  font-weight: 600;
+}
+.pack-note-edit.text-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--muted);
+}
+.pack-note-edit svg { width: 13px; height: 13px; }
+.pack-note-dialog { width: min(344px, calc(100vw - 24px)); }
+.pack-note-editor { display: grid; gap: 9px; padding: 15px; }
+.pack-note-editor h3 { margin: 0; font-size: 15px; }
+.pack-note-technical { display: grid; gap: 2px; font-size: 11.5px; color: var(--muted); }
+.pack-note-technical code { color: var(--text-soft); overflow-wrap: anywhere; }
 .pack-note-editor input { width: 100%; min-width: 0; }
 .pack-note-load-issue { padding: 0 15px; }
 
@@ -5338,6 +5373,8 @@ body:has(.popover-card) {
   .lan-header { flex-wrap: wrap; }
   .lan-field-row, .lan-pin-entry-row { flex-wrap: wrap; }
   .pack-import-row { flex-wrap: wrap; }
+  .pack-tool-top, .pack-tool-title { gap: 4px; }
+  .dialog .pack-rule-select { width: 96px; padding-inline: 6px 20px; }
 }
 
 .pack-import-row label.pack-version-choice { min-height: 24px; justify-content: flex-start; font-size: 11.5px; color: var(--text-soft); }

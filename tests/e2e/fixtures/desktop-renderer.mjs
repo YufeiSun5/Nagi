@@ -27,7 +27,7 @@ export function desktopFixtureSlot(cell, overrides = {}) {
   }
 }
 
-export async function launchDesktopRenderer({ state = { slots: [], profiles: [], takeover: null }, replies = {}, windowOptions = {} } = {}) {
+export async function launchDesktopRenderer({ state = { slots: [], profiles: [], takeover: null }, replies = {}, windowOptions = {}, rendererDirectory } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'nagi-desktop-renderer-'))
   const entry = join(directory, 'desktop-fixture.mjs')
   const binary = join(directory, 'desktop-fixture.cjs')
@@ -90,13 +90,13 @@ app.whenReady().then(async () => {
       host.webContents.send('desk:change', state)
     }
   }
-  await host.loadFile(join(directory, 'renderer/index.html'))
+  await host.loadFile(${JSON.stringify(join(rendererDirectory ?? join(directory,'renderer'),'index.html'))})
 }).catch((error) => { console.error(error); app.exit(1) })
 `)
     await Promise.all([
       electronBundle(entry, binary),
       electronBundle(join(repo, 'src/preload/index.ts'), join(directory, 'preload.cjs')),
-      build({ configFile: false, root: join(repo, 'src/renderer'), base: './', plugins: [react()],
+      rendererDirectory ? Promise.resolve() : build({ configFile: false, root: join(repo, 'src/renderer'), base: './', plugins: [react()],
         logLevel: 'warn', build: { outDir: join(directory, 'renderer'), emptyOutDir: true } })
     ])
     app = await _electron.launch({ args: [binary] })

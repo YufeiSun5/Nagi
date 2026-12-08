@@ -60,8 +60,9 @@ const toolCard = (host,pack) => host.settings.locator('.pack-card').filter({hasT
 async function note(host,pack,value) {
   await toolCard(host,pack).getByRole('button',{name:/浏览/u}).click()
   await host.settings.getByRole('button',{name:'编辑 '+pack.tool+' 的注释名'}).click()
-  await host.settings.getByRole('textbox',{name:'注释名'}).fill(value)
-  await host.settings.getByRole('button',{name:'保存',exact:true}).click()
+  const editor = host.page.getByRole('dialog',{name:'编辑注释名'})
+  await editor.getByRole('textbox',{name:'注释名'}).fill(value)
+  await editor.getByRole('button',{name:'保存',exact:true}).click()
   await host.settings.getByText(value,{exact:true}).waitFor()
 }
 async function chooseOffer(to,name) {
@@ -102,7 +103,9 @@ try {
     await alias.scrollIntoViewIfNeeded()
     await s.settings.screenshot({path:join(evidence,'tool-note-filter.png')})
     await search.fill(alpha.tool)
-    await s.settings.getByText(alpha.tool,{exact:true}).waitFor()
+    const matched = s.settings.locator('.pack-tool-name').filter({hasText:alpha.note})
+    await matched.waitFor()
+    assert.ok((await matched.getAttribute('title')).includes(alpha.tool))
     await note(s,beta,beta.note)
     await note(r,alpha,local)
   })

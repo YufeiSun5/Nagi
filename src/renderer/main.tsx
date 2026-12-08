@@ -10,6 +10,7 @@ import { productForPack } from '../packs/product'
 import { LanPackSharing } from './LanPackSharing'
 import { PackImportReview, type PendingPackImport } from './PackProductTransfer'
 import { ToolNoteEditor } from './ToolNoteEditor'
+import { InstalledPackGroups } from './InstalledPackGroups'
 import { SoftwareUpdate, UpdateCheck, useSoftwareUpdate } from './SoftwareUpdate'
 
 const blank: DeskState = { slots: [], profiles: [], takeover: null }
@@ -339,6 +340,7 @@ const icons = {
   shield: <path d="M12 3 5 6v5.5c0 4.4 2.9 8.4 7 9.5 4.1-1.1 7-5.1 7-9.5V6l-7-3Z"/>,
   arrowUpRight: <path d="M7 17 17 7M9 7h8v8"/>,
   search: <><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></>,
+  pencil: <><path d="m14 6 4 4m-12 8 1.2-4.7L17 3.5a1.8 1.8 0 0 1 2.6 0l.9.9a1.8 1.8 0 0 1 0 2.6l-9.8 9.8L6 18Z"/></>,
   adaptive: <path d="M15 4h5v5M20 4l-6 6M9 20H4v-5M4 20l6-6"/>,
   fixedFrame: <><rect x="3.5" y="5.5" width="17" height="13" rx="2.2"/><rect x="7.5" y="9" width="9" height="6" rx="1"/></>,
   record: <><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/></>,
@@ -607,7 +609,7 @@ function WorkflowSettings() {
     </div>
     <div className="pref-group">
       {notesIssue && <p className="drawer-issue pack-note-load-issue" role="alert">{notesIssue}</p>}
-      {!!packState?.packs.length && <ul className="pack-list">{packState.packs.map(pack => {
+      {packState && <InstalledPackGroups packs={packState.packs} renderPack={pack => {
         const isOpen = expandedPack === pack.id
         const search = toolFilter.trim().toLocaleLowerCase()
         const filteredTools = isOpen ? pack.toolPolicies.filter(item => !search ||
@@ -663,13 +665,14 @@ function WorkflowSettings() {
             <ul className="pack-tool-list">
               {filteredTools.map(item => {
                 const selectedPlatforms = item.rule.mode === 'disable_on_platforms' ? item.rule.platforms : []
+                const note = notes[item.name]
                 return <li key={item.name} className="pack-tool-item">
                   <div className="pack-tool-top">
                     <div className="pack-tool-title">
-                      <span className="pack-tool-identifiers">
-                        {notes[item.name] && <strong className="pack-tool-note">{notes[item.name]}</strong>}
-                        <span className="pack-tool-name" data-secondary={!!notes[item.name] || undefined}>{item.name}</span>
-                      </span>
+                      <span className="pack-tool-name" data-has-note={!!note || undefined}
+                        title={note ? note + '\n' + item.name : item.name}>{note || item.name}</span>
+                      <ToolNoteEditor name={item.name} note={note} icon={<Icon name="pencil" />} disabled={busy}
+                        onSave={value => updateToolNote(item.name, value)} />
                       {item.customized && <span className="pack-custom-dot" title={t.packCustomized} />}
                     </div>
                     <div className="pack-tool-controls">
@@ -695,8 +698,6 @@ function WorkflowSettings() {
                       </select>
                     </div>
                   </div>
-                  <ToolNoteEditor name={item.name} note={notes[item.name]} disabled={busy}
-                    onSave={value => updateToolNote(item.name, value)} />
                   {item.rule.mode === 'disable_on_platforms' && <div className="pack-platform-row">
                     <span className="pack-filter-label">{t.disablePlatforms}</span>
                     {platforms.map(plat => {
@@ -725,7 +726,7 @@ function WorkflowSettings() {
           </div>}
           {pack.error && <p className="drawer-issue" role="alert">{pack.error}</p>}
         </li>
-      })}</ul>}
+      }} />}
     </div>
 
     {packState && <LanPackSharing packs={packState.packs} onInstalled={() => setRefresh(v => v + 1)} onReview={reviewImport} />}

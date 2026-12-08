@@ -32,6 +32,7 @@ type Slot = {
   actualAccount: string | null
   wosAccount?: WosSeatOccupancy
   automationActive?: boolean
+  automationPageId?: string
   accountProof?: AccountProof
   assignment?: WosAssignment
   manualIdentity?: ManualIdentity
@@ -217,6 +218,7 @@ export class Slots {
         slot.authIssue.revision === slot.root.rootNavigationRevision ? slot.authIssue.code : undefined,
       account_verified: !accessPending && Boolean(proof || (!assigned && !slot.wosAccount && slot.root?.ready && slot.actualAccount)), viewport: slot.profile.viewport,
       controller: slot.gate.controller, automation_active: includeManagedAccount ? Boolean(slot.automationActive) : undefined,
+      automation_page_id: includeManagedAccount && slot.automationActive ? slot.automationPageId : undefined,
       pages: [...slot.pages.values()].map((page) => page.state())
     }
   }
@@ -251,6 +253,8 @@ export class Slots {
     const caps = extensionCapabilities(loaded.manifest as Record<string, unknown> | undefined)
     return {
       session: current.slot.browserSession,
+      targetWebContentsId: current.page.contents.id,
+      slotWebContentsIds: [...current.slot.pages.values()].map((item) => item.contents.id),
       popupUrl: caps.popup ? `chrome-extension://${loaded.id}/${caps.popup}` : undefined,
       optionsUrl: caps.options ? `chrome-extension://${loaded.id}/${caps.options}` : undefined
     }
@@ -606,11 +610,13 @@ export class Slots {
       }
       if (intent === 'read-existing-receipt') return run(page, slot.diagnostics)
       slot.automationActive = true
+      slot.automationPageId = page.id
       this.change()
       try {
         return await run(page, slot.diagnostics)
       } finally {
         slot.automationActive = false
+        slot.automationPageId = undefined
         this.change()
       }
     })

@@ -30,6 +30,7 @@ export type PageState = {
   opener_id: string | null
   url: string
   title: string
+  favicon?: string
   ready: boolean
 }
 export type WosAuthenticationIssue = 'password_expired' | 'account_locked' | 'account_disabled' | 'invalid_credentials' | 'duplicate_login'
@@ -50,6 +51,7 @@ export type SlotState = {
   viewport: Viewport
   controller: Controller
   automation_active?: boolean
+  automation_page_id?: string
   pages: PageState[]
 }
 export type WosConfigAccess = 'waiting' | 'permission_required'

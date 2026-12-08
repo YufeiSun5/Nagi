@@ -97,6 +97,9 @@ export class Page {
   private inputSurfaceRevision = -1
   private parkedCaptures = 0
   private parkedOpacity = 1
+  private faviconUrl?: string
+  private faviconDataUrl?: string
+  private faviconFetchId = 0
   private readonly requestIds = new Map<string, { url: string; method?: string; headers?: Record<string, string>; frame_id?: string; postData?: string; loaderId?: string;
     raw: string; session?: string }>()
   private readonly knownResponses = new Map<string, { raw: string; session?: string }>()
@@ -192,12 +195,48 @@ export class Page {
       if (!allowedUrl(typeof url === 'string' ? url : event.url)) event.preventDefault()
     })
     this.contents.on('page-title-updated', this.update)
+    this.contents.on('page-favicon-updated', (_event, favicons) => {
+      if (this.closing || this.contents.isDestroyed()) return
+      const candidate = favicons.find((href) => /^https?:\/\//i.test(href) || /^data:image\/(png|jpeg|jpg|webp|gif|x-icon|vnd\.microsoft\.icon);base64,/i.test(href))
+      if (!candidate || candidate === this.faviconUrl) return
+      this.faviconUrl = candidate
+      if (candidate.startsWith('data:image/')) {
+        if (candidate.length <= 48_000) {
+          this.faviconDataUrl = candidate
+          this.update()
+        }
+        return
+      }
+      const fetchId = ++this.faviconFetchId
+      void this.contents.session.fetch(candidate, { signal: AbortSignal.timeout(3000) })
+        .then(async (res) => {
+          if (!res.ok) return null
+          const buf = Buffer.from(await res.arrayBuffer())
+          if (buf.length === 0 || buf.length > 262_144) return null
+          const img = nativeImage.createFromBuffer(buf)
+          if (img.isEmpty()) return null
+          const size = img.getSize()
+          const resized = size.width > 32 || size.height > 32 ? img.resize({ width: 32, height: 32, quality: 'good' }) : img
+          return resized.toDataURL()
+        })
+        .then((dataUrl) => {
+          if (!dataUrl || this.closing || this.contents.isDestroyed() || this.faviconFetchId !== fetchId) return
+          if (this.faviconDataUrl !== dataUrl) {
+            this.faviconDataUrl = dataUrl
+            this.update()
+          }
+        })
+        .catch(() => {})
+    })
     this.contents.on('did-start-navigation', (event) => {
       this.navigationRevision++
       if (event.isMainFrame) this.rootNavigationRevision++
       if (event.isMainFrame && !event.isSameDocument) {
         this.ready = false
         this.surfaceRevision++
+        this.faviconUrl = undefined
+        this.faviconDataUrl = undefined
+        this.faviconFetchId++
       }
       this.update()
     })
@@ -689,7 +728,15 @@ export class Page {
   get controlSurfaceRevision() { return this.surfaceRevision }
 
   state(): PageState {
-    return { page_id: this.id, opener_id: this.openerId, url: this.url, title: this.title, ready: this.ready, site_notice: this.siteNotice }
+    return {
+      page_id: this.id,
+      opener_id: this.openerId,
+      url: this.url,
+      title: this.title,
+      ...(this.faviconDataUrl ? { favicon: this.faviconDataUrl } : {}),
+      ready: this.ready,
+      site_notice: this.siteNotice
+    }
   }
 
   mount(desk: BaseWindow) {

@@ -129,10 +129,15 @@
   --action-takeover-hover-text: #111215;
   --action-takeover-hover-shadow: 0 8px 18px rgb(0 0 0 / 0.36), inset 0 1px 0 #ffffff;
 
-  --shell-bg: #121419;
-  --shell-toolbar-bg: #15181e;
-  --tab-active-bg: rgb(255 255 255 / 0.09);
-  --tab-active-border: rgb(255 255 255 / 0.09);
+  --shell-bg: #0e1116;
+  --shell-toolbar-bg: #171b23;
+  --tab-inactive-bg: rgb(255 255 255 / 0.035);
+  --tab-inactive-border: rgb(255 255 255 / 0.075);
+  --tab-active-bg: linear-gradient(180deg, #333c50 0%, #272f40 100%);
+  --tab-active-border: rgb(255 255 255 / 0.28);
+  --tab-active-shadow: 0 2px 10px rgb(0 0 0 / 0.42), inset 0 1px 0 rgb(255 255 255 / 0.18);
+  --sb-thumb: rgb(255 255 255 / 0.2);
+  --sb-thumb-hover: rgb(255 255 255 / 0.4);
   --address-bg: rgb(255 255 255 / 0.05);
   --address-hover-bg: rgb(255 255 255 / 0.075);
   --address-edit-bg: #0c0d10;
@@ -266,10 +271,15 @@
   --action-takeover-hover-text: #ffffff;
   --action-takeover-hover-shadow: 0 8px 18px rgb(17 18 21 / 0.22), inset 0 1px 0 rgb(255 255 255 / 0.18);
 
-  --shell-bg: #eceef2;
+  --shell-bg: #dfe4ee;
   --shell-toolbar-bg: #f8f9fb;
+  --tab-inactive-bg: rgb(255 255 255 / 0.48);
+  --tab-inactive-border: rgb(15 23 42 / 0.09);
   --tab-active-bg: #ffffff;
-  --tab-active-border: rgb(15 23 42 / 0.08);
+  --tab-active-border: rgb(15 23 42 / 0.24);
+  --tab-active-shadow: 0 2px 8px rgb(15 23 42 / 0.13), inset 0 1px 0 rgb(255 255 255 / 0.9);
+  --sb-thumb: rgb(15 23 42 / 0.2);
+  --sb-thumb-hover: rgb(15 23 42 / 0.4);
   --address-bg: #eceef2;
   --address-hover-bg: #e5e8ee;
   --address-edit-bg: #ffffff;
@@ -296,6 +306,34 @@
 /* ── Base Reset & Typography ────────────────────────────────────────────── */
 
 * { box-sizing: border-box; }
+
+/* Unified sleek overlay scrollbars across the entire NAGI desktop UI */
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--sb-thumb);
+  border-radius: 999px;
+  border: 2.5px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--sb-thumb-hover);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
 
 body {
   margin: 0;
@@ -738,7 +776,15 @@ body:has(.overview) { min-width: 0; }
 .overview {
   width: 100%;
   max-width: 100%;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   container-type: inline-size;
+}
+
+.overview > .bar {
+  flex: none;
 }
 
 @container (max-width: 430px) {
@@ -750,6 +796,11 @@ body:has(.overview) { min-width: 0; }
 }
 
 .desk {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
   margin: 0 auto;
   max-width: 1440px;
   padding: 26px 28px 34px;
@@ -1773,31 +1824,61 @@ button.danger-button:hover:not(:disabled) {
   border: 1px solid var(--hairline);
 }
 
+.tab-count-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid var(--tab-inactive-border);
+  background: var(--tab-inactive-bg);
+  color: var(--text-soft);
+  font-size: 11.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  -webkit-app-region: no-drag;
+}
+
+.tab-count-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--hairline-strong);
+  color: var(--text);
+}
+
 .tab-strip {
   display: flex;
   align-items: center;
-  gap: 4px;
+  flex: 1 1 auto;
+  gap: 6px;
   min-width: 0;
+  height: 100%;
+  padding-inline: 2px;
   overflow: auto hidden;
   scrollbar-width: none;
 }
+.tab-strip::-webkit-scrollbar { display: none; }
 
 .browser-tab {
+  position: relative;
   display: flex;
   align-items: center;
-  flex: 0 1 auto;
-  min-width: 78px;
-  max-width: 230px;
-  height: 28px;
+  flex: 1 1 0;
+  min-width: 96px;
+  max-width: 232px;
+  height: 30px;
   color: var(--muted);
-  border: 1px solid transparent;
+  background: var(--tab-inactive-bg);
+  border: 1px solid var(--tab-inactive-border);
   border-radius: 8px;
-  padding-right: 3px;
-  transition: background-color 140ms var(--ease), color 140ms var(--ease);
+  padding-right: 4px;
+  transition: background 150ms var(--ease), border-color 150ms var(--ease), color 150ms var(--ease), box-shadow 150ms var(--ease);
 }
 
 .browser-tab:hover:not([data-selected]) {
-  background: var(--surface-subtle);
+  background: var(--surface-hover);
+  border-color: var(--hairline-strong);
   color: var(--text-soft);
 }
 
@@ -1814,8 +1895,9 @@ button.danger-button:hover:not(:disabled) {
   min-width: 0;
   height: 100%;
   gap: 7px;
-  padding: 0 5px 0 10px;
+  padding: 0 4px 0 10px;
   font-size: 12px;
+  font-weight: 500;
 }
 
 .tab-label span {
@@ -1826,35 +1908,155 @@ button.danger-button:hover:not(:disabled) {
 }
 
 .tab-label svg {
-  width: 13px;
-  height: 13px;
-  opacity: 0.65;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  opacity: 0.62;
+}
+
+.tab-favicon {
+  width: 15px;
+  height: 15px;
+  border-radius: 3.5px;
+  object-fit: contain;
+  flex: none;
+  opacity: 0.76;
+}
+
+.browser-tab:hover:not([data-selected]) .tab-favicon,
+.browser-tab[data-selected] .tab-favicon {
+  opacity: 1;
 }
 
 .browser-tab[data-selected] {
   color: var(--text);
   background: var(--tab-active-bg);
   border-color: var(--tab-active-border);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+  box-shadow: var(--tab-active-shadow);
 }
 
-.browser-tab[data-selected] .tab-label svg { opacity: 0.85; color: var(--text-soft); }
+.browser-tab[data-selected] .tab-label {
+  font-weight: 620;
+}
+
+.browser-tab[data-selected] .tab-label svg { opacity: 0.9; color: var(--text); }
 
 .tab-close {
   justify-content: center;
-  flex: 0 0 20px;
-  height: 20px;
+  flex: none;
+  width: 0;
+  height: 18px;
   padding: 0;
   border-radius: 5px;
-  opacity: 0.35;
+  opacity: 0;
+  overflow: hidden;
+  transition: width 120ms var(--ease), opacity 120ms ease, background 120ms ease, color 120ms ease;
 }
 
 .browser-tab[data-selected] .tab-close,
-.browser-tab:hover .tab-close { opacity: 0.65; }
+.browser-tab:hover .tab-close,
+.browser-tab:focus-within .tab-close {
+  width: 18px;
+  opacity: 0.72;
+}
 
 .tab-close svg { width: 12px; height: 12px; }
 .tab-close:hover, .tab-close:focus-visible { color: var(--text); opacity: 1; background: var(--surface-hover); }
 .tab-strip .new-tab-btn { flex-shrink: 0; }
+
+/* Full-Perimeter Liquid Flame Ribbon on AI-automated tab ONLY (no interior tint) */
+.tab-ai-flame {
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.65px;
+  pointer-events: none;
+  z-index: 4;
+  overflow: hidden;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.tab-ai-flame-halo {
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  padding: 2.5px;
+  pointer-events: none;
+  z-index: 3;
+  overflow: visible;
+  filter: blur(4px);
+  opacity: 0.42;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.flame-orb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 999px;
+  offset-path: inset(0 round 8px);
+  offset-rotate: 0deg;
+  offset-anchor: center;
+  animation: nagi-tab-flame-orbit 3s linear infinite;
+  will-change: offset-distance;
+}
+
+.flame-orb.o0 {
+  width: 24px; height: 24px;
+  background: radial-gradient(circle, var(--control-mote-core) 0%, var(--control-spark) 38%, transparent 72%);
+  animation-delay: -0.45s;
+}
+.flame-orb.o1 {
+  width: 26px; height: 26px;
+  background: radial-gradient(circle, var(--control-spark) 0%, var(--control-glow-mid) 40%, transparent 74%);
+  animation-delay: -0.375s;
+}
+.flame-orb.o2 {
+  width: 26px; height: 26px;
+  background: radial-gradient(circle, var(--control-glow-mid) 0%, var(--control-edge) 42%, transparent 75%);
+  animation-delay: -0.30s;
+}
+.flame-orb.o3 {
+  width: 26px; height: 26px;
+  background: radial-gradient(circle, var(--control-edge) 0%, color-mix(in srgb, var(--control-deep) 78%, transparent) 44%, transparent 76%);
+  opacity: 0.86;
+  animation-delay: -0.225s;
+}
+.flame-orb.o4 {
+  width: 24px; height: 24px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--control-edge) 70%, transparent) 0%, color-mix(in srgb, var(--control-deep) 52%, transparent) 45%, transparent 76%);
+  opacity: 0.65;
+  animation-delay: -0.15s;
+}
+.flame-orb.o5 {
+  width: 22px; height: 22px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--control-deep) 65%, transparent) 0%, transparent 74%);
+  opacity: 0.45;
+  animation-delay: -0.075s;
+}
+
+@keyframes nagi-tab-flame-orbit {
+  from { offset-distance: 100%; }
+  to   { offset-distance: 0%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flame-orb { animation: none; }
+}
 
 .browser-toolbar {
   height: 48px;

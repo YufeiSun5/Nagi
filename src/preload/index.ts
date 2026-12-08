@@ -70,6 +70,7 @@ const desktop: Desktop = {
   closeSeat: () => ipcRenderer.invoke('desk:close-seat'),
   openBlankTab: (slotId, pageId, area) => ipcRenderer.invoke('desk:open-blank-tab', slotId, pageId, area),
   closeTab: (slotId, pageId) => ipcRenderer.invoke('desk:close-tab', slotId, pageId),
+  tabMenu: (slotId, pageId, x, y) => ipcRenderer.invoke('desk:tab-menu', slotId, pageId, x, y),
   extensionMenu: (slotId, pageId, extensionId) => ipcRenderer.invoke('desk:extension-menu', slotId, pageId, extensionId),
   openExtensionsPopover: (slotId, pageId, anchorX) =>
     ipcRenderer.invoke('desk:open-extensions-popover', slotId, pageId, anchorX),

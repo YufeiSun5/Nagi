@@ -160,6 +160,7 @@ export interface Desktop {
   openSeat(slotId: string, pageId: string, takeover: boolean): Promise<void>
   closeSeat(): Promise<void>
   closeTab(slotId: string, pageId: string): Promise<string | null>
+  tabMenu(slotId: string, pageId: string, x?: number, y?: number): Promise<string | null>
   openBlankTab(slotId: string, pageId: string, area: Area): Promise<void>
   extensionMenu(slotId: string, pageId: string, extensionId?: string): Promise<void>
   openExtensionsPopover(slotId: string, pageId: string, anchorX?: number): Promise<void>

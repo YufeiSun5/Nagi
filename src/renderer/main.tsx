@@ -1680,6 +1680,7 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
   const [loadedExtensions, setLoadedExtensions] = useState<BrowserExtension[]>([])
   const [downloads, setDownloads] = useState<DownloadInfo[]>([])
   const takeoverBtnRef = useRef<HTMLButtonElement>(null)
+  const tabStripRef = useRef<HTMLDivElement>(null)
   const isBlank = !page.url || page.url === 'about:blank'
   const activeEditing = editing !== undefined ? editing : (active && isBlank && !dismissedBlank ? '' : undefined)
   useEffect(() => {
@@ -1747,16 +1748,58 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
     <Icon name={viewportMode === 'adaptive' ? 'adaptive' : 'fixedFrame'} />
   </button>
 
+  const openTabMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    run(async () => {
+      const chosen = await window.nagi.tabMenu(slot.slot_id, page.page_id, Math.round(rect.left), Math.round(rect.bottom + 4))
+      if (chosen && chosen !== page.page_id) onChoose(chosen)
+    })
+  }
+
   return <header className="browser-shell" data-mode={active ? 'human' : 'view'} data-owner={slot.personal ? 'personal' : 'ai'}>
     <div className="page-tabs drag-region" aria-label={active ? '接管标签' : '查看标签'}>
-      <div className="tab-strip">
+      <button type="button" className="tab-count-btn" aria-label={`已打开 ${slot.pages.length} 个标签页`}
+        title={`已打开 ${slot.pages.length} 个标签页 · 点击快速切换`} onClick={openTabMenu}>
+        <span>{slot.pages.length}</span>
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      <div className="tab-strip" ref={tabStripRef} onWheel={(event) => {
+        const el = tabStripRef.current
+        if (!el || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+        if (el.scrollWidth > el.clientWidth) {
+          el.scrollLeft += event.deltaY
+          event.preventDefault()
+        }
+      }}>
         {slot.pages.map((item, index) => {
           const selected = item.page_id === page.page_id
+          const aiActive = Boolean(slot.automation_active && slot.automation_page_id === item.page_id)
           const title = item.url === 'about:blank' ? '空白页' : item.title || (!item.url ? '空白页' : index ? '预览' : '主页面')
-          return <div key={item.page_id} className="browser-tab" data-selected={selected || undefined}>
+          return <div key={item.page_id} className="browser-tab"
+            data-selected={selected || undefined}
+            data-ai={aiActive || undefined}
+            onAuxClick={(event) => {
+              if (event.button === 1) {
+                event.preventDefault()
+                onCloseTab(item.page_id)
+              }
+            }}>
+            {aiActive && <>
+              <span className="tab-ai-flame-halo" aria-hidden="true">
+                <span className="flame-orb o5" /><span className="flame-orb o4" /><span className="flame-orb o3" />
+                <span className="flame-orb o2" /><span className="flame-orb o1" /><span className="flame-orb o0" />
+              </span>
+              <span className="tab-ai-flame" aria-hidden="true">
+                <span className="flame-orb o5" /><span className="flame-orb o4" /><span className="flame-orb o3" />
+                <span className="flame-orb o2" /><span className="flame-orb o1" /><span className="flame-orb o0" />
+              </span>
+            </>}
             <button type="button" className="tab-label" aria-pressed={selected} disabled={!item.ready}
-              title={title} onClick={() => onChoose(item.page_id)}>
-              <Icon name="globe" /><span>{title}</span>
+              title={aiActive ? `${title}（AI 自动化中）` : title} onClick={() => onChoose(item.page_id)}>
+              {item.favicon ? <img className="tab-favicon" src={item.favicon} alt="" draggable={false} /> : <Icon name="globe" />}
+              <span>{title}</span>
             </button>
             <button type="button" className="tab-close" title="关闭标签页" aria-label={`关闭标签页：${title}`}
               onClick={() => onCloseTab(item.page_id)}><Icon name="close" /></button>

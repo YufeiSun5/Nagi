@@ -14,6 +14,7 @@ import { trustedWosLoginPath, wosAssignmentSource } from '../sites/wos-login'
 import { wosConfigReader } from '../sites/wos-config-access'
 import { setInvariantCacheDir } from '../sites/wos-page-assembly-assets'
 import { DownloadManager, type DownloadRecord } from './downloads'
+import { attachExtensionPopupBridge, fitExtensionPopupBounds } from './extension-popup'
 import { discoverChromeExtensions, ExtensionStore, type InstalledExtension } from './extensions'
 import { listWorkflowPlugins, workflowDirectory } from './workflow-plugins'
 import { PackRegistry, packArchiveFilename, toolDisableRuleSchema } from '../packs/registry'
@@ -42,6 +43,13 @@ function displayMode(argv: string[]) {
 let windowMode = displayMode(process.argv)
 // 原理：覆盖 Chromium 的目录参数再取锁，开发入口和复制包也只能向同一个桌面转发。
 if (macPolicy) app.commandLine.removeSwitch('user-data-dir')
+if (process.platform === 'win32') {
+  const existing = app.commandLine.getSwitchValue('enable-features')
+  const features = new Set(existing ? existing.split(',').filter(Boolean) : [])
+  features.add('OverlayScrollbar')
+  features.add('FluentOverlayScrollbar')
+  app.commandLine.appendSwitch('enable-features', [...features].join(','))
+}
 const directory = macPolicy?.directory ?? isolated ?? join(app.getPath('appData'), app.getName())
 app.setPath('userData', directory)
 app.setPath('sessionData', directory)
@@ -928,8 +936,8 @@ async function run() {
       return
     }
     const hostBounds = host.getContentBounds()
-    const width = 400
-    const height = 560
+    const width = 340
+    const height = 460
     const desiredRight = anchorX !== undefined ? hostBounds.x + Math.round(anchorX) : hostBounds.x + hostBounds.width - 14
     const x = Math.max(hostBounds.x + 8, Math.min(desiredRight - width, hostBounds.x + hostBounds.width - width - 8))
     const y = hostBounds.y + browserToolbarHeight + 4
@@ -939,8 +947,8 @@ async function run() {
       height,
       x,
       y,
-      minWidth: 300,
-      minHeight: 240,
+      minWidth: 280,
+      minHeight: 180,
       maxWidth: 640,
       maxHeight: 760,
       frame: false,
@@ -963,6 +971,7 @@ async function run() {
       }
     })
     extensionPopups.set(host, { window: popup, extensionId })
+    const fitTimers: ReturnType<typeof setTimeout>[] = []
     popup.webContents.setWindowOpenHandler(({ url }) => {
       closeExtensionPopup(host)
       if (webUrl.safeParse(url).success) {
@@ -980,17 +989,28 @@ async function run() {
       closeExtensionPopup(host)
     })
     popup.on('closed', () => {
+      for (const timer of fitTimers) clearTimeout(timer)
       if (extensionPopups.get(host)?.window === popup) extensionPopups.delete(host)
     })
     try {
+      await attachExtensionPopupBridge(popup.webContents, {
+        popupWebContentsId: popup.webContents.id,
+        targetWebContentsId: target.targetWebContentsId,
+        slotWebContentsIds: target.slotWebContentsIds
+      })
       await popup.loadURL(target.popupUrl)
     } catch (error) {
       closeExtensionPopup(host)
       throw error
     }
     if (!popup.isDestroyed() && !host.isDestroyed()) {
+      await fitExtensionPopupBounds(popup, host, desiredRight, y)
       popup.show()
       popup.focus()
+      fitTimers.push(
+        setTimeout(() => void fitExtensionPopupBounds(popup, host, desiredRight, y), 180),
+        setTimeout(() => void fitExtensionPopupBounds(popup, host, desiredRight, y), 500)
+      )
     }
   }
 
@@ -1135,6 +1155,39 @@ async function run() {
       window.focus()
       window.webContents.send('desk:open-settings', section)
     }
+  })
+  handle('tab-menu', (host, slot, page, rawX, rawY) => {
+    const target = targetFor(host, slot, page)
+    const snap = service.snapshot(true, host)
+    const slotState = snap.slots.find((item) => item.slot_id === target.slot_id)
+    if (!slotState || slotState.pages.length === 0) return null
+    const x = z.number().finite().optional().parse(rawX)
+    const y = z.number().finite().optional().parse(rawY)
+    return new Promise<string | null>((resolveChoice) => {
+      let settled = false
+      const done = (value: string | null) => {
+        if (!settled) { settled = true; resolveChoice(value) }
+      }
+      const items: Electron.MenuItemConstructorOptions[] = slotState.pages.map((item, idx) => {
+        const rawTitle = item.url === 'about:blank' ? '空白页' : item.title || (!item.url ? '空白页' : idx ? '预览' : '主页面')
+        const clipped = rawTitle.length > 36 ? rawTitle.slice(0, 35) + '…' : rawTitle
+        const isAi = Boolean(slotState.automation_active && slotState.automation_page_id === item.page_id)
+        const label = `${String(idx + 1).padStart(2, '0')} · ${clipped}${isAi ? '  [AI 自动化中]' : ''}`
+        return {
+          label,
+          type: 'checkbox',
+          checked: item.page_id === target.page_id,
+          enabled: item.ready,
+          click: () => done(item.page_id)
+        }
+      })
+      const menu = Menu.buildFromTemplate(items)
+      menu.popup({
+        window: host,
+        ...(x !== undefined && y !== undefined ? { x: Math.round(x), y: Math.round(y) } : {}),
+        callback: () => done(null)
+      })
+    })
   })
   handle('extension-menu', (host, slot, page, rawExtensionId) => {
     const target = targetFor(host, slot, page)

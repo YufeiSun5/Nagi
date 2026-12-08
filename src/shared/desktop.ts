@@ -1,6 +1,7 @@
 import type { Area, Connection, DeskState, SlotState, StartRequest } from './contracts'
 import type { PackShareTransportStatus, PackSummary, ToolDisableRule } from '../packs/types'
 import type { LanRole, LanShareState } from '../packs/types'
+import type { PackArchiveImport, PackArchivePreview } from '../packs/product'
 
 export type { PackShareTransportStatus, PackSummary, ToolDisableRule }
 
@@ -144,6 +145,14 @@ export interface Desktop {
   uninstallCapabilityPack(id: string): Promise<PackSummary[]>
   importCapabilityPack(): Promise<PackSummary | null>
   exportCapabilityPack(id: string): Promise<{ path: string; sha256: string; packId: string; version: string } | null>
+  exportProduct(productId: string, packIds: string[]): Promise<{ path: string } | null>
+  previewProductImport(): Promise<{ ticket: string; preview: PackArchivePreview } | null>
+  confirmProductImport(ticket: string, activatePackIds?: string[]): Promise<PackArchiveImport & { counted?: boolean }>
+  cancelProductImport(ticket: string): Promise<void>
+  shareProduct(productId: string, packIds: string[]): Promise<LanShareState>
+  previewLanProduct(offerId: string, code: string): Promise<{ ticket: string; preview: PackArchivePreview }>
+  toolNotes(): Promise<Record<string, string>>
+  setToolNote(toolName: string, note: string): Promise<Record<string, string>>
   openPacksDirectory(): Promise<void>
   installedExtensions(): Promise<InstalledExtensionInfo[]>
   pickAndInstallExtension(): Promise<InstalledExtensionInfo | null>

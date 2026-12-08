@@ -2,6 +2,7 @@
 
 | 工作 | 状态 | 下一步 | 证据 |
 | --- | --- | --- | --- |
+| 产品选包分享与能力注释 | done | Windows 本机已安装 0.1.13。设置支持按产品选包、导出与局域网预览合并。注释随成员分享，接收方本地文字优先。开发席位与运行页已恢复。 | [双实例验收](test-results/product-pack-sharing/checks.json) · [产品归档回归](tests/unit/product-archives.test.ts) |
 | 桌面窗口体验与 macOS 启动 | 新版已装，继续实站复测 | 六项已实现。正式版已恢复原卡比例并核对左栏与右侧查看等高贴边；其他实机验证见逐项清单。临时测试包触发误报的路径已修复；分发包首次打开和升级另验。 | [需求与复测记录](.ai/docs/desktop-window-acceptance.md) |
 | WOS 前后端编辑器工作流工具 | partial | 两个工具已接入正式静航，实站只读与本地完整事务分别验收。前端写入需登记本轮修订，后端需新一轮可用保存事务与同对象编译授权。 | [实测与资源回收](test-results/wos-editor-speed/acceptance.md) |
 | 工作流工具权限与个人扩展起始页 | done | 正式桥已迁移，列表刷新显示两个工具。已更新正式应用，将 iTab 设为个人浏览起始页并退出重开，页面、搜索框和组件均可见。 | [浏览回归](test-results/nagi-personal-start/checks.json) · [已装 Codex 桥](test-results/nagi-workflow-path/installed.json) |

@@ -83,6 +83,7 @@ app.whenReady().then(async () => {
   }
   globalThis.desktopFixture = {
     host, calls,
+    setReply: (name, value) => { replies[name] = value },
     workArea: () => screen.getDisplayMatching(host.getBounds()).workArea,
     setState: (value) => {
       state = value

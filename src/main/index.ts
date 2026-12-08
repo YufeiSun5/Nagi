@@ -19,6 +19,8 @@ import { discoverChromeExtensions, ExtensionStore, type InstalledExtension } fro
 import { listWorkflowPlugins, workflowDirectory } from './workflow-plugins'
 import { PackRegistry, packArchiveFilename, toolDisableRuleSchema } from '../packs/registry'
 import { PACK_SHARE_TRANSPORTS } from '../packs/types'
+import { ProductImports } from './product-imports'
+import { noteToolName, noteText } from '../packs/tool-notes'
 import { LanPackShare } from '../packs/lan-share'
 import { ReleaseUpdate } from './release-update'
 import { spawn } from 'node:child_process'
@@ -432,6 +434,8 @@ async function run() {
 
   const packs = new PackRegistry(directory)
   await packs.initialize()
+  const productImports = new ProductImports(packs,app.getPath('temp'))
+  app.once('before-quit',() => { void productImports.close() })
   const lan = new LanPackShare(directory, packs)
   await lan.initialize()
   app.once('before-quit', () => lan.stop())
@@ -619,6 +623,33 @@ async function run() {
     overviewOnly(host)
     pendingInstaller = await updater.prepare(z.string().regex(/^\d+\.\d+\.\d+$/).parse(version))
     app.quit()
+  })
+  const productKey = z.string().regex(/^[a-z0-9][a-z0-9._-]*$/).max(64)
+  const selectedPacks = z.array(productKey).nonempty()
+  handle('tool-notes',host => { overviewOnly(host); return packs.notes.list() })
+  handle('set-tool-note',(host,name,note) => { overviewOnly(host); return packs.setToolNote(noteToolName.parse(name),noteText.parse(note)) })
+  handle('export-product',async (host,rawId,rawSelection) => {
+    overviewOnly(host)
+    const id = productKey.parse(rawId), ids = selectedPacks.parse(rawSelection)
+    const picked = await dialog.showSaveDialog(host,{defaultPath:id+'.nagi-product',filters:[{name:'Nagi Product',extensions:['nagi-product']}]})
+    if (picked.canceled || !picked.filePath) return null
+    return packs.exportProductArchive(id,ids,picked.filePath)
+  })
+  handle('preview-product-import',async host => {
+    overviewOnly(host)
+    const choice = await dialog.showOpenDialog(host,{properties:['openFile'],filters:[{name:'Nagi',extensions:['nagi-product','nagi-pack','tgz','gz']}]})
+    return choice.canceled || !choice.filePaths[0] ? null : productImports.stage(choice.filePaths[0])
+  })
+  handle('confirm-product-import',(host,ticket,activatePackIds) => {
+    overviewOnly(host)
+    return productImports.confirm(z.uuid().parse(ticket),z.array(productKey).optional().parse(activatePackIds))
+  })
+  handle('cancel-product-import',(host,ticket) => { overviewOnly(host); return productImports.cancel(z.uuid().parse(ticket)) })
+  handle('share-product',(host,id,ids) => { overviewOnly(host); return lan.configure('sender',productKey.parse(id),selectedPacks.parse(ids)) })
+  handle('preview-lan-product',(host,id,code) => {
+    overviewOnly(host)
+    return lan.previewProduct(z.uuid().parse(id),z.string().regex(/^\d{4}$/).parse(code),
+      (path,productId,acknowledge) => productImports.stage(path,{productId,acknowledge}))
   })
   handle('lan-share', host => { overviewOnly(host); return lan.state() })
   handle('set-lan-share', (host, role, id) => {

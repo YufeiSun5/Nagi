@@ -6,7 +6,10 @@ import { browserFrameInset, browserToolbarHeight, type BrowserAction, type Brows
 import { overviewDefaultWidth, overviewSettingsWidth } from '../shared/overview-layout'
 import './style.css'
 import { dictionaries, htmlLang, LanguageContext, useI18n } from './i18n'
+import { productForPack } from '../packs/product'
 import { LanPackSharing } from './LanPackSharing'
+import { PackImportReview, type PendingPackImport } from './PackProductTransfer'
+import { ToolNoteEditor } from './ToolNoteEditor'
 import { SoftwareUpdate, UpdateCheck, useSoftwareUpdate } from './SoftwareUpdate'
 
 const blank: DeskState = { slots: [], profiles: [], takeover: null }
@@ -441,6 +444,20 @@ function WorkflowSettings() {
   const [packState, setPackState] = useState<{ directory: string; platforms: string[]; packs: PackSummary[]; transports: PackShareTransportStatus[] }>()
   const [expandedPack, setExpandedPack] = useState<string | null>(null)
   const [toolFilter, setToolFilter] = useState('')
+  const [notes, setNotes] = useState<Record<string, string>>({})
+  const [notesIssue, setNotesIssue] = useState('')
+  const [review, setReview] = useState<PendingPackImport | null>(null)
+  const [reviewIssue, setReviewIssue] = useState('')
+  const [reviewBusy, setReviewBusy] = useState(false)
+  const currentTicket = useRef<string | null>(null)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      if (currentTicket.current) void window.nagi.cancelProductImport(currentTicket.current).catch(() => {})
+    }
+  }, [])
   const [refresh, setRefresh] = useState(0)
   const [busy, setBusy] = useState(true)
   const [issue, setIssue] = useState('')
@@ -454,26 +471,64 @@ function WorkflowSettings() {
     }).catch((error: Error) => {
       if (current) setIssue(error.message.replace(/^.*?Error: /, ''))
     }).finally(() => { if (current) setBusy(false) })
+    setNotesIssue('')
+    void window.nagi.toolNotes().then(next => {
+      if (current) setNotes(next)
+    }).catch(() => { if (current) setNotesIssue(t.packToolNoteLoadFailed) })
     return () => { current = false }
-  }, [refresh])
+  }, [refresh, t.packToolNoteLoadFailed])
+
+  function reviewImport(preview: PendingPackImport) {
+    if (!mounted.current || currentTicket.current) {
+      void window.nagi.cancelProductImport(preview.ticket).catch(() => {})
+      return
+    }
+    currentTicket.current = preview.ticket
+    setReviewIssue('')
+    setReview(preview)
+  }
+
+  async function closeReview(confirm: boolean, activatePackIds?: string[]) {
+    const ticket = currentTicket.current
+    if (!ticket || reviewBusy) return
+    setReviewBusy(true); setReviewIssue('')
+    try {
+      if (confirm) {
+        const result = await window.nagi.confirmProductImport(ticket, activatePackIds)
+        const notice = result.toolNotesStatus === 'retry_required' ? t.packImportNotesRetry : t.packImportComplete
+        setNotice(result.counted === false ? notice + ' ' + t.packImportNotCounted : notice)
+        setRefresh(value => value + 1)
+      } else {
+        await window.nagi.cancelProductImport(ticket)
+      }
+      currentTicket.current = null
+      setReview(null)
+    } catch (error) {
+      setReviewIssue((error as Error).message.replace(/^.*?Error: /, ''))
+    } finally { setReviewBusy(false) }
+  }
+
+  async function updateToolNote(toolName: string, value: string) {
+    setNotes(await window.nagi.setToolNote(toolName, value))
+  }
 
   async function onImportPack() {
     setBusy(true); setIssue(''); setNotice('')
     try {
-      const imported = await window.nagi.importCapabilityPack()
-      if (imported) {
-        setNotice(t.packImported(imported.name, imported.version))
-        setRefresh(v => v + 1)
-      }
+      const preview = await window.nagi.previewProductImport()
+      if (preview) reviewImport(preview)
     } catch (error) {
       setIssue((error as Error).message.replace(/^.*?Error: /, ''))
     } finally { setBusy(false) }
   }
 
-  async function onExportPack(id: string) {
+  async function onExportPack(pack: PackSummary) {
     setBusy(true); setIssue(''); setNotice('')
     try {
-      const exported = await window.nagi.exportCapabilityPack(id)
+      const product = productForPack(pack)
+      const exported = product
+        ? await window.nagi.exportProduct(product.id, [pack.id])
+        : await window.nagi.exportCapabilityPack(pack.id)
       if (exported) setNotice(t.packExported(exported.path))
     } catch (error) {
       setIssue((error as Error).message.replace(/^.*?Error: /, ''))
@@ -551,11 +606,12 @@ function WorkflowSettings() {
       </div>
     </div>
     <div className="pref-group">
+      {notesIssue && <p className="drawer-issue pack-note-load-issue" role="alert">{notesIssue}</p>}
       {!!packState?.packs.length && <ul className="pack-list">{packState.packs.map(pack => {
         const isOpen = expandedPack === pack.id
-        const filteredTools = isOpen
-          ? pack.toolPolicies.filter(item => !toolFilter.trim() || item.name.toLowerCase().includes(toolFilter.trim().toLowerCase()))
-          : []
+        const search = toolFilter.trim().toLocaleLowerCase()
+        const filteredTools = isOpen ? pack.toolPolicies.filter(item => !search ||
+          item.name.toLocaleLowerCase().includes(search) || notes[item.name]?.toLocaleLowerCase().includes(search)) : []
         return <li key={pack.id} className="pack-card" data-expanded={isOpen || undefined}>
           <div className="pack-card-head">
             <div className="pack-title-block">
@@ -585,7 +641,7 @@ function WorkflowSettings() {
               <button type="button" className="text-btn" disabled={busy} onClick={() => void onTogglePack(pack, !pack.enabled)}>
                 {pack.enabled ? t.disable : t.enable}
               </button>
-              <button type="button" className="text-btn" disabled={busy} onClick={() => void onExportPack(pack.id)}>
+              <button type="button" className="text-btn" disabled={busy || pack.status === 'unavailable'} onClick={() => void onExportPack(pack)}>
                 {t.packExport}
               </button>
               <button type="button" className="text-btn text-btn-danger" disabled={busy} onClick={() => void onUninstallPack(pack)}>
@@ -610,7 +666,10 @@ function WorkflowSettings() {
                 return <li key={item.name} className="pack-tool-item">
                   <div className="pack-tool-top">
                     <div className="pack-tool-title">
-                      <span className="pack-tool-name">{item.name}</span>
+                      <span className="pack-tool-identifiers">
+                        {notes[item.name] && <strong className="pack-tool-note">{notes[item.name]}</strong>}
+                        <span className="pack-tool-name" data-secondary={!!notes[item.name] || undefined}>{item.name}</span>
+                      </span>
                       {item.customized && <span className="pack-custom-dot" title={t.packCustomized} />}
                     </div>
                     <div className="pack-tool-controls">
@@ -636,6 +695,8 @@ function WorkflowSettings() {
                       </select>
                     </div>
                   </div>
+                  <ToolNoteEditor name={item.name} note={notes[item.name]} disabled={busy}
+                    onSave={value => updateToolNote(item.name, value)} />
                   {item.rule.mode === 'disable_on_platforms' && <div className="pack-platform-row">
                     <span className="pack-filter-label">{t.disablePlatforms}</span>
                     {platforms.map(plat => {
@@ -667,7 +728,9 @@ function WorkflowSettings() {
       })}</ul>}
     </div>
 
-    {packState && <LanPackSharing packs={packState.packs} onInstalled={() => setRefresh(v => v + 1)} />}
+    {packState && <LanPackSharing packs={packState.packs} onInstalled={() => setRefresh(v => v + 1)} onReview={reviewImport} />}
+    {review && <PackImportReview preview={review.preview} busy={reviewBusy} issue={reviewIssue}
+      onCancel={() => void closeReview(false)} onConfirm={ids => void closeReview(true, ids)} />}
     {!!packState?.transports.filter(tItem => tItem.kind !== 'lan-multicast').length && <>
       <div className="pref-heading"><span>{t.packSources}</span></div>
       <div className="pref-group">

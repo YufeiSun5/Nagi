@@ -11,7 +11,8 @@ import type { Slots } from '../slots/service'
 import type { Harness } from '../browser/harness'
 import { observePages, observePagesSchema } from './observe'
 import { SlotLeaseRegistry, type McpAuthScope } from './slot-leases'
-import type { PackRegistry } from '../packs/registry'
+import { packIdSchema, type PackRegistry } from '../packs/registry'
+import { noteToolName, noteText } from '../packs/tool-notes'
 import { PACK_SHARE_TRANSPORTS } from '../packs/types'
 import { actOnState, queryState, resumeState, runStateFlow, stateAction, stateFlow, stateFrame, stateQuery, stateResume } from '../sites/page-state'
 import { SlotError } from '../slots/write-gate'
@@ -55,6 +56,7 @@ const selector = z.string().trim().min(1).max(512)
 const frameId = z.string().min(1).max(128).optional()
 const point = z.object({ x: z.number().nonnegative(), y: z.number().nonnegative() })
 const chromeId = z.string().regex(/^[a-p]{32}$/)
+const packIds = z.array(packIdSchema).refine(ids => new Set(ids).size === ids.length, {message:'Pack IDs must be unique.'})
 
 export type SettingsOperations = {
   snapshot(): unknown
@@ -84,6 +86,7 @@ const nonDestructiveChanges = new Set(['start_slot', 'scroll_page', 'wos_verify_
   'set_nagi_preferences', 'update_browser_extension', 'start_recording', 'stop_recording',
   'issue_slot_lease', 'handover_slot_lease', 'revoke_slot_lease'])
 const scopedForbiddenTools = new Set([
+  'read_capability_tool_notes','set_capability_tool_note',
   'start_slot', 'stop_slot', 'wos_start_leased_slot',
   'issue_slot_lease', 'handover_slot_lease', 'revoke_slot_lease', 'list_slot_leases',
   'get_nagi_settings', 'set_nagi_preferences', 'list_workflow_tools', 'list_capability_packs', 'reload_capability_packs',
@@ -102,6 +105,22 @@ export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOpera
   const scopedDisabled = scope.kind === 'slot'
     ? (packs ? packs.disabledGenericToolsForPlatform(scopedPlatform) : (scopedPlatform === 'wos' ? new Set(['read_request']) : new Set<string>()))
     : new Set<string>()
+  const siteProducts = packs?.sitePackPlatforms() ?? new Map<string,string>()
+  function compatibleWithSeat(id:string,slotId:string) {
+    const product = siteProducts.get(id)
+    const platform = slots.slotPlatform?.(slotId)
+    if (product === 'wos' || product === 'wos45') return platform === 'wos'
+    if (product === 'kf36') {
+      return platform === 'web' && Boolean(slots.snapshot(false).slots.find(seat => seat.slot_id === slotId)?.profile_id?.startsWith('KF36-'))
+    }
+    return true
+  }
+  const allowedSites = scope.kind === 'slot' ? [...siteProducts.keys()].filter(id =>
+    compatibleWithSeat(id,scope.slotId) && (!scope.capabilityPackIds || scope.capabilityPackIds.includes(id))) : undefined
+  let registeringSiteTools = false
+  const selectedWos = scope.kind === 'slot' && scope.capabilityPackIds
+    ? (allowedSites ?? []).filter(id => ['wos','wos45'].includes(siteProducts.get(id) ?? ''))
+    : undefined
   const wosPackEnabled = packs ? packs.isPlatformPackEnabled('wos') : true
   const isWosTool = (toolName: string) => toolName.startsWith('wos_') || toolName === 'inspect_wos_seat'
   function register<T extends z.ZodRawShape>(
@@ -112,7 +131,7 @@ export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOpera
     if (packs && packs.effectiveRuleForTool(name).mode === 'disable_all') return
     if (scope.kind === 'slot') {
       if (scopedForbiddenTools.has(name) || scopedDisabled.has(name)) return
-      if (isWosTool(name) && scopedPlatform !== 'wos') return
+      if (isWosTool(name) && (scopedPlatform !== 'wos' || (!registeringSiteTools && selectedWos && !selectedWos.some(id => packs?.declaredSiteTools(id)?.includes(name) ?? true)))) return
     }
     const annotations = annotationsOverride
       ? { readOnlyHint: Boolean(annotationsOverride.readOnly), destructiveHint: !annotationsOverride.readOnly && !annotationsOverride.nonDestructive }
@@ -227,16 +246,25 @@ export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOpera
         throw new SlotError('slot_not_found', 'Target slot is not running.')
       }
     }
-    register('issue_slot_lease', 'Issue a slot-scoped Bearer token for one running seat so a subagent or peer AI can only access that slot.',
-      z.strictObject({ slot_id: z.uuid(), holder: holderName, ttl_seconds: ttlSeconds, replace: z.boolean().optional() }),
+    const requireActivePackSelection = (slotId:string, ids?: string[]) => {
+      if (ids?.some(id => !compatibleWithSeat(id,slotId))) throw new SlotError('capability_product_mismatch','The selected product does not match this seat.')
+      if (ids?.some(id => id !== 'core' && !packs?.hasActiveSitePack(id))) {
+        throw new SlotError('capability_pack_unavailable', 'Select installed, active capability packs. Core is always available.')
+      }
+    }
+    register('issue_slot_lease', 'Issue a slot-scoped token. Optionally expose only Core and the selected site packs.',
+      z.strictObject({ slot_id: z.uuid(), holder: holderName, ttl_seconds: ttlSeconds, replace: z.boolean().optional(), capability_pack_ids: packIds.optional() }),
       (args) => {
         requireActiveSlot(args.slot_id)
+        requireActivePackSelection(args.slot_id,args.capability_pack_ids)
         return leases.issue(args)
       })
     register('handover_slot_lease', 'Atomically revoke the current holder on a running seat and either mint a fresh token for next_holder or reclaim exclusive control for the master token.',
-      z.strictObject({ slot_id: z.uuid(), next_holder: holderName.nullish(), expected_lease_id: z.uuid().optional(), ttl_seconds: ttlSeconds }),
+      z.strictObject({ slot_id: z.uuid(), next_holder: holderName.nullish(), expected_lease_id: z.uuid().optional(),
+        ttl_seconds: ttlSeconds, capability_pack_ids: packIds.optional() }),
       (args) => {
         requireActiveSlot(args.slot_id)
+        if (args.next_holder) requireActivePackSelection(args.slot_id,args.capability_pack_ids)
         return leases.handover(args)
       })
     register('revoke_slot_lease', 'Revoke the active slot-scoped token for a seat without closing the browser.',
@@ -533,13 +561,24 @@ export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOpera
   register('harness_click', 'Use the installed browser-harness package for one gated CSS-coordinate click.',
     pageTarget.extend(point.shape), (args) => harness.click(slots, args.slot_id, args.page_id, args.x, args.y))
   if (packs) {
-    register('list_capability_packs', 'List preinstalled Core pack and installed capability packs with their tool filter policies and share transport status.',
-      z.strictObject({}), () => ({
-        directory: packs.rootDirectory,
-        platforms: packs.availablePlatforms(),
-        packs: packs.list(),
-        transports: PACK_SHARE_TRANSPORTS
-      }))
+    register('read_capability_tool_notes','Explicitly look up personal capability display names by tool ID or search text.',
+      z.strictObject({tool_name:noteToolName.optional(),query:z.string().trim().max(160).optional()}),async ({tool_name,query}) => {
+        const text = query?.toLocaleLowerCase()
+        return Object.fromEntries(Object.entries(await packs.notes.list()).filter(([id,note]) =>
+          (!tool_name || id === tool_name) && (!text || id.toLocaleLowerCase().includes(text) || note.toLocaleLowerCase().includes(text))))
+      },{readOnly:true})
+    register('set_capability_tool_note','Set a personal capability display name when requested. An empty note clears the display name.',
+      z.strictObject({tool_name:noteToolName,note:noteText}),async ({tool_name,note}) => {
+        const saved = await packs.setToolNote(tool_name,note)
+        return {tool_name,note:saved[tool_name] ?? null}
+      },{nonDestructive:true})
+    register('list_capability_packs', 'List installed packs. catalog_only omits tool lists. pack_ids limits details to the requested packs.',
+      z.strictObject({catalog_only:z.boolean().optional(),pack_ids:packIds.optional()}), ({catalog_only,pack_ids}) => {
+        const matches = packs.list().filter(pack => pack_ids === undefined || pack_ids.includes(pack.id))
+        const visible = catalog_only ? matches.map(({id,name,version,description,kind,platform,status,enabled}) =>
+          ({id,name,version,description,kind,platform,status,enabled})) : matches
+        return {directory:packs.rootDirectory,platforms:packs.availablePlatforms(),packs:visible,transports:PACK_SHARE_TRANSPORTS}
+      })
     register('reload_capability_packs', 'Reload installed capability packs in place. Lists the active versions and verification results. Subsequent MCP requests use the refreshed tools.',
       z.strictObject({}), async () => {
         const start = performance.now()
@@ -547,7 +586,9 @@ export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOpera
         return { elapsed_ms: Math.round(performance.now() - start),
           packs: loaded.map(({ id, version, status, tools, error }) => ({ id, version, status, tools, error })) }
       }, { nonDestructive: true })
-    packs.registerActiveSitePacks({ slots, localWosLogin, SlotError, registerTool: register })
+    registeringSiteTools = true
+    packs.registerActiveSitePacks({ slots, localWosLogin, SlotError, registerTool: register },
+      allowedSites)
   }
   return mcp
 }

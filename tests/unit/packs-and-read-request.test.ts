@@ -115,7 +115,7 @@ test('PackRegistry supports .nagi-pack roundtrip, SHA-256 rollback, read_request
     const fakeSlots = {
       snapshot: () => ({
         slots: [
-          { slot_id: webSlot, platform: 'web', pages: [{ page_id: webPage }] },
+          { slot_id: webSlot, profile_id: 'KF36-fixture', platform: 'web', pages: [{ page_id: webPage }] },
           { slot_id: wosSlot, platform: 'wos', pages: [{ page_id: wosPage }] }
         ],
         profiles: [],
@@ -230,6 +230,80 @@ test('PackRegistry supports .nagi-pack roundtrip, SHA-256 rollback, read_request
       assert.equal(masterToolsWithWosOff.includes('inspect_wos_seat'), false)
       await registry.setEnabled('wos45', true)
       assert.equal(registry.isPlatformPackEnabled('wos'), true)
+
+      const fixtureTools = ['fixture_controls', 'fixture_permissions']
+      for (const name of fixtureTools) {
+        const id = name.replace('_', '-')
+        const dir = join(registry.rootDirectory, id, '1.0.0')
+        await mkdir(dir, {recursive:true})
+        await writeFile(join(dir,'index.mjs'), 'import {z} from ' + JSON.stringify(import.meta.resolve('zod')) +
+          '; export function registerSitePack({registerTool}) { registerTool(' + JSON.stringify(name) +
+          ', "Fixture pack", z.strictObject({slot_id:z.uuid()}), () => ({ok:true})); }')
+        await writeFile(join(dir,'manifest.json'), JSON.stringify({apiVersion:1,id,name,platform:'kf36',version:'1.0.0',entry:'index.mjs',
+          tools:[name],files:await buildPackManifestHashes(dir)}))
+      }
+      await registry.reload()
+      const toolNames = async (token: string) =>
+        ((await mcpRequest(listener.url, token, 'tools/list')).result.tools as Array<{name: string}>).map(tool => tool.name)
+      const resultData = (response: Awaited<ReturnType<typeof mcpRequest>>) =>
+        JSON.parse((response.result.content as Array<{text: string}>)[0].text)
+
+      const notesCall = (name:string,args:Record<string,unknown>) => mcpRequest(listener.url, masterToken,'tools/call',{name,arguments:args})
+      const personal = '仅存在于个人注释中的名称'
+      await notesCall('set_capability_tool_note',{tool_name:'fixture_controls',note:personal})
+      assert.deepEqual(resultData(await notesCall('read_capability_tool_notes',{query:'个人注释'})),{fixture_controls:personal})
+      assert.ok(!JSON.stringify(await mcpRequest(listener.url,masterToken,'tools/list')).includes(personal))
+      assert.ok(!JSON.stringify(await mcpRequest(listener.url,webToken,'tools/list')).includes(personal))
+      const freshRegistry = new PackRegistry(dataDir)
+      assert.equal((await freshRegistry.notes.list()).fixture_controls,personal)
+      await Promise.all([registry.notes.mergeMissing({fixture_controls:'incoming',fixture_permissions:'补充'}),
+        registry.notes.set('fixture_controls',personal)])
+      assert.deepEqual(await registry.notes.list(),{fixture_controls:personal,fixture_permissions:'补充'})
+      await notesCall('set_capability_tool_note',{tool_name:'fixture_controls',note:''})
+      assert.deepEqual(resultData(await notesCall('read_capability_tool_notes',{tool_name:'fixture_controls'})),{})
+      const legacy = await toolNames(webToken)
+      assert.ok(fixtureTools.every(name => legacy.includes(name)))
+      const catalog = resultData(await mcpRequest(listener.url, masterToken, 'tools/call', {
+        name:'list_capability_packs', arguments:{catalog_only:true}
+      }))
+      assert.ok(catalog.packs.some((pack: {id:string}) => pack.id === 'fixture-controls'))
+      assert.ok(catalog.packs.every((pack: object) => !('tools' in pack) && !('toolPolicies' in pack)))
+      const detail = resultData(await mcpRequest(listener.url, masterToken, 'tools/call', {
+        name:'list_capability_packs', arguments:{pack_ids:['fixture-controls']}
+      }))
+      assert.deepEqual(detail.packs.map((pack: {id:string,tools:string[]}) => [pack.id,pack.tools]),
+        [['fixture-controls',['fixture_controls']]])
+
+      const grant = async (ids: string[]) => mcpRequest(listener.url, masterToken, 'tools/call', {
+        name:'issue_slot_lease', arguments:{slot_id:webSlot,holder:'new-web-child',replace:true,capability_pack_ids:ids}
+      })
+      assert.equal(resultData(await grant(['missing-fixture'])).code,'capability_pack_unavailable')
+      assert.deepEqual(await toolNames(webToken),legacy)
+      assert.equal(resultData(await grant(['wos45','fixture-controls'])).code,'capability_product_mismatch')
+      assert.equal((await toolNames(wosToken)).includes('fixture_controls'),false)
+      assert.equal((await toolNames(webToken)).includes('inspect_wos_seat'),false)
+      const wosMix = await mcpRequest(listener.url,masterToken,'tools/call',{name:'issue_slot_lease',
+        arguments:{slot_id:wosSlot,holder:'mix',replace:true,capability_pack_ids:['fixture-permissions']}})
+      assert.equal(resultData(wosMix).code,'capability_product_mismatch')
+      const selected = resultData(await grant(['fixture-controls']))
+      assert.deepEqual(selected.capability_pack_ids,['fixture-controls'])
+      const scoped = await toolNames(selected.token)
+      assert.ok(scoped.includes('list_slots') && scoped.includes('fixture_controls'))
+      assert.ok(!scoped.includes('fixture_permissions') && scoped.length < legacy.length)
+      const call = async (token: string, name: string) =>
+        mcpRequest(listener.url, token, 'tools/call', {name,arguments:{slot_id:webSlot}})
+      assert.deepEqual(resultData(await call(selected.token,'fixture_controls')),{ok:true})
+      assert.ok((await call(selected.token,'fixture_permissions')).result.isError)
+      const inherited = resultData(await mcpRequest(listener.url, masterToken, 'tools/call', {
+        name:'handover_slot_lease', arguments:{slot_id:webSlot,next_holder:'next-web-child',expected_lease_id:selected.lease_id}
+      }))
+      assert.deepEqual(inherited.capability_pack_ids,['fixture-controls'])
+      assert.deepEqual(await toolNames(inherited.token),scoped)
+      await registry.setEnabled('fixture-controls',false)
+      assert.ok(!(await toolNames(inherited.token)).includes('fixture_controls'))
+      const coreOnly = resultData(await grant([]))
+      const coreTools = await toolNames(coreOnly.token)
+      assert.ok(coreTools.includes('list_slots') && fixtureTools.every(name => !coreTools.includes(name)))
     } finally {
       listener.close()
       await cleanup()

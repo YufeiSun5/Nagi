@@ -105,7 +105,9 @@ Run `npm run package:win` to create the per-user installer in `dist\Nagi-Setup-<
 
 For WOS 4.5, the pack manifest lists the host tools it uses. Managed login, leases, and authorized writes also require a compatible WOS host CLI and private login configuration. Check MCP `tools/list` for the tools available on the running instance.
 
-In **设置 → 能力包 → 局域网分享**, select **分享方**, choose an installed pack and start sharing. On the other computer, select **接收方**. Nagi discovers nearby senders automatically. Enter the sender’s four-digit code and choose **接收并安装**. Nagi verifies the transfer and installs the pack directly into the receiver’s list. Discovery uses IPv4 multicast on UDP 47139 and the transfer uses a separate encrypted TCP connection on the same subnet. Nagi stores the successful share count. Sharing is off when Nagi starts.
+In **设置 → 能力包**, choose a product and select one, several, or all of its installed packs. Export a local `.nagi-product` or start a LAN share. On the other computer, select the receiver role, enter the sender’s code, review the packages and confirm the import. Existing single-pack archives remain importable. LAN discovery uses IPv4 multicast on UDP 47139 and a separate encrypted TCP connection on the same subnet.
+
+Set a personal tool name in the capability settings and search by that name or the technical ID. Local exports and LAN shares carry notes for selected tools. Imports keep existing local notes. MCP tool discovery uses technical IDs. The master connection can explicitly call `read_capability_tool_notes` and `set_capability_tool_note`.
 
 Minimize the overview to keep Nagi running in the Windows system tray. Click the tray icon to reopen it. Nagi checks official GitHub releases once at startup. When a newer Windows version is available, the title bar shows an update icon. Open it to read the release notes and choose a version. The newest is expanded first. The **检查更新** button at the bottom of the Settings sidebar is available from every section. Installing verifies the SHA-256 digest before restarting. Versions through 0.1.5 need a one-time manual installation of 0.1.6 or later.
 
@@ -224,7 +226,8 @@ Desktop settings and authenticated MCP tools share the same persistence and live
 
 Delegate individual slots to subagents with least-privilege isolation:
 
-- `issue_slot_lease`: Mints a 256-bit single-slot Bearer token bound to one `slot_id`, `holder`, and optional `ttl_seconds`. Lease holders cannot access other slots or master-level controls.
+- `issue_slot_lease`: Mints a 256-bit single-slot Bearer token bound to one `slot_id`, `holder`, and optional `ttl_seconds`. Use `capability_pack_ids` to expose only Core and selected site-pack tools on that token. Omit it for the existing tool set. An empty array exposes Core without installed site packs. `handover_slot_lease` inherits the existing selection unless the master supplies a new one.
+- To find a pack from the master connection, call `list_capability_packs` with `{"catalog_only":true}`. To inspect just one pack's tools, pass `{"pack_ids":["pack-id"]}`. Query `tools/list` using the issued lease token to get the callable schemas.
 - `handover_slot_lease`: Atomically transfers the slot to `next_holder` (invalidating the previous token and incrementing `generation`), or reclaims control back to the master agent when `next_holder` is omitted.
 - `revoke_slot_lease` / `list_slot_leases`: Immediately revoke or audit active slot leases.
 

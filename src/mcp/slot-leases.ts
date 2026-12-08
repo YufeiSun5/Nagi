@@ -8,6 +8,7 @@ export type SlotScope = {
   leaseId: string
   holder: string
   generation: number
+  capabilityPackIds?: readonly string[]
 }
 export type McpAuthScope = MasterScope | SlotScope
 
@@ -18,6 +19,7 @@ export type SlotLeaseSummary = {
   generation: number
   issued_at: string
   expires_at: string | null
+  capability_pack_ids?: readonly string[]
 }
 
 type StoredLease = SlotLeaseSummary & {
@@ -56,11 +58,12 @@ export class SlotLeaseRegistry {
       holder: entry.holder,
       generation: entry.generation,
       issued_at: entry.issued_at,
-      expires_at: entry.expires_at
+      expires_at: entry.expires_at,
+      ...(entry.capability_pack_ids && { capability_pack_ids: [...entry.capability_pack_ids] })
     }
   }
 
-  private mint(slotId: string, holder: string, ttlSeconds?: number) {
+  private mint(slotId: string, holder: string, ttlSeconds?: number, capabilityPackIds?: readonly string[]) {
     const token = randomBytes(32).toString('hex')
     const generation = (this.generations.get(slotId) ?? 0) + 1
     this.generations.set(slotId, generation)
@@ -74,13 +77,14 @@ export class SlotLeaseRegistry {
       issued_at: new Date(now).toISOString(),
       expires_at: expiresAtMs === null ? null : new Date(expiresAtMs).toISOString(),
       tokenHash: hashToken(token),
-      expiresAtMs
+      expiresAtMs,
+      ...(capabilityPackIds && { capability_pack_ids: [...capabilityPackIds] })
     }
     this.active.set(slotId, entry)
     return { ...this.summary(entry), token }
   }
 
-  issue(input: { slot_id: string; holder: string; ttl_seconds?: number; replace?: boolean }) {
+  issue(input: { slot_id: string; holder: string; ttl_seconds?: number; replace?: boolean; capability_pack_ids?: string[] }) {
     this.prune(input.slot_id)
     const existing = this.active.get(input.slot_id)
     if (existing && !input.replace) {
@@ -89,7 +93,7 @@ export class SlotLeaseRegistry {
         'Slot already has an active lease; use handover_slot_lease or revoke_slot_lease.'
       )
     }
-    return this.mint(input.slot_id, input.holder, input.ttl_seconds)
+    return this.mint(input.slot_id, input.holder, input.ttl_seconds, input.capability_pack_ids)
   }
 
   handover(input: {
@@ -97,6 +101,7 @@ export class SlotLeaseRegistry {
     next_holder?: string | null
     expected_lease_id?: string
     ttl_seconds?: number
+    capability_pack_ids?: string[]
   }) {
     this.prune(input.slot_id)
     const previous = this.active.get(input.slot_id)
@@ -115,7 +120,8 @@ export class SlotLeaseRegistry {
         generation
       }
     }
-    const minted = this.mint(input.slot_id, input.next_holder, input.ttl_seconds ?? 3600)
+    const minted = this.mint(input.slot_id, input.next_holder, input.ttl_seconds ?? 3600,
+      input.capability_pack_ids ?? previous?.capability_pack_ids)
     return {
       status: 'handed_over' as const,
       previous_lease_id: previous?.lease_id ?? null,
@@ -165,7 +171,8 @@ export class SlotLeaseRegistry {
           slotId: entry.slot_id,
           leaseId: entry.lease_id,
           holder: entry.holder,
-          generation: entry.generation
+          generation: entry.generation,
+          ...(entry.capability_pack_ids && { capabilityPackIds: [...entry.capability_pack_ids] })
         }
       }
     }

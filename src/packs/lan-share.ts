@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import type { Socket } from 'node:net'
 import { z } from 'zod'
 import type { LanRole, LanShareState, LanOffer } from './types'
+import { productForPack } from './product'
 import type { PackRegistry } from './registry'
 
 const port = 47139
@@ -18,7 +19,7 @@ const tlsOptions = {
   ciphers: 'ECDHE-PSK-CHACHA20-POLY1305', secureOptions: constants.SSL_OP_NO_TICKET
 } as const
 const announcement = z.strictObject({
-  protocol: z.literal('nagi-pack/1'), id: z.uuid(), port: z.number().int().min(1).max(65535),
+  protocol: z.enum(['nagi-pack/1', 'nagi-product/1']), id: z.uuid(), port: z.number().int().min(1).max(65535),
   packId: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/), name: z.string().min(1).max(80),
   version: z.string().regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9._-]+)?$/).max(80),
   bytes: z.number().int().positive().max(maxBytes), sha256: z.string().regex(/^[a-f0-9]{64}$/)
@@ -49,6 +50,7 @@ export class LanPackShare {
   private abort = new AbortController()
   private peers = new Map<string, Peer>()
   private pin?: string
+  private productPackIds?: string[]
   private packId?: string
   private count = 0
   private counterError?: string
@@ -71,9 +73,9 @@ export class LanPackShare {
     const offers: LanOffer[] = []
     for (const [id, peer] of this.peers) {
       if (Date.now() - peer.seen > 8000) this.peers.delete(id)
-      else offers.push({ id, name: peer.name, packId: peer.packId, version: peer.version, address: peer.address })
+      else offers.push({ id, kind:peer.protocol === 'nagi-product/1' ? 'product' : 'pack', name: peer.name, packId: peer.packId, version: peer.version, address: peer.address })
     }
-    return { role: this.role, packId: this.packId, code: this.pin, count: this.count, offers, error: this.error }
+    return { role: this.role, productPackIds:this.productPackIds, packId: this.packId, code: this.pin, count: this.count, offers, error: this.error }
   }
 
   stop() {
@@ -86,11 +88,12 @@ export class LanPackShare {
     for (const client of this.clients) client.destroy()
     this.clients.clear()
     this.peers.clear()
+    this.productPackIds = undefined
     this.pin = this.packId = undefined
     this.role = 'off'
   }
 
-  configure(role: LanRole, packId?: string) {
+  configure(role: LanRole, packId?: string, selectedProductPacks?: string[]) {
     const run = async () => {
       this.stop()
       this.error = undefined
@@ -100,7 +103,7 @@ export class LanPackShare {
         .map(i => ({ address: i!.address, netmask: i!.netmask }))
       if (!interfaces.length) throw new Error('没有可用的局域网 IPv4 接口。')
       try {
-        if (role === 'sender') await this.send(packId, interfaces)
+        if (role === 'sender') await this.send(packId, interfaces, selectedProductPacks)
         else await this.discover(interfaces)
         this.role = role
         return this.state()
@@ -143,13 +146,18 @@ export class LanPackShare {
     })
   }
 
-  private async send(id: string | undefined, interfaces: LocalInterface[]) {
-    const pack = this.registry.list().find(p => p.id === id && p.kind === 'site' && p.status !== 'unavailable')
+  private async send(id: string | undefined, interfaces: LocalInterface[], selectedProductPacks?: string[]) {
+    const sites = this.registry.list().filter(p => p.kind === 'site' && p.status !== 'unavailable')
+    const first = sites.find(p => p.id === (selectedProductPacks ? selectedProductPacks[0] : id))
+    const product = first && productForPack(first)
+    const pack = selectedProductPacks ? (product && product.id === id && first ? {id:product.id,name:product.name,version:first.version} : undefined) : first
     if (!pack) throw new Error('请选择已安装的可导出能力包。')
     const tmp = await mkdtemp(join(this.directory, '.lan-export-'))
     let bytes: Buffer
     try {
-      const file = await this.registry.exportPackArchive(pack.id, join(tmp, 'offer.nagi-pack'))
+      const file = selectedProductPacks
+        ? await this.registry.exportProductArchive(pack.id, selectedProductPacks, join(tmp,'offer.nagi-product'))
+        : await this.registry.exportPackArchive(pack.id, join(tmp, 'offer.nagi-pack'))
       if ((await stat(file.path)).size > maxBytes) throw new Error('局域网分享支持最大 128 MiB 的能力包。')
       bytes = await readFile(file.path)
     } finally { await rm(tmp, { recursive: true, force: true }) }
@@ -214,7 +222,7 @@ export class LanPackShare {
     server.on('error', () => this.fault('能力包分享服务已断开。'))
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('无法打开分享端口。')
-    const advert = Buffer.from(JSON.stringify(announcement.parse({ protocol: 'nagi-pack/1', id: offer,
+    const advert = Buffer.from(JSON.stringify(announcement.parse({ protocol: selectedProductPacks ? 'nagi-product/1' : 'nagi-pack/1', id: offer,
       port: address.port, packId: pack.id, name: pack.name, version: pack.version, bytes: bytes.length,
       sha256: createHash('sha256').update(bytes).digest('hex') })))
     const senders: UdpSocket[] = []
@@ -233,14 +241,28 @@ export class LanPackShare {
       for (const [token, ticket] of tickets) if (ticket.expires < Date.now()) tickets.delete(token)
       for (const socket of senders) socket.send(advert, port, group, () => {})
     }
+    this.productPackIds = selectedProductPacks && [...selectedProductPacks]
     this.packId = pack.id
     announce()
     this.interval = setInterval(announce, 1500)
   }
 
-  async receive(id: string, code: string) {
+  receive(id: string, code: string) {
+    return this.download(id,code,'nagi-pack/1',async (path,peer,acknowledge,signal) => {
+      const pack = await this.registry.importPackArchive(path,{id:peer.packId,version:peer.version,name:peer.name},signal)
+      return {pack,counted:await acknowledge()}
+    })
+  }
+
+  previewProduct<T>(id: string, code: string, stage: (path:string, productId:string, acknowledge:()=>Promise<boolean>)=>Promise<T>) {
+    return this.download(id,code,'nagi-product/1',(path,peer,acknowledge) => stage(path,peer.packId,acknowledge))
+  }
+
+  private async download<T>(id:string,code:string,protocol:Peer['protocol'],
+    consume:(path:string,peer:Peer,acknowledge:()=>Promise<boolean>,signal:AbortSignal)=>Promise<T>) {
     const peer = this.peers.get(id)
     if (this.role !== 'receiver' || !peer || Date.now() - peer.seen > 8000) throw new Error('分享已结束，请重新选择。')
+    if (peer.protocol !== protocol) throw new Error('分享类型已变化，请重新选择。')
     if (this.receiving) throw new Error('正在接收另一个能力包。')
     const key = scryptSync(code, id, 32)
     const signal = this.abort.signal
@@ -266,15 +288,17 @@ export class LanPackShare {
       if (data.length !== peer.bytes || createHash('sha256').update(data).digest('hex') !== peer.sha256) throw new Error('能力包完整性校验失败。')
       await writeFile(tmp, data, { flag: 'wx', mode: 0o600 })
       signal.throwIfAborted()
-      const pack = await this.registry.importPackArchive(tmp, { id: peer.packId, version: peer.version, name: peer.name }, signal)
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          const ack = await send(receipt.data)
-          ack.resume()
-          if (ack.statusCode === 204) return { pack, counted: true }
-        } catch { /* retry the same receipt without counting twice */ }
+      const acknowledge = async () => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const ack = await send(receipt.data)
+            ack.resume()
+            if (ack.statusCode === 204) return true
+          } catch { /* the receiver may already have closed the preview or switched roles */ }
+        }
+        return false
       }
-      return { pack, counted: false }
+      return await consume(tmp,peer,acknowledge,signal)
     } finally {
       this.receiving = false
       await rm(tmp, { force: true }).catch(() => {})

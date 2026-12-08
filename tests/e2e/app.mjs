@@ -405,7 +405,14 @@ try {
     await host.evaluate((window, { plain, extension }) => {
       const contents = window.contentView.children.find(view => view.webContents !== window.webContents).webContents
       contents.downloadURL(plain)
-      contents.downloadURL(extension)
+      return contents.executeJavaScript(`(() => {
+        const link = document.createElement('a')
+        link.href = ${JSON.stringify(extension)}
+        link.target = '_blank'
+        document.body.append(link)
+        link.click()
+        link.remove()
+      })()`, true)
     }, { plain: fixture.origin + '/ordinary.zip', extension: fixture.origin + '/wrapped.zip' })
     const popoverOpened = app.waitForEvent('window')
     await browser.getByRole('button', { name: '下载', exact: true }).click()

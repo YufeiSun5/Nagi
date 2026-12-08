@@ -557,7 +557,7 @@ async function run() {
   )
 
   app.on('web-contents-created', (_event, contents) => {
-    downloads.attachSession(contents.session, (wc) => service.isHumanControlledWebContents(wc))
+    downloads.attachSession(contents.session, wc => service.isHumanControlledWebContents(wc), wc => service.finishPopupDownload(wc))
     contents.on('context-menu', (_event, params) => {
       const target = service.humanPageFor(contents)
       if (!target) return

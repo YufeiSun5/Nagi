@@ -49,7 +49,7 @@ export class DownloadManager {
     private readonly onChange: () => void
   ) {}
 
-  attachSession(browserSession: Session, shouldAccept: (contents: WebContents) => boolean) {
+  attachSession(browserSession: Session, shouldAccept: (contents: WebContents) => boolean, onFinished: (contents: WebContents) => void) {
     if (this.attached.has(browserSession)) return
     this.attached.add(browserSession)
     browserSession.on('will-download', (_event, item, webContents) => {
@@ -96,6 +96,7 @@ export class DownloadManager {
           void this.inspectDownloadedExtension(record)
         }
         this.onChange()
+        setImmediate(() => onFinished(webContents))
       })
     })
   }

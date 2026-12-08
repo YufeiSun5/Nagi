@@ -124,7 +124,7 @@ export class Page {
     readonly openerId: string | null,
     readonly viewport: Viewport,
     private readonly diagnostics: Diagnostics,
-    openPopup: (opener: Page, guest: WebContents) => Page,
+    openPopup: (opener: Page, guest: WebContents, url: string) => Page,
     onChange: () => void,
     onClose: (page: Page) => void,
     guest?: WebContents,
@@ -181,7 +181,7 @@ export class Page {
         },
         createWindow: (options) => {
           const nativeGuest = (options as typeof options & { webContents: WebContents }).webContents
-          return openPopup(this, nativeGuest).contents
+          return openPopup(this, nativeGuest, url).contents
         }
       }
     })

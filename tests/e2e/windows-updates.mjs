@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron } from 'playwright'
 
 // Run the built Windows UI and main process against a controlled GitHub feed.
 const dir = await mkdtemp(join(tmpdir(), 'nagi-update-ui-'))
-const resources = resolve(process.env.NAGI_TEST_RESOURCES || 'dist/github-v0.1.7/win-unpacked/resources')
+const { version } = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'))
+const resources = resolve(process.env.NAGI_TEST_RESOURCES || `dist/github-v${version}/win-unpacked/resources`)
 await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'nagi-update-test', version: '0.1.7', main: 'main.cjs' }))
 await writeFile(join(dir, 'main.cjs'), `
 const { app, net } = require('electron')
@@ -52,7 +53,13 @@ try {
   assert.equal(await app.evaluate(() => global.testChecks), 1)
   await panel.getByRole('button', { name: '关闭' }).click()
   await page.getByRole('button', { name: '设置', exact: true }).click()
-  await page.locator('.settings-nav').getByRole('button', { name: '常规与工作区' }).click()
+  const settings = page.getByRole('dialog', { name: '设置', exact: true })
+  assert.equal((await settings.locator('.settings-sidebar-foot').innerText()).trim(), 'NAGI')
+  for (const section of ['浏览器扩展', '常规与工作区', '能力包', 'MCP 接入']) {
+    await settings.locator('.settings-nav').getByRole('button', { name: section }).click()
+    assert.equal(await settings.locator('.settings-sidebar > .settings-update .update-check').isVisible(), true)
+    assert.equal(await settings.locator('.settings-main .update-check, .settings-nav .update-check').count(), 0)
+  }
   for (const mode of ['current', 'offline']) {
     await app.evaluate((_, v) => { global.testFeed = v }, mode)
     await page.locator('.update-check').click()

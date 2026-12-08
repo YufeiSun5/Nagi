@@ -1,6 +1,6 @@
 {
   "name": "nagi",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "private": true,
   "description": "静航浏览器 · Local Chromium workspace for Codex",
   "author": "Nagi",

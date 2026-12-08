@@ -2926,6 +2926,9 @@ dialog.confirm-popover::backdrop {
 }
 
 .settings-sidebar-head { padding: 2px 10px 14px; }
+.settings-update { margin-top: auto; padding: 12px 0; }
+.settings-update .update-check { width: 100%; }
+.settings-update + .settings-sidebar-foot { margin-top: 0; }
 
 .settings-sidebar-head h2 {
   margin: 0;

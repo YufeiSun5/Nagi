@@ -69,6 +69,7 @@ export class Slots {
   private readonly instanceId = randomUUID()
   private readonly storageIds = new WeakMap<Electron.Session, string>()
   private readonly presented = new Map<BaseWindow, { slot: Slot; page: Page }>()
+  private readonly pendingPersonalPopups = new WeakMap<WebContents, Page>()
   private readonly deskTransitions = new Map<BaseWindow, Promise<unknown>>()
   private assignmentSource?: AssignmentSource
   private assignmentTimer?: NodeJS.Timeout
@@ -462,14 +463,36 @@ export class Slots {
 
   private makePage(slot: Slot, opener: Page | null, guest?: WebContents) {
     const page = new Page(slot.browserSession, opener?.id ?? null, slot.profile.viewport, slot.diagnostics,
-      (parent, contents) => {
+      (parent, contents, url) => {
         const child = this.makePage(slot, parent, contents)
         const human = this.humanPageFor(parent.contents)
         if (human && slot.personal && !slot.automationActive) {
-          const { width, height } = human.host.getContentBounds()
-          if (width > 0 && height > browserToolbarHeight) {
-            void this.selectHumanPage(slot.id, child.id, browserPageBounds(width, height), human.host)
-              .catch(() => undefined)
+          const selectChild = () => {
+            if (this.humanPageFor(parent.contents)?.host !== human.host || slot.automationActive) return
+            const { width, height } = human.host.getContentBounds()
+            if (width > 0 && height > browserToolbarHeight) {
+              void this.selectHumanPage(slot.id, child.id, browserPageBounds(width, height), human.host).catch(() => undefined)
+            }
+          }
+          if (url === 'about:blank') selectChild()
+          else {
+            // The response may become a download instead of committing a document.
+            // Keep the opener under human control until Chromium makes that decision.
+            this.pendingPersonalPopups.set(child.contents, child)
+            const showDocument = () => {
+              child.contents.off('did-navigate', committed)
+              child.contents.off('did-fail-load', failed)
+              this.pendingPersonalPopups.delete(child.contents)
+              selectChild()
+            }
+            const committed = (_event: Electron.Event, destination: string) => {
+              if (destination !== 'about:blank') showDocument()
+            }
+            const failed = (_event: Electron.Event, code: number, _description: string, _url: string, mainFrame: boolean) => {
+              if (mainFrame && code !== -3) showDocument()
+            }
+            child.contents.on('did-navigate', committed)
+            child.contents.on('did-fail-load', failed)
           }
         }
         return child
@@ -813,6 +836,16 @@ export class Slots {
       if (slot.gate.controller === 'human' && [...slot.pages.values()].some((page) => page.contents === contents)) return true
     }
     return false
+  }
+
+  finishPopupDownload(contents: WebContents) {
+    const page = this.pendingPersonalPopups.get(contents)
+    if (!page || contents.isDestroyed()) return
+    const url = contents.getURL()
+    if (url && url !== 'about:blank') return
+    if ([...this.presented.values()].some(p => p.page === page)) return
+    this.pendingPersonalPopups.delete(contents)
+    page.close()
   }
 
   async openHumanTab(host: BaseWindow, slotId: string, pageId: string, url: string, area: Area) {

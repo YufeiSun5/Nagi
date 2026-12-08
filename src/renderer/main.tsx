@@ -917,11 +917,12 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
             <Icon name="terminal" />MCP 接入
           </button>
         </nav>
+        {windowsDesktop && <div className="settings-update"><UpdateCheck onAvailable={openUpdates} /></div>}
         <div className="settings-sidebar-foot" aria-hidden="true">
           <BrandMark size={15} />
           <div>
             <strong>NAGI</strong>
-            <span>{windowsDesktop ? 'Windows' : 'macOS'}</span>
+            {!windowsDesktop && <span>macOS</span>}
           </div>
         </div>
       </aside>
@@ -1121,7 +1122,6 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
                 </button>
               </div>
             </form>
-            {windowsDesktop && <UpdateCheck onAvailable={openUpdates} />}
             <div className="pref-heading"><span>运行概览</span></div>
             <div className="stat-grid">
               <div className="stat-card">

@@ -137,6 +137,8 @@ export class Page {
         backgroundThrottling: false, webSecurity: true }
     })
     this.contents = this.view.webContents
+    // Native window.open guests retain their own throttling preference when wrapped.
+    if (guest) this.contents.setBackgroundThrottling(false)
     const allowedExtensionUrl = (raw: string) => {
       if (!this.personal || !raw.startsWith('chrome-extension://')) return false
       try {
@@ -1183,7 +1185,7 @@ export class Page {
     })`)
     const expected = this.effectiveViewport()
     if (!this.nativeViewport && (geometry.width !== expected.width || geometry.height !== expected.height ||
-      geometry.dpr !== 1 || geometry.scale !== 1)) {
+      Math.abs(geometry.dpr - 1) > 1e-6 || geometry.scale !== 1)) {
       throw new SlotError('viewport_mismatch', 'The live content viewport does not match the configured geometry.')
     }
     return geometry
@@ -1329,11 +1331,28 @@ export class Page {
     if (!this.ready) throw new SlotError('input_surface_unavailable', 'The page is not ready for background input.')
     const revision = this.surfaceRevision
     if (this.inputSurfaceRevision === revision) return
-    // A hidden view may have DOM geometry before the compositor has a usable hit-test surface.
-    await this.screenshot()
-    if (!this.ready || this.surfaceRevision !== revision) {
+    const navigation = this.rootNavigationRevision
+    const privacy = this.privateRevision
+    this.rejectPrivateObservation()
+    const parkedOnWindows = process.platform === 'win32' && !this.lastArea && !this.parking.isVisible()
+    const previousOpacity = parkedOnWindows ? this.parking.getOpacity() : 1
+    try {
+      if (parkedOnWindows) {
+        // Give a new parked WebContentsView a compositor frame without a visible window or focus.
+        this.parking.setOpacity(0)
+        this.parking.showInactive()
+      }
+      await this.screenshot()
+    } finally {
+      if (parkedOnWindows && !this.parking.isDestroyed()) {
+        this.parking.hide()
+        this.parking.setOpacity(previousOpacity)
+      }
+    }
+    if (!this.ready || this.surfaceRevision !== revision || this.rootNavigationRevision !== navigation) {
       throw new SlotError('input_surface_unavailable', 'The page changed before its background input surface was ready.')
     }
+    this.rejectPrivateObservation(this.privateRevision !== privacy)
     this.inputSurfaceRevision = revision
   }
 
@@ -1361,7 +1380,8 @@ export class Page {
 
     // Copy the current compositor surface without starting a capture-beyond-viewport
     // resize cycle for a stationary detached view.
-    if (this.surfaceScale === 1) {
+    const hiddenWindowsView = process.platform === 'win32' && !this.lastArea
+    if (this.surfaceScale === 1 && !hiddenWindowsView) {
       const native = await this.captureSurface()
       if (native && exact(native)) {
         assertPublic()
@@ -1369,7 +1389,7 @@ export class Page {
       }
     }
     const { data } = await this.command<{ data: string }>('Page.captureScreenshot', {
-      format: 'png', fromSurface: true, captureBeyondViewport: this.surfaceScale !== 1,
+      format: 'png', fromSurface: true, captureBeyondViewport: hiddenWindowsView || this.surfaceScale !== 1,
       clip: { x: 0, y: 0, ...this.viewport, scale: 1 }
     })
     if (!exact(Buffer.from(data, 'base64'))) {

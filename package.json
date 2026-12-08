@@ -1,6 +1,6 @@
 {
   "name": "nagi",
-  "version": "0.1.1",
+  "version": "0.1.4",
   "private": true,
   "description": "静航浏览器 · Local Chromium workspace for Codex",
   "author": "Nagi",
@@ -20,7 +20,8 @@
     "test:vertical": "node tests/e2e/app.mjs --vertical",
     "test:codex": "node tests/e2e/codex.mjs",
     "build:codex-plugin": "node scripts/build-codex-plugin.mjs",
-    "test:codex-plugin": "node tests/e2e/codex-plugin.mjs"
+    "test:codex-plugin": "node tests/e2e/codex-plugin.mjs",
+    "package:win": "npm run build && electron-builder --win nsis --x64 --publish never"
   },
   "dependencies": {
     "@babel/parser": "7.29.14",
@@ -73,6 +74,12 @@
       "identity": "-",
       "hardenedRuntime": false
     },
-    "npmRebuild": false
+    "npmRebuild": false,
+    "win": {
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "artifactName": "Nagi-Setup-${version}-${arch}.${ext}"
+    }
   }
 }

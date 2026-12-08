@@ -471,6 +471,43 @@ button.icon-button:hover:not(:disabled) { color: var(--text); }
 
 .brand-mark { flex: none; display: block; transform: translateY(0.75px); }
 
+.windows .overview .bar {
+  display: flex;
+  width: 100vw;
+  padding: 0 0 0 8px;
+  gap: 8px;
+}
+.windows .bar-tools { margin-left: auto; }
+.windows .page-tabs { padding-inline: 8px 0; }
+.windows .window-controls {
+  display: flex;
+  align-items: stretch;
+  flex: none;
+  margin-left: 4px;
+  height: var(--bar-height);
+  -webkit-app-region: no-drag;
+}
+.windows .page-tabs .window-controls { height: 42px; }
+.windows .window-controls button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+}
+.windows .window-controls svg { width: 15px; height: 15px; fill: none; stroke: currentColor; }
+.windows .window-controls button:hover { background: var(--surface-hover); }
+.windows .window-controls button:last-child:hover { background: #c42b1c; color: white; }
+.windows .toolbar-close { display: none; }
+.windows .settings-drawer { top: var(--bar-height); height: calc(100% - var(--bar-height)); }
+@container (max-width: 430px) {
+  .windows .overview .bar-presence { font-size: 0; padding: 0; gap: 0; }
+}
+
 .brand-name {
   font-size: 13px;
   font-weight: 660;

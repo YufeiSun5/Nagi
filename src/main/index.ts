@@ -29,7 +29,8 @@ const macPolicy = process.platform === 'darwin'
   ? macStartupPolicy(userInfo().homedir, process.env, app.commandLine.hasSwitch('user-data-dir'))
   : undefined
 const isolated = !macPolicy && process.env.NAGI_DATA_DIR ? resolve(process.env.NAGI_DATA_DIR) : undefined
-app.setName('Nagi')
+const windowsDev = process.platform === 'win32' && !app.isPackaged
+app.setName(windowsDev ? 'Nagi Dev' : 'Nagi')
 function displayMode(argv: string[]) {
   if (argv.includes('--background')) return 'background'
   if (argv.includes('--show-inactive')) return 'inactive'
@@ -38,11 +39,10 @@ function displayMode(argv: string[]) {
 let windowMode = displayMode(process.argv)
 // 原理：覆盖 Chromium 的目录参数再取锁，开发入口和复制包也只能向同一个桌面转发。
 if (macPolicy) app.commandLine.removeSwitch('user-data-dir')
-app.setPath('userData', macPolicy?.directory ?? join(app.getPath('appData'), 'Nagi'))
-if (macPolicy) app.setPath('sessionData', macPolicy.directory)
+const directory = macPolicy?.directory ?? isolated ?? join(app.getPath('appData'), app.getName())
+app.setPath('userData', directory)
+app.setPath('sessionData', directory)
 const lock = app.requestSingleInstanceLock({ windowMode })
-if (lock && isolated) app.setPath('userData', isolated)
-const directory = app.getPath('userData')
 let desk: BrowserWindow | undefined
 let slots: Slots | undefined
 let recordings: RecordingManager | undefined
@@ -97,6 +97,7 @@ async function getToken() {
 }
 
 async function run() {
+  if (process.platform === 'win32') Menu.setApplicationMenu(null)
   await mkdir(directory, { recursive: true, mode: 0o700 })
   setInvariantCacheDir(join(directory, 'invariant-cache'))
   const preferencesFile = join(directory, 'preferences.json')
@@ -143,6 +144,7 @@ async function run() {
     const host = new BrowserWindow({
       ...(seat ? { width: 1280, height: 860, minWidth: 740, minHeight: 520 } : overviewWindowOptions()),
       show: false, title: 'NAGI', backgroundColor: process.platform === 'darwin' ? '#00000000' : '#18202d',
+      ...(process.platform === 'win32' ? { frame: false } : {}),
       ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const, vibrancy: 'under-window' as const,
         visualEffectState: 'active' as const, trafficLightPosition: { x: 16, y: seat ? 15 : 18 } } : {}),
       webPreferences: {
@@ -320,7 +322,7 @@ async function run() {
     mcp: { url: listener?.url }
   })
   const token = await getToken()
-  const port = macPolicy?.port ?? z.coerce.number().int().min(0).max(65535).parse(process.env.NAGI_MCP_PORT ?? '47136')
+  const port = macPolicy?.port ?? z.coerce.number().int().min(0).max(65535).parse(process.env.NAGI_MCP_PORT ?? (windowsDev ? '47137' : '47136'))
   wosConfigReader.watch(state => service.setWosConfigAccess(state))
   const wosLogin = await trustedWosLoginPath(directory, macPolicy ? undefined : process.env.NAGI_WOS_LOGIN_CONFIG)
   const pendingRecordingCommands = new Map<string, {
@@ -782,6 +784,15 @@ async function run() {
     await openSeatWindow(slot_id, page_id, takeOver, caller)
   })
   handle('close-seat', (host) => { if (host !== window) host.close() })
+  handle('window-action', (host, rawAction) => {
+    if (process.platform !== 'win32' || !desktopWindows.has(host)) throw new Error('Invalid window.')
+    switch (z.enum(['state', 'minimize', 'maximize', 'close']).parse(rawAction)) {
+      case 'close': host.close(); return false
+      case 'minimize': host.minimize(); break
+      case 'maximize': if (host.isMaximized()) host.unmaximize(); else host.maximize(); break
+    }
+    return host.isMaximized()
+  })
   const tabClosures = new WeakSet<BrowserWindow>()
   handle('close-tab', async (host, slot, page) => {
     if (!desktopWindows.get(host) || tabClosures.has(host)) return null

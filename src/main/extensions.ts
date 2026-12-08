@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { basename, extname, join, resolve } from 'node:path'
+import { basename, extname, join, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import { isExtensionArchive, parseExtensionManifest, unpackExtensionArchive } from './extension-archive.ts'
 import { extensionNewTabPath } from '../shared/extension-pages.ts'
@@ -106,7 +106,7 @@ async function readIconDataUrl(dir: string, manifest: RawManifest): Promise<stri
   for (const rel of candidates) {
     try {
       const full = resolve(dir, rel)
-      if (!full.startsWith(resolve(dir) + '/')) continue
+      if (!full.startsWith(resolve(dir) + sep)) continue
       const bytes = await readFile(full)
       if (bytes.length === 0 || bytes.length > 262_144) continue
       const ext = extname(full).toLowerCase()
@@ -162,7 +162,9 @@ async function findManifestRoot(dir: string): Promise<string> {
 }
 
 export async function discoverChromeExtensions(): Promise<ChromeExtensionCandidate[]> {
-  const chromeRoot = join(homedir(), 'Library', 'Application Support', 'Google', 'Chrome')
+  const chromeRoot = process.platform === 'win32'
+    ? join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'Google', 'Chrome', 'User Data')
+    : join(homedir(), 'Library', 'Application Support', 'Google', 'Chrome')
   let profileDirs: string[] = []
   try {
     const entries = await readdir(chromeRoot, { withFileTypes: true })

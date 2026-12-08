@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { rolldown } from 'rolldown'
 import { PackRegistry, buildPackManifestHashes } from '../../src/packs/registry.ts'
@@ -20,7 +20,7 @@ async function loadListenMcp() {
   const build = await rolldown({
     input: join(root, 'src/mcp/server.ts'),
     platform: 'node',
-    external: id => !id.startsWith('.') && !id.startsWith('/')
+    external: id => !id.startsWith('.') && !isAbsolute(id) && !id.startsWith('\0')
   })
   await build.write({ file: out, format: 'es' })
   const mod = await import(pathToFileURL(out).href)
@@ -189,6 +189,29 @@ test('PackRegistry supports .nagi-pack roundtrip, SHA-256 rollback, read_request
       assert.equal(webTools.includes('read_request'), true)
       assert.equal(webTools.includes('stop_slot'), false)
       assert.equal(webTools.includes('wos_login'), false)
+
+      assert.equal(webTools.includes('reload_capability_packs'), false)
+      assert.equal(wosTools.includes('reload_capability_packs'), false)
+      const staged = join(registry.rootDirectory, 'sample', '1.0.0')
+      await mkdir(staged, { recursive: true })
+      await writeFile(join(staged, 'manifest.json'), JSON.stringify({
+        apiVersion: 1, id: 'sample', name: 'Sample', version: '1.0.0', tools: [], files: {}
+      }))
+      const prohibited = await mcpRequest(listener.url, webToken, 'tools/call', {
+        name: 'reload_capability_packs', arguments: {}
+      })
+      assert.ok(!prohibited.result || prohibited.result.isError)
+      assert.ok(!registry.list().some(pack => pack.id === 'sample'))
+      const refresh = await mcpRequest(listener.url, masterToken, 'tools/call', {
+        name: 'reload_capability_packs', arguments: {}
+      })
+      assert.equal(refresh.result.isError, undefined)
+      const receipt = JSON.parse((refresh.result.content as Array<{ text: string }>)[0].text)
+      assert.ok(receipt.packs.some((p: {id: string; status: string}) => p.id === 'sample' && p.status === 'ready'))
+      const reopened = await mcpRequest(listener.url, webToken, 'tools/call', { name: 'list_slots', arguments: {} })
+      const retained = JSON.parse((reopened.result.content as Array<{text: string}>)[0].text).slots[0]
+      assert.equal(retained.slot_id, webSlot)
+      assert.equal(retained.pages[0].page_id, webPage)
 
       // 4. Custom user tool disable rule takes effect immediately + restores to default cleanly
       await registry.setToolRule('read_request', { mode: 'disable_all' })

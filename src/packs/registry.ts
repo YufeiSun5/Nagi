@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
-import { basename, join, resolve } from 'node:path'
+import { basename, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { z } from 'zod'
@@ -118,7 +118,7 @@ async function verifyPackDirectory(dir: string): Promise<PackManifest> {
         throw new Error(`能力包清单包含非法路径：${relPath}`)
       }
       const fullPath = resolve(dir, relPath)
-      if (!fullPath.startsWith(resolve(dir) + '/')) {
+      if (!fullPath.startsWith(resolve(dir) + sep)) {
         throw new Error(`能力包清单路径越界：${relPath}`)
       }
       const stat = await lstat(fullPath).catch(() => null)
@@ -136,7 +136,8 @@ export class PackRegistry {
   readonly rootDirectory: string
   private readonly statePath: string
   private state: PersistedPackState = { disabled: [], activeVersion: {}, toolRules: {} }
-  private readonly loaded = new Map<string, LoadedPack>()
+  private loaded = new Map<string, LoadedPack>()
+  private reloadQueue: Promise<void> = Promise.resolve()
   private reloadNonce = 0
 
   constructor(dataDirectory: string) {
@@ -177,9 +178,15 @@ export class PackRegistry {
     await rename(tmp, this.statePath)
   }
 
-  async reload(): Promise<PackSummary[]> {
+  reload(): Promise<PackSummary[]> {
+    const next = this.reloadQueue.then(() => this.loadInstalledPacks())
+    this.reloadQueue = next.then(() => {}, () => {})
+    return next
+  }
+
+  private async loadInstalledPacks(): Promise<PackSummary[]> {
     this.reloadNonce++
-    this.loaded.clear()
+    const loaded = new Map<string, LoadedPack>()
     let packDirs: string[] = []
     try {
       const entries = await readdir(this.rootDirectory, { withFileTypes: true })
@@ -214,7 +221,7 @@ export class PackRegistry {
           let mod: SitePackModule | null = null
           if (!isDisabled && manifest.entry) {
             const entryPath = resolve(dir, manifest.entry)
-            if (!entryPath.startsWith(resolve(dir) + '/')) throw new Error('能力包入口路径无效。')
+            if (!entryPath.startsWith(resolve(dir) + sep)) throw new Error('能力包入口路径无效。')
             const imported = await import(`${pathToFileURL(entryPath).href}?nagi_reload=${this.reloadNonce}`)
             if (typeof imported?.registerSitePack !== 'function') {
               throw new Error('能力包入口未导出 registerSitePack(ctx)。')
@@ -226,7 +233,7 @@ export class PackRegistry {
             : i > 0
               ? 'previous_version_active'
               : 'ready'
-          this.loaded.set(packId, {
+          loaded.set(packId, {
             manifest,
             directory: dir,
             module: mod,
@@ -241,7 +248,7 @@ export class PackRegistry {
         }
       }
       if (!activated) {
-        this.loaded.set(packId, {
+        loaded.set(packId, {
           manifest: { apiVersion: 1, id: packId, name: packId, version: ordered[0] },
           directory: join(packRoot, ordered[0]),
           module: null,
@@ -251,6 +258,7 @@ export class PackRegistry {
         })
       }
     }
+    this.loaded = loaded
     return this.list()
   }
 
@@ -367,7 +375,7 @@ export class PackRegistry {
     if (packId === 'core') throw new Error('预装基础能力包不可卸载。')
     if (!packIdSchema.safeParse(packId).success) throw new Error('无效的能力包标识。')
     const target = resolve(this.rootDirectory, packId)
-    if (!target.startsWith(resolve(this.rootDirectory) + '/')) throw new Error('非法的能力包路径。')
+    if (!target.startsWith(resolve(this.rootDirectory) + sep)) throw new Error('非法的能力包路径。')
     await rm(target, { recursive: true, force: true })
     this.state.disabled = this.state.disabled.filter((id) => id !== packId)
     delete this.state.activeVersion[packId]

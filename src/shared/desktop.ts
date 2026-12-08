@@ -92,6 +92,8 @@ export type RecordingCommandResult =
   | { ok: false; error: string }
 
 export interface Desktop {
+  windows: boolean
+  windowAction(action: 'state' | 'minimize' | 'maximize' | 'close'): Promise<boolean>
   context(): Promise<DesktopContext>
   state(): Promise<DeskState>
   subscribe(listener: (state: DeskState) => void): () => void

@@ -7,6 +7,30 @@ import { overviewDefaultWidth, overviewSettingsWidth } from '../shared/overview-
 import './style.css'
 
 const blank: DeskState = { slots: [], profiles: [], takeover: null }
+const windowsDesktop = window.nagi.windows
+document.documentElement.classList.toggle('windows', windowsDesktop)
+
+function WindowControls() {
+  const [maximized, setMaximized] = useState(false)
+  useEffect(() => {
+    const update = () => { void window.nagi.windowAction('state').then(setMaximized) }
+    update()
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [])
+  const maximizeLabel = maximized ? '还原窗口' : '最大化窗口'
+  return <div className="window-controls" role="group" aria-label="窗口控制">
+    <button aria-label="最小化窗口" title="最小化" onClick={() => void window.nagi.windowAction('minimize')}>
+      <svg viewBox="0 0 16 16"><path d="M3 8.5h10" /></svg>
+    </button>
+    <button aria-label={maximizeLabel} title={maximizeLabel} onClick={() => void window.nagi.windowAction('maximize').then(setMaximized)}>
+      <svg viewBox="0 0 16 16">{maximized ? <path d="M5.5 4.5v-2h8v8h-2m-9-6h9v9h-9z" /> : <rect x="3.5" y="3.5" width="9" height="9" />}</svg>
+    </button>
+    <button aria-label="关闭当前窗口" title="关闭" onClick={() => void window.nagi.windowAction('close')}>
+      <svg viewBox="0 0 16 16"><path d="m3.5 3.5 9 9m0-9-9 9" /></svg>
+    </button>
+  </div>
+}
 const platformLabels = { web: '网页', wos: 'WOS 4.5' }
 function slotTitle(slot: SlotState) {
   return slot.automatic_title ? `${platformLabels[slot.platform]}席位 ${slot.cell + 1}` : slot.profile_id
@@ -895,7 +919,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
           <BrandMark size={15} />
           <div>
             <strong>NAGI</strong>
-            <span>macOS</span>
+            <span>{windowsDesktop ? 'Windows' : 'macOS'}</span>
           </div>
         </div>
       </aside>
@@ -1562,6 +1586,7 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
           <strong className="browser-seat" title={slotTitle(slot)}>{slotTitle(slot)}</strong>
         </>}
       </div>
+      {windowsDesktop && <WindowControls />}
     </div>
     <div className="browser-toolbar">
       <div className="browser-navigation">
@@ -2523,6 +2548,7 @@ function App() {
           }}>
             <Icon name="settings" />
           </button>
+          {windowsDesktop && <WindowControls />}
         </div>
       </header>
       {desk.wos_config_access && <p className="drawer-issue wos-config-access" role="status">

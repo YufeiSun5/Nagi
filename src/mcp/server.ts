@@ -86,7 +86,7 @@ const nonDestructiveChanges = new Set(['start_slot', 'scroll_page', 'wos_verify_
 const scopedForbiddenTools = new Set([
   'start_slot', 'stop_slot', 'wos_start_leased_slot',
   'issue_slot_lease', 'handover_slot_lease', 'revoke_slot_lease', 'list_slot_leases',
-  'get_nagi_settings', 'set_nagi_preferences', 'list_workflow_tools', 'list_capability_packs',
+  'get_nagi_settings', 'set_nagi_preferences', 'list_workflow_tools', 'list_capability_packs', 'reload_capability_packs',
   'list_chrome_extensions', 'install_browser_extension', 'update_browser_extension', 'remove_browser_extension',
   'start_recording', 'stop_recording', 'list_recordings'
 ])
@@ -540,6 +540,13 @@ export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOpera
         packs: packs.list(),
         transports: PACK_SHARE_TRANSPORTS
       }))
+    register('reload_capability_packs', 'Reload installed capability packs in place. Lists the active versions and verification results. Subsequent MCP requests use the refreshed tools.',
+      z.strictObject({}), async () => {
+        const start = performance.now()
+        const loaded = await packs.reload()
+        return { elapsed_ms: Math.round(performance.now() - start),
+          packs: loaded.map(({ id, version, status, tools, error }) => ({ id, version, status, tools, error })) }
+      }, { nonDestructive: true })
     packs.registerActiveSitePacks({ slots, localWosLogin, SlotError, registerTool: register })
   }
   return mcp

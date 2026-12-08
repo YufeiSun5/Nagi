@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import WebSocket, { WebSocketServer } from 'ws'
 import type { Page } from './page'
@@ -41,7 +41,9 @@ class Binding {
   constructor(private readonly page: Page, private readonly executable: string, directory: string, address: string) {
     this.name = 'nagi-' + page.id.replaceAll('-', '').slice(0, 18)
     const { PATH, HOME, LANG, LC_ALL, TMPDIR, USER } = process.env
-    this.environment = { PATH, HOME, LANG, LC_ALL, TMPDIR, USER,
+    const windowsEnv = process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot, TEMP: tmpdir(), TMP: tmpdir(),
+      USERPROFILE: homedir(), LOCALAPPDATA: process.env.LOCALAPPDATA, APPDATA: process.env.APPDATA } : {}
+    this.environment = { ...windowsEnv, PATH, HOME, LANG, LC_ALL, TMPDIR, USER,
       BH_HOME: directory, BH_TELEMETRY: 'off', BH_TAB_MARKER: 'off',
       BU_NAME: this.name, BU_CDP_WS: address + this.path }
     this.prepared = this.run('print(json.dumps(page_info()))').then(() => {
@@ -57,9 +59,9 @@ class Binding {
   private run(source?: string): Promise<string> {
     return new Promise((resolve, reject) => {
       const child = execFile(this.executable, source ? [] : ['--reload'], {
-        env: this.environment, timeout: 12_000, maxBuffer: 300_000
+        env: this.environment, windowsHide: true, timeout: 12_000, maxBuffer: 300_000
       }, (error, stdout, stderr) => {
-        if (error) reject(new Error(error.code === 'ENOENT' ? 'browser-harness is unavailable on this Mac.' :
+        if (error) reject(new Error(error.code === 'ENOENT' ? 'browser-harness is unavailable on this computer.' :
           (stderr.trim().split('\n').at(-1) || 'browser-harness failed.').slice(0, 350)))
         else resolve(stdout.trim())
       })
@@ -186,10 +188,10 @@ export class Harness {
   private directory?: string
   private address?: string
   private readonly executable = process.env.NAGI_BROWSER_HARNESS ??
-    join(homedir(), '.local', 'bin', 'browser-harness')
+    join(homedir(), '.local', 'bin', process.platform === 'win32' ? 'browser-harness.exe' : 'browser-harness')
 
   async listen() {
-    this.directory = await mkdtemp('/tmp/nagi-bh-')
+    this.directory = await mkdtemp(join(tmpdir(), 'nagi-bh-'))
     await new Promise<void>((resolve, reject) => {
       this.server.once('error', reject)
       this.server.listen(0, '127.0.0.1', resolve)

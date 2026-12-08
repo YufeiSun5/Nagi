@@ -3,6 +3,8 @@ import type { Desktop, DownloadInfo, SettingsSection } from '../shared/desktop'
 import type { DeskState } from '../shared/contracts'
 
 const desktop: Desktop = {
+  windows: process.platform === 'win32',
+  windowAction: action => ipcRenderer.invoke('desk:window-action', action),
   context: () => ipcRenderer.invoke('desk:context'),
   state: () => ipcRenderer.invoke('desk:state'),
   subscribe: (listener) => {

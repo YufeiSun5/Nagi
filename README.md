@@ -4,7 +4,7 @@
 
 **Calm background navigation for AI agents, with instant zero-loss human takeover.**
 
-A local macOS multi-slot Chromium browser built for Codex and MCP agents — designed so AI works quietly in the background while humans supervise, intervene on the exact live page, and hand control right back.
+A local macOS and Windows multi-slot Chromium browser built for Codex and MCP agents — designed so AI works quietly in the background while humans supervise, intervene on the exact live page, and hand control right back.
 
 ![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-0F172A?style=flat-square&logo=apple&logoColor=white)
 ![Electron](https://img.shields.io/badge/Electron-Chromium-0284C7?style=flat-square&logo=electron&logoColor=white)
@@ -95,6 +95,14 @@ Instead of tearing down pages or duplicating sessions when a human needs to step
 
 ## Quick Start
 
+### Windows x64
+
+Run `npm ci` in the checkout. Double-click `Nagi-Dev.cmd` or run `npm run dev` to start the development build with renderer hot reload. The development build uses `%APPDATA%\Nagi Dev` and MCP port 47137.
+
+Run `npm run package:win` to create the per-user installer in `dist\Nagi-Setup-<version>-x64.exe`. The installed app uses `%APPDATA%\Nagi` and MCP port 47136. Both editions can run together. Use the settings window to import a local `.nagi-pack` into each edition and copy its authenticated HTTP MCP configuration. The macOS stdio bridge instructions below apply to macOS.
+
+For WOS 4.5, the pack manifest lists the host tools it uses. Managed login, leases, and authorized writes also require a compatible WOS host CLI and private login configuration. Check MCP `tools/list` for the tools available on the running instance.
+
 ### Prerequisites
 
 - **OS**: macOS (Apple Silicon `arm64`)
@@ -110,6 +118,7 @@ open dist/mac-arm64/Nagi.app
 
 > Packaged builds and development runs (`npm run dev`) share a single running instance per macOS user.
 
+- With the master MCP connection, call `reload_capability_packs` with `{}` after staging an installed pack. The receipt includes elapsed milliseconds, active versions, tools and fallback status. Refresh `tools/list` on the same connection. Existing seat leases and open pages stay live.
 - **Hot-update workflow plugins only**:
   ```sh
   npm run build:codex-plugin -- --workflows-only

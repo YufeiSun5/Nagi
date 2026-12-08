@@ -2,7 +2,10 @@ import type { z } from 'zod'
 import type { Slots } from '../slots/service'
 import type { SlotError } from '../slots/write-gate'
 
-export type PackSourceKind = 'builtin' | 'local-file' | 'lan-mdns' | 'p2p-room' | 'remote-registry'
+export type PackSourceKind = 'builtin' | 'local-file' | 'lan-multicast' | 'p2p-room' | 'remote-registry'
+export type LanRole = 'off' | 'sender' | 'receiver'
+export type LanOffer = { id: string; packId: string; name: string; version: string; address: string }
+export type LanShareState = { role: LanRole; count: number; offers: LanOffer[]; code?: string; packId?: string; error?: string }
 
 export type PackPermission = 'cdp_eval' | 'websocket_observe' | 'account_pool' | 'network_read'
 
@@ -81,7 +84,7 @@ export type PackShareTransportStatus = {
 
 export const PACK_SHARE_TRANSPORTS: PackShareTransportStatus[] = [
   { kind: 'local-file', label: '本地整包导入 / 导出 (.nagi-pack)', ready: true, status: 'active', detail: '支持单文件整包迁移与 SHA-256 校验' },
-  { kind: 'lan-mdns', label: '局域网零配置发现 (mDNS)', ready: false, status: 'planned', detail: '待实现：同局域网自动发现并直传能力包' },
+  { kind: 'lan-multicast', label: '局域网分享', ready: true, status: 'active', detail: '自动发现分享方，以四位验证码接收能力包' },
   { kind: 'p2p-room', label: '公网房间码联机共享 (P2P)', ready: false, status: 'planned', detail: '待实现：生成房间码点对点传输，免中心服务器' },
   { kind: 'remote-registry', label: '自定义包源 (HTTP / Git)', ready: false, status: 'planned', detail: '待实现：接入团队内网或个人静态 registry.json' }
 ]

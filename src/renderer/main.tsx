@@ -5,12 +5,14 @@ import type { DeskState, PageState, Platform, SlotState } from '../shared/contra
 import { browserFrameInset, browserToolbarHeight, type BrowserAction, type BrowserExtension, type ChromeExtensionCandidate, type DesktopContext, type DesktopPreferences, type DesktopPreferencesPatch, type DownloadInfo, type InstalledExtensionInfo, type PackShareTransportStatus, type PackSummary, type RecordingSavedInfo, type RecordingTarget, type SettingsSection, type ThemeMode, type ToolDisableRule, type WorkflowPlugin } from '../shared/desktop'
 import { overviewDefaultWidth, overviewSettingsWidth } from '../shared/overview-layout'
 import './style.css'
+import { LanPackSharing } from './LanPackSharing'
+import { SoftwareUpdate } from './SoftwareUpdate'
 
 const blank: DeskState = { slots: [], profiles: [], takeover: null }
 const windowsDesktop = window.nagi.windows
 document.documentElement.classList.toggle('windows', windowsDesktop)
 
-function WindowControls() {
+function WindowControls({ overview = false }: { overview?: boolean }) {
   const [maximized, setMaximized] = useState(false)
   useEffect(() => {
     const update = () => { void window.nagi.windowAction('state').then(setMaximized) }
@@ -20,7 +22,7 @@ function WindowControls() {
   }, [])
   const maximizeLabel = maximized ? '还原窗口' : '最大化窗口'
   return <div className="window-controls" role="group" aria-label="窗口控制">
-    <button aria-label="最小化窗口" title="最小化" onClick={() => void window.nagi.windowAction('minimize')}>
+    <button aria-label="最小化窗口" title={overview ? '最小化到系统托盘' : '最小化'} onClick={() => void window.nagi.windowAction('minimize')}>
       <svg viewBox="0 0 16 16"><path d="M3 8.5h10" /></svg>
     </button>
     <button aria-label={maximizeLabel} title={maximizeLabel} onClick={() => void window.nagi.windowAction('maximize').then(setMaximized)}>
@@ -653,12 +655,12 @@ function WorkflowSettings() {
       })}</ul>}
     </div>
 
+    {packState && <LanPackSharing packs={packState.packs} />}
     {!!packState?.transports.length && <>
       <div className="pref-heading" style={{ marginTop: 14 }}><span>联机共享与包源</span>
-        <span className="count-pill">骨架已预留</span>
       </div>
       <div className="pref-group">
-        <ul className="pack-list">{packState.transports.map(t =>
+        <ul className="pack-list">{packState.transports.filter(t => t.kind !== 'lan-multicast').map(t =>
           <li key={t.kind} className="pack-transport-row">
             <div className="extension-meta">
               <span className="extension-name">{t.label}</span>
@@ -675,9 +677,9 @@ function WorkflowSettings() {
   </section>
 }
 
-function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extensions', initialSlotId = '', beside, onSavePreferences, close }: {
+function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extensions', initialSlotId = '', beside, drawerWidth, onSavePreferences, close }: {
   slots: SlotState[]; profiles: DeskState['profiles']; preferences: DesktopPreferences;
-  initialSection?: SettingsSection; initialSlotId?: string; beside: boolean;
+  initialSection?: SettingsSection; initialSlotId?: string; beside: boolean; drawerWidth: number;
   onSavePreferences(next: DesktopPreferencesPatch): Promise<void>; close(): void
 }) {
   const drawer = useRef<HTMLDialogElement>(null)
@@ -891,7 +893,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
   const humanCount = slots.filter((slot) => slot.controller === 'human').length
 
   return <dialog ref={drawer} className="dialog settings-drawer" aria-label="设置" data-beside={beside}
-    style={{ '--settings-width': `${overviewSettingsWidth}px` } as CSSProperties}
+    style={{ '--settings-width': `${drawerWidth}px` } as CSSProperties}
     onCancel={(event) => { event.preventDefault(); close() }}
     onClick={(event) => { if (!beside && event.target === event.currentTarget) close() }}>
     <div className="settings-shell">
@@ -1119,6 +1121,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
                 </button>
               </div>
             </form>
+            {windowsDesktop && <><div className="pref-heading"><span>软件更新</span></div><SoftwareUpdate /></>}
             <div className="pref-heading"><span>运行概览</span></div>
             <div className="stat-grid">
               <div className="stat-card">
@@ -2248,7 +2251,9 @@ function App() {
   const seatContext = context && !('popover' in context) ? context : null
   const active = desk.takeover
   const settingsOpen = context === null && dialog === 'settings' && !active
-  const settingsBeside = settingsOverviewWidth !== undefined && viewportWidth >= settingsOverviewWidth + overviewSettingsWidth
+  const settingsBeside = settingsOverviewWidth !== undefined && viewportWidth >= 760
+  const leftColumn = Math.min(settingsOverviewWidth ?? overviewDefaultWidth, Math.max(260, viewportWidth - 540))
+  const drawerWidth = settingsBeside ? Math.min(overviewSettingsWidth, viewportWidth - leftColumn) : overviewSettingsWidth
   const slot = desk.slots.find((item) => item.slot_id === (active?.slot_id ?? seatContext?.slotId))
   const selectedId = active?.page_id || viewPageId || seatContext?.pageId
   const page = slot?.pages.find((item) => item.page_id === selectedId) ?? (slot && rootPage(slot))
@@ -2432,7 +2437,7 @@ function App() {
       <div className="empty-orb empty-orb-sm"><div className="empty-icon"><Icon name="windows" /></div></div>
       <p>席位已结束</p>
       <button onClick={() => run(window.nagi.closeSeat)}>关闭窗口</button>
-    </div> : <div className="overview" style={settingsBeside ? { width: `calc(100% - ${overviewSettingsWidth}px)` } : undefined}>
+    </div> : <div className="overview" style={settingsBeside ? { width: `calc(100% - ${drawerWidth}px)` } : undefined}>
       <header className="bar drag-region">
         <div className="brand">
           <BrandMark />
@@ -2549,7 +2554,7 @@ function App() {
           }}>
             <Icon name="settings" />
           </button>
-          {windowsDesktop && <WindowControls />}
+          {windowsDesktop && <WindowControls overview />}
         </div>
       </header>
       {desk.wos_config_access && <p className="drawer-issue wos-config-access" role="status">
@@ -2592,7 +2597,7 @@ function App() {
     {dialog === 'create' && <CreateSlot
       profiles={desk.profiles.filter((item) => !desk.slots.some((slot) => slot.profile_id === item.profile_id))}
       close={() => setDialog(null)} />}
-    {settingsOpen && settingsOverviewWidth !== undefined && <SettingsDrawer slots={desk.slots} profiles={desk.profiles} beside={settingsBeside}
+    {settingsOpen && settingsOverviewWidth !== undefined && <SettingsDrawer slots={desk.slots} profiles={desk.profiles} beside={settingsBeside} drawerWidth={drawerWidth}
       preferences={preferences} initialSection={settingsSection} initialSlotId={settingsSlotId}
       onSavePreferences={async (next) => {
         const saved = await window.nagi.savePreferences(next)

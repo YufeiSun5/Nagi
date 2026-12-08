@@ -105,6 +105,12 @@ Run `npm run package:win` to create the per-user installer in `dist\Nagi-Setup-<
 
 For WOS 4.5, the pack manifest lists the host tools it uses. Managed login, leases, and authorized writes also require a compatible WOS host CLI and private login configuration. Check MCP `tools/list` for the tools available on the running instance.
 
+In **设置 → 能力包 → 局域网分享**, select **分享方**, choose an installed pack and start sharing. On the other computer, select **接收方**. Nagi discovers nearby senders automatically. Enter the sender’s four-digit code to save the pack, then use **导入能力包** to install it. Discovery uses IPv4 multicast on UDP 47139 and the transfer uses a separate encrypted TCP connection on the same subnet. Nagi stores the successful share count. Sharing is off when Nagi starts.
+
+Minimize the overview to keep Nagi running in the Windows system tray. Click the tray icon to reopen it. In **设置 → 常规与工作区**, choose **检查更新** to check the official GitHub release and **安装更新并重启** to download the Windows installer, verify its SHA-256 digest and restart into the new version. Versions through 0.1.5 need a one-time manual installation of 0.1.6 or later.
+
+When publishing a Windows release, attach both the installer and the generated `nagi-update.json` from the same build. Nagi reads this manifest from the latest official release when GitHub rate-limits the anonymous API.
+
 ### Prerequisites
 
 - **OS**: macOS (Apple Silicon `arm64`)

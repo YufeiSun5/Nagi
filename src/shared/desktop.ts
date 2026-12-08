@@ -1,9 +1,14 @@
 import type { Area, Connection, DeskState, SlotState, StartRequest } from './contracts'
 import type { PackShareTransportStatus, PackSummary, ToolDisableRule } from '../packs/types'
+import type { LanRole, LanShareState } from '../packs/types'
 
 export type { PackShareTransportStatus, PackSummary, ToolDisableRule }
 
 export const browserToolbarHeight = 90
+export type UpdateState = {
+  current: string; latest?: string; installable: boolean; received: number; total?: number; error?: string;
+  phase: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'installing' | 'error'
+}
 export const browserFrameInset = 5
 export const browserChromeSize = {
   width: 2 * browserFrameInset,
@@ -109,6 +114,12 @@ export interface Desktop {
   workflowPlugins(): Promise<WorkflowPlugin[]>
   openWorkflowDirectory(): Promise<void>
   capabilityPacks(): Promise<{ directory: string; platforms: string[]; packs: PackSummary[]; transports: PackShareTransportStatus[] }>
+  lanShare(): Promise<LanShareState>
+  updateState(): Promise<UpdateState>
+  checkUpdate(): Promise<UpdateState>
+  installUpdate(): Promise<void>
+  setLanShare(role: LanRole, packId?: string): Promise<LanShareState>
+  receiveLanPack(offerId: string, code: string): Promise<{ saved: boolean; counted: boolean } | null>
   reloadCapabilityPacks(): Promise<PackSummary[]>
   toggleCapabilityPack(id: string, enabled: boolean): Promise<PackSummary[]>
   setCapabilityToolRule(toolName: string, rule: ToolDisableRule | null): Promise<PackSummary[]>

@@ -9,7 +9,7 @@ export function planOverviewSettings(bounds: WindowBounds, workArea: WindowBound
   const frameWidth = Math.max(0, bounds.width - contentWidth)
   const besideWidth = frameWidth + overviewWidth + overviewSettingsWidth
   const rightEdge = workArea.x + workArea.width
-  const canExpand = canResize && bounds.x >= workArea.x && bounds.x + besideWidth <= rightEdge
-  const width = canExpand ? Math.max(bounds.width, besideWidth) : bounds.width
-  return { overviewWidth, width }
+  const width = canResize ? Math.max(bounds.width, Math.min(workArea.width, besideWidth)) : bounds.width
+  const x = width > bounds.width ? Math.max(workArea.x, Math.min(bounds.x, rightEdge - width)) : bounds.x
+  return { overviewWidth, width, x }
 }

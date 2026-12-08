@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { appendFile, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { userInfo } from 'node:os'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, screen, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, screen, shell, Tray } from 'electron'
 import { z } from 'zod'
 import { pageTarget, slotTarget, startSchema, webUrl, type Area } from '../shared/contracts'
 import { browserChromeSize, browserPageBounds, browserToolbarHeight, type BrowserExtension, type DesktopContext, type DesktopPreferences, type DesktopPreferencesPatch, type DownloadInfo, type ExtensionSettingsPatch, type InstalledExtensionInfo, type RecordingCommandResult, type RecordingTarget } from '../shared/desktop'
@@ -18,6 +18,9 @@ import { discoverChromeExtensions, ExtensionStore, type InstalledExtension } fro
 import { listWorkflowPlugins, workflowDirectory } from './workflow-plugins'
 import { PackRegistry, packArchiveFilename, toolDisableRuleSchema } from '../packs/registry'
 import { PACK_SHARE_TRANSPORTS } from '../packs/types'
+import { LanPackShare } from '../packs/lan-share'
+import { ReleaseUpdate } from './release-update'
+import { spawn } from 'node:child_process'
 import { showPageMenu } from './page-menu'
 import { overviewSettingsLayout, overviewWindowOptions } from './overview-window'
 import { RecordingManager } from './recordings'
@@ -44,6 +47,8 @@ app.setPath('userData', directory)
 app.setPath('sessionData', directory)
 const lock = app.requestSingleInstanceLock({ windowMode })
 let desk: BrowserWindow | undefined
+let tray: Tray | undefined
+let pendingInstaller: string | undefined
 let slots: Slots | undefined
 let recordings: RecordingManager | undefined
 let listener: Awaited<ReturnType<typeof listenMcp>> | undefined
@@ -171,6 +176,24 @@ async function run() {
     return host
   }
   const window = desk = createWindow()
+  if (process.platform === 'win32') {
+    const icon = nativeImage.createFromPath(app.isPackaged
+      ? join(process.resourcesPath, 'nagi-icon.png') : join(app.getAppPath(), 'build/icon.png'))
+    tray = new Tray(icon.resize({ width: 32, height: 32 }))
+    const showOverview = () => {
+      if (window.isMinimized()) window.restore()
+      window.show()
+      window.focus()
+    }
+    tray.setToolTip(app.getName())
+    tray.on('click', showOverview)
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: '打开 ' + app.getName(), click: showOverview },
+      { type: 'separator' },
+      { label: '退出', click: () => app.quit() }
+    ]))
+    window.on('minimize', () => window.hide())
+  }
   const setOverviewSettingsOpen = overviewSettingsLayout(window)
   type SeatContext = { slotId: string; pageId: string } | null
   type PopoverContext =
@@ -391,6 +414,9 @@ async function run() {
 
   const packs = new PackRegistry(directory)
   await packs.initialize()
+  const lan = new LanPackShare(directory, packs)
+  await lan.initialize()
+  app.once('before-quit', () => lan.stop())
 
   listener = await listenMcp(service, bridge, port, token, {
     snapshot: settingsSnapshot,
@@ -554,6 +580,34 @@ async function run() {
   handle('capability-packs', (host) => {
     if (host !== window) throw new Error('请从静航设置打开能力包。')
     return { directory: packs.rootDirectory, platforms: packs.availablePlatforms(), packs: packs.list(), transports: PACK_SHARE_TRANSPORTS }
+  })
+  function overviewOnly(host: BrowserWindow) {
+    if (host !== window) throw new Error('请从静航总览的设置中操作。')
+  }
+  const updater = new ReleaseUpdate(join(directory, 'updates'), app.getVersion(),
+    process.platform === 'win32' && process.arch === 'x64' && app.isPackaged, (url, options) => net.fetch(url, options))
+  handle('update-state', host => { overviewOnly(host); return updater.state() })
+  handle('check-update', host => { overviewOnly(host); return updater.check() })
+  handle('install-update', async host => {
+    overviewOnly(host)
+    pendingInstaller = await updater.prepare()
+    app.quit()
+  })
+  handle('lan-share', host => { overviewOnly(host); return lan.state() })
+  handle('set-lan-share', (host, role, id) => {
+    overviewOnly(host)
+    return lan.configure(z.enum(['off', 'sender', 'receiver']).parse(role), z.string().max(64).optional().parse(id))
+  })
+  handle('receive-lan-pack', async (host, rawId, rawCode) => {
+    overviewOnly(host)
+    const id = z.uuid().parse(rawId)
+    const code = z.string().regex(/^\d{4}$/).parse(rawCode)
+    const offer = lan.state().offers.find(item => item.id === id)
+    if (!offer) throw new Error('该分享方已离线。')
+    const picked = await dialog.showSaveDialog(window, { title: '保存收到的能力包',
+      defaultPath: packArchiveFilename(offer.packId, offer.version), filters: [{ name: 'Nagi 能力包', extensions: ['nagi-pack'] }] })
+    if (picked.canceled || !picked.filePath) return null
+    return lan.receive(id, code, picked.filePath)
   })
   handle('reload-capability-packs', (host) => {
     if (host !== window) throw new Error('请从静航设置打开能力包。')
@@ -788,7 +842,7 @@ async function run() {
     if (process.platform !== 'win32' || !desktopWindows.has(host)) throw new Error('Invalid window.')
     switch (z.enum(['state', 'minimize', 'maximize', 'close']).parse(rawAction)) {
       case 'close': host.close(); return false
-      case 'minimize': host.minimize(); break
+      case 'minimize': if (host === window && tray) host.hide(); else host.minimize(); break
       case 'maximize': if (host.isMaximized()) host.unmaximize(); else host.maximize(); break
     }
     return host.isMaximized()
@@ -1385,6 +1439,16 @@ if (!lock) {
       await slots?.shutdown()
       await harness?.close()
       if (readyFile) await unlink(readyFile).catch(() => undefined)
+      if (pendingInstaller) {
+        try {
+          const child = spawn(pendingInstaller, ['/S', '--updated', '--force-run'], { detached: true, windowsHide: true, stdio: 'ignore' })
+          await new Promise<void>((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject) })
+          child.unref()
+        } catch (error) {
+          dialog.showErrorBox('无法启动 Nagi 更新', String(error))
+          app.relaunch()
+        }
+      }
       app.exit(0)
     })()
   })

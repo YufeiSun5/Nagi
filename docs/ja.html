@@ -6,12 +6,27 @@
 <link rel="alternate" hreflang="zh-CN" href="https://yufeisun5.github.io/Nagi/zh.html">
 </head><body><a class="skip" href="#main">本文へ</a>
 <header><nav class="wrap"><a class="wordmark" href="./ja.html"><img src="assets/nagi.png" width="35" height="35" alt="">Nagi</a>
-<div class="sections"><a href="#handover">使い方</a><a href="#connect">導入手順</a></div>
+<div class="sections"><a href="#demo">デモを試す</a><a href="#handover">使い方</a><a href="#connect">導入手順</a></div>
 <div class="languages" role="group" aria-label="言語"><a lang="en" hreflang="en" href="index.html" >EN</a><a lang="ja" hreflang="ja" href="ja.html" aria-current="page">日本語</a><a lang="zh-CN" hreflang="zh-CN" href="zh.html" >中文</a></div></nav></header>
 <main id="main"><section class="hero wrap"><div class="intro"><p class="eyebrow"><i></i>Codex 用デスクトップブラウザ</p><h1>操作はバックグラウンドで。<br><em>必要なときは手元で。</em></h1><p class="description">Codex 専用の Chromium ワークスペース。作業中のタブを見ながら、必要なところだけ自分で操作し、同じページをそのまま Codex に返せます。</p>
 <div class="actions"><a class="download" href="https://github.com/YufeiSun5/Nagi/releases/download/v0.1.4/Nagi-Setup-0.1.4-x64.exe"><span aria-hidden="true" class="win"></span>Windows 版をダウンロード</a><a class="notes" href="https://github.com/YufeiSun5/Nagi/releases/tag/v0.1.4">リリースノート</a></div><p class="meta">v0.1.4 <span> / </span>Windows x64 · 署名なしインストーラー</p></div>
-<figure class="product"><div class="water"></div><div class="screen"><img src="assets/workspace.png" width="555" height="479" alt="Nagi の席位一覧。Coastal atlas のデモページに、閲覧と操作を引き継ぐボタンが並ぶ。"></div><figcaption>実際の操作画面 · Windows</figcaption></figure></section>
+<figure class="product film" id="activity"><div class="film-heading"><span>操作中の席を見る</span><small>Nagi 0.1.4 の実機録画</small></div><div class="film-stage"><video controls playsinline muted preload="metadata" poster="assets/automation-poster.jpg" aria-label="操作中の席を見る" aria-describedby="film-caption"><source src="assets/automation.webm" type="video/webm"></video></div><figcaption id="film-caption">Codex が海図を開くと、操作中の席に火の粉が舞います。処理が終わり、待機に戻ると光がゆっくり消えます。</figcaption></figure></section>
+<section class="lab wrap" id="demo" aria-labelledby="demo-title">
+  <div class="lab-intro"><p class="eyebrow"><i></i>操作デモ</p><h2 id="demo-title">入力途中のメモを<em>引き継ぐ。</em></h2><p>操作を引き継いでメモを書き換え、席を返してみてください。席を切り替えると、それぞれの下書きを確認できます。</p></div>
+  <div class="notebook" data-demo>
+    <div class="seat-picker" role="group" aria-label="席を選択">
+      <button type="button" data-seat aria-pressed="true" data-title="北の入り江" data-note="北岸の波が穏やかな水域を記録する。">席 A</button>
+      <button type="button" data-seat aria-pressed="false" data-title="南の入り江" data-note="南の桟橋で潮位を確認する。">席 B</button>
+      <span class="ownership" data-view="閲覧中" data-control="操作中">閲覧中</span>
+    </div>
+    <div class="sheet"><p class="book-name">観測ノート</p><h3>北の入り江</h3>
+      <label for="draft">観測メモ</label><textarea id="draft" rows="2" maxlength="400" readonly>北岸の波が穏やかな水域を記録する。</textarea>
+      <button class="handoff" type="button" data-take="操作を引き継ぐ" data-back="操作を返す">操作を引き継ぐ</button>
+    </div>
+    <p class="demo-feedback" role="status" data-default="デモの編集内容は、このタブ内にだけ保存されます。" data-proof="編集したメモが残っています。もう一度引き継いで編集できます。">デモの編集内容は、このタブ内にだけ保存されます。</p>
+  </div>
+</section>
 <section class="workflow wrap" id="handover"><div class="section-title"><p class="eyebrow">操作の引き継ぎ</p><h2>同じページで、<em>操作を引き継ぐ。</em></h2></div>
 <ol class="steps"><li><h3>作業ごとに席を用意</h3><p>席ごとにブラウザの保存領域が分かれています。繰り返す作業には保存済みのプロファイル、一度きりの作業には一時セッションが使えます。</p></li><li><h3>作業中のタブを確認</h3><p>Codex がバックグラウンドで操作している間も、ライブ表示でページの状態を確認できます。</p></li><li><h3>必要な操作だけ引き継ぐ</h3><p>ログインやフォームの入力は、開いているタブでそのまま行えます。操作を返すと、Codex は入力途中の内容を引き継いで作業を続けます。</p></li></ol></section>
 <section class="connect wrap" id="connect"><div><h2>Codex に接続する</h2><p>Nagi をインストールし、設定の「MCP 接入」を開きます。接続設定をコピーして、ローカルの Codex の config.toml に追加します。接続はこの端末内で完結します。</p></div><a class="guide" href="https://github.com/YufeiSun5/Nagi#connecting-codex--mcp-clients">セットアップガイド</a></section></main>
-<footer class="wrap"><span>Nagi <b>静航</b></span><a href="https://github.com/YufeiSun5/Nagi">GitHub · ソースコード</a></footer></body></html>
+<footer class="wrap"><span>Nagi <b>静航</b></span><a href="https://github.com/YufeiSun5/Nagi">GitHub · ソースコード</a></footer><script defer src="assets/demo.js"></script></body></html>

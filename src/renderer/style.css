@@ -39,6 +39,8 @@
   --text-soft: #cfd1d6;
   --muted: #8b8f98;
   --dim: #5e626b;
+  --product-title: #7db4ff;
+  --pack-nested-bg: #111318;
 
   --hairline: rgb(255 255 255 / 0.085);
   --hairline-strong: rgb(255 255 255 / 0.16);
@@ -188,6 +190,8 @@
   --text-soft: #3a3d46;
   --muted: #646975;
   --dim: #8a8f9c;
+  --product-title: #1d4ed8;
+  --pack-nested-bg: #f6f7fa;
 
   --hairline: rgb(15 23 42 / 0.13);
   --hairline-strong: rgb(15 23 42 / 0.22);
@@ -3450,6 +3454,8 @@ html:has(.settings-drawer[open]) { overflow-x: hidden; }
 .status-dot[data-state="previous_version_active"]::before { background: #f59e0b; }
 .status-dot[data-state="unavailable"] { color: var(--danger-text); }
 .status-dot[data-state="unavailable"]::before { background: var(--danger); }
+.status-dot[data-state="sharing"] { color: var(--accent-text); }
+.status-dot[data-state="sharing"]::before { background: var(--accent); }
 
 .text-btn {
   height: 28px;
@@ -4804,34 +4810,108 @@ body:has(.popover-card) {
   border-top: 1px solid var(--hairline);
 }
 
-.pack-installed-group-summary {
+.pack-installed-group-summary,
+.pack-transfer-summary {
+  list-style: none;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 12px 15px;
   color: var(--text-soft);
-  font-size: 12px;
+  font-size: 12.5px;
   cursor: pointer;
+  user-select: none;
+  transition: background-color 130ms ease;
 }
-.pack-installed-group-summary::-webkit-details-marker { display: none; }
-.pack-installed-group-summary::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border: solid currentColor;
-  border-width: 1.5px 1.5px 0 0;
-  transform: rotate(45deg);
+
+.pack-installed-group-summary::-webkit-details-marker,
+.pack-transfer-summary::-webkit-details-marker {
+  display: none;
 }
-details[open] > .pack-installed-group-summary::before { transform: rotate(135deg); }
-.pack-installed-group-summary > strong { color: var(--text); }
-.pack-installed-group .pack-installed-group-summary > strong { color: #7db4ff; }
-:root[data-theme="light"] .pack-installed-group .pack-installed-group-summary > strong { color: #1d4ed8; }
+
+.pack-installed-group-summary:hover,
+.pack-transfer-summary:hover {
+  background: var(--surface-subtle);
+}
+
+.summary-chevron {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--muted);
+  transition: transform 180ms var(--ease);
+}
+
+details[open] > summary .summary-chevron {
+  transform: rotate(90deg);
+}
+
+.pack-installed-group-summary .summary-chevron {
+  color: var(--product-title);
+  opacity: 0.85;
+}
+
+.pack-installed-group-summary > strong {
+  font-size: 13px;
+  font-weight: 640;
+  color: var(--product-title);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .pack-installed-group-summary .pack-meta-inline {
   margin-inline-start: auto;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.pack-installed-group[open] > .pack-installed-group-summary {
+.pack-transfer-summary {
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pack-transfer-summary .summary-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pack-transfer-summary .summary-left > strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.pack-transfer-summary .summary-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.pack-transfer-summary .pack-meta-inline {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pack-transfer-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  font-size: 11px;
+  font-weight: 580;
+  font-variant-numeric: tabular-nums;
+}
+
+.pack-installed-group[open] > .pack-installed-group-summary,
+.pack-transfer[open] > .pack-transfer-summary {
   border-bottom: 1px solid var(--hairline);
 }
 
@@ -4840,6 +4920,16 @@ details[open] > .pack-installed-group-summary::before { transform: rotate(135deg
   flex-direction: column;
   gap: 8px;
   padding: 14px 15px;
+}
+
+.pack-installed-group .pack-card {
+  padding: 13px 15px 13px 37px;
+  background: var(--pack-nested-bg);
+}
+
+.pack-installed-group .pack-search-box,
+.dialog .pack-installed-group .pack-rule-select {
+  background-color: var(--surface);
 }
 
 .pack-card + .pack-card,
@@ -4961,8 +5051,9 @@ details[open] > .pack-installed-group-summary::before { transform: rotate(135deg
   color: var(--dim);
 }
 
-.dialog .pack-search-box .pack-tool-search,
-.dialog .pack-search-box .pack-tool-search:focus {
+:root .dialog .pack-search-box input.pack-tool-search,
+:root .dialog .pack-search-box input.pack-tool-search:focus,
+:root[data-theme="light"] .dialog .pack-search-box input.pack-tool-search:focus {
   width: 100%;
   height: 100%;
   border: 0;
@@ -5098,29 +5189,57 @@ details[open] > .pack-installed-group-summary::before { transform: rotate(135deg
 
 /* LAN Pack Sharing — Calm Unified Block */
 
-.pack-transfer[open] > summary { border-bottom: 1px solid var(--hairline); }
+.pack-transfer {
+  margin-top: 8px;
+}
+
 .pack-transfer-body {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: end;
-  gap: 12px;
-  padding: 14px;
+  gap: 12px 10px;
+  padding: 14px 15px 15px;
 }
-.pack-transfer-body > .pack-product { display: contents; }
-.pack-transfer-body .pack-product-header { padding: 0; }
-.pack-transfer-body :is(.pack-product-choices, .pack-product-note, .pack-product-actions, .lan-body, .lan-code, [role="status"]) {
+
+.pack-transfer-body[data-method="receive"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pack-transfer-body > .pack-product {
+  display: contents;
+}
+
+.pack-transfer-body .pack-product-header {
+  padding: 0;
+  min-width: 0;
+}
+
+.pack-transfer-body :is(.pack-product-choices, .pack-product-actions, .lan-body, .lan-code, .lan-empty-hint, [role="status"]) {
   grid-column: 1 / -1;
   margin: 0;
 }
-.pack-transfer-body :is(.pack-product-actions, .pack-product-note, .lan-body) { padding: 0; }
-.pack-transfer-body .lan-code { flex-wrap: wrap; }
-.lan-code-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+
+.pack-transfer-body .lan-body {
+  padding: 0;
+  border-top: 0;
+}
+
+.pack-transfer-body .pack-product-actions {
+  padding: 10px 0 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.pack-transfer-body .pack-product-actions > :first-child {
+  margin-left: -9px;
+}
+
+.pack-transfer-body .lan-status-msg {
+  margin-top: 0;
+}
 
 .lan-body {
   display: grid;
-  gap: 12px;
-  padding: 13px 15px 15px;
-  border-top: 1px solid var(--hairline);
+  gap: 10px;
 }
 
 .lan-pin-entry-row {
@@ -5136,6 +5255,7 @@ details[open] > .pack-installed-group-summary::before { transform: rotate(135deg
 
 .dialog label.lan-field {
   flex: 1;
+  width: 100%;
   min-width: 0;
   margin-bottom: 0;
   gap: 5px;
@@ -5143,15 +5263,18 @@ details[open] > .pack-installed-group-summary::before { transform: rotate(135deg
 
 .lan-field-label {
   font-size: 11.5px;
-  font-weight: 540;
+  font-weight: 560;
   color: var(--muted);
 }
 
 .dialog .lan-field select,
 .dialog .lan-field input {
+  width: 100%;
+  max-width: 100%;
   height: 34px;
   padding-block: 0;
   border-radius: 8px;
+  font-size: 12.5px;
 }
 
 .dialog .lan-pin-field input {
@@ -5174,49 +5297,56 @@ details[open] > .pack-installed-group-summary::before { transform: rotate(135deg
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 8px;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  padding: 11px 13px;
+  border-radius: 9px;
   background: var(--surface-recessed);
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--accent-border);
 }
 
 .lan-code-meta {
   display: grid;
-  gap: 2px;
+  justify-items: start;
+  gap: 4px;
+  min-width: 0;
 }
 
 .lan-code-pack {
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 11.5px;
-  color: var(--dim);
-}
-
-.lan-pin-display {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.lan-pin-caption {
   font-size: 11.5px;
   color: var(--muted);
+}
+
+.lan-code-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .lan-pin-digits {
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 20px;
-  font-weight: 680;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.22em;
-  color: var(--accent-text);
+  letter-spacing: 0.18em;
+  color: var(--text);
+}
+
+.lan-code-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .lan-scanning {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 4px 0;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 9px;
+  background: var(--surface-recessed);
+  border: 1px dashed var(--hairline-strong);
 }
 
 .lan-scanning p,
@@ -5242,13 +5372,16 @@ details[open] > .pack-installed-group-summary::before { transform: rotate(135deg
 }
 
 .lan-notice-msg {
-  margin: 0 15px 13px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--ok-soft);
+  border: 1px solid var(--ok-border);
   font-size: 12px;
   color: var(--ok-text);
 }
 
 .lan-status-msg {
-  margin: 0 15px 13px;
+  margin: 0;
 }
 
 /* Product pack selection and merge review use the same surfaces as Settings. */
@@ -5269,26 +5402,45 @@ details[open] > .pack-installed-group-summary::before { transform: rotate(135deg
 .pack-product-choices legend, .pack-note-editor label > span {
   color: var(--muted);
   font-size: 11.5px;
-  margin-bottom: 3px;
+  font-weight: 540;
+  margin-bottom: 6px;
 }
 .dialog label.pack-product-choice {
   display: flex;
   flex-direction: row;
-  align-items: center;
+  align-items: flex-start;
   gap: 9px;
-  min-height: 32px;
+  margin-bottom: 0;
+  padding: 7px 9px;
+  border-radius: 8px;
   cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.dialog label.pack-product-choice:hover {
+  background: var(--surface-subtle);
 }
 .dialog .pack-product-choice input[type="checkbox"] {
   flex: none;
   width: 14px;
   height: 14px;
-  margin: 0;
+  margin: 2px 0 0;
   accent-color: var(--accent);
 }
 .pack-product-choice .pref-info, .pack-import-row .pref-info {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.pack-product-choice .pref-info {
+  gap: 1px;
+}
+.pack-product-choice .pref-info strong {
+  font-size: 12.5px;
+  font-weight: 580;
+}
+.pack-choice-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .pack-product-note { padding: 6px 15px 0; }
 .pack-product-actions, .pack-note-actions, .pack-import-actions {
@@ -5348,6 +5500,11 @@ details[open] > .pack-installed-group-summary::before { transform: rotate(135deg
 .pack-note-load-issue { padding: 0 15px; }
 
 @media (max-width: 420px) {
+  .pref-heading { flex-wrap: wrap; gap: 6px 10px; }
+  .pack-installed-group-summary { flex-wrap: wrap; row-gap: 2px; }
+  .pack-installed-group .pack-card { padding: 12px 14px 12px 18px; }
+  .pack-card-footer { flex-wrap: wrap; }
+  .pack-transfer-body { grid-template-columns: minmax(0, 1fr); }
   .lan-pin-entry-row { flex-wrap: wrap; }
   .pack-import-row { flex-wrap: wrap; }
   .pack-tool-top, .pack-tool-title { gap: 4px; }

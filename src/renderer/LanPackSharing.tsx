@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { LanShareState, PackSummary } from '../packs/types'
 import { useI18n } from './i18n'
-import { PackProductTransfer, type PendingPackImport } from './PackProductTransfer'
+import { collectPackProducts, PackProductTransfer, type PendingPackImport } from './PackProductTransfer'
 
 export function LanPackSharing({ packs, onInstalled, onReview }: {
   packs: PackSummary[]; onInstalled(): void; onReview(review: PendingPackImport): void
@@ -94,12 +94,26 @@ export function LanPackSharing({ packs, onInstalled, onReview }: {
     finally { setBusy(false) }
   }
 
+  const sharedLabel = state?.packId
+    ? (state.productPackIds?.length
+      ? (collectPackProducts(packs).find(group => group.product.id === state.packId)?.product.name ?? state.packId)
+      : (packs.find(pack => pack.id === state.packId)?.name ?? state.packId))
+    : ''
+
   return <details className="pack-transfer pref-group">
-    <summary className="pack-installed-group-summary">
-      <strong>{t.packProducts}</strong>
-      <span className="pack-meta-inline">{state?.code ? t.lanSharingNow : t.lanSharedCount(state?.count ?? 0)}</span>
+    <summary className="pack-transfer-summary">
+      <span className="summary-left">
+        <svg className="summary-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+          <path d="m9 6 6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <strong>{t.packProducts}</strong>
+      </span>
+      <span className="summary-right">
+        {state?.code && <span className="status-dot pack-transfer-badge" data-state="sharing">{t.lanSharingNow} · {state.code}</span>}
+        <span className="pack-meta-inline">{t.lanSharedCount(state?.count ?? 0)}</span>
+      </span>
     </summary>
-    <div className="pack-transfer-body">
+    <div className="pack-transfer-body" data-method={method}>
       <label className="lan-field transfer-method">
         <span className="lan-field-label">{t.transferMethod}</span>
         <select value={method} disabled={busy || !state} onChange={event => void changeMethod(event.target.value as Method)}>
@@ -111,20 +125,19 @@ export function LanPackSharing({ packs, onInstalled, onReview }: {
       <PackProductTransfer packs={packs} busy={busy} method={method} onTransfer={transfer} />
       {state?.code && <div className="lan-code">
           <div className="lan-code-meta">
-            <span className="status-dot" data-state="ready">{t.lanSharingNow}</span>
+            <span className="status-dot pack-transfer-badge" data-state="sharing">{t.lanSharingNow}</span>
             <span className="lan-code-pack">
-              {state.packId}{state.productPackIds?.length ? ` · ${t.packProductCount(state.productPackIds.length)}` : ''}
+              {sharedLabel}{state.productPackIds?.length ? ` · ${t.packProductCount(state.productPackIds.length)}` : ''}
             </span>
           </div>
-          <div className="lan-pin-display">
-            <span className="lan-pin-caption">{t.lanCodeCaption}</span>
-            <strong className="lan-pin-digits">{state.code}</strong>
-          </div>
-          <div className="lan-code-actions">
-            <button type="button" className="text-btn" disabled={busy} onClick={() => {
-              if (state.packId) void startSharing(state.packId, state.productPackIds)
-            }}>{t.lanRotateCode}</button>
-            <button type="button" className="text-btn" disabled={busy} onClick={() => void stop()}>{t.transferStop}</button>
+          <div className="lan-code-right">
+            <strong className="lan-pin-digits" title={t.lanCodeCaption}>{state.code}</strong>
+            <div className="lan-code-actions">
+              <button type="button" className="text-btn" disabled={busy} onClick={() => {
+                if (state.packId) void startSharing(state.packId, state.productPackIds)
+              }}>{t.lanRotateCode}</button>
+              <button type="button" className="text-btn text-btn-danger" disabled={busy} onClick={() => void stop()}>{t.transferStop}</button>
+            </div>
           </div>
         </div>}
 

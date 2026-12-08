@@ -54,12 +54,10 @@ export function PackProductTransfer({ packs, busy, method, onTransfer }: {
           }} />
           <span className="pref-info">
             <strong>{pack.name}</strong>
-            <span>{pack.id} · v{pack.version}</span>
-            {pack.description && <span>{pack.description}</span>}
+            <span className="pack-choice-sub">{pack.id} · v{pack.version}</span>
           </span>
         </label>)}
       </fieldset>
-      {method === 'export' && <p className="pack-desc pack-product-note">{t.packExportNoteHint}</p>}
       <div className="pack-product-actions">
         <button type="button" className="text-btn" disabled={busy} onClick={() => {
           setSelected(allSelected ? [] : active.packs.map(pack => pack.id))

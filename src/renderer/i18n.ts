@@ -175,6 +175,7 @@ const zh = {
   packProducts: '按产品分享与导出',
   packProductLabel: '产品',
   packProductCount: (n: number) => `${n} 个能力包`,
+  packProductSummary: (packs: number, tools: number) => `${packs} 个能力包 · ${tools} 项能力`,
   packProductSelection: (n: number, total: number) => `已选 ${n} / ${total}`,
   packSelectAll: '全选',
   packClearSelection: '取消全选',
@@ -243,7 +244,7 @@ const zh = {
 
   // LAN sharing
   transferMethod: '分享方式',
-  transferExport: '导出到本地文件 (.nagi-product)',
+  transferExport: '导出本地文件',
   transferSend: '局域网分享（发送）',
   transferReceive: '局域网接收',
   transferStop: '停止分享',
@@ -467,7 +468,8 @@ const en: Messages = {
   importPack: 'Import Pack',
   packProducts: 'Share and Export by Product',
   packProductLabel: 'Product',
-  packProductCount: (n) => `${n} packs`,
+  packProductCount: (n) => `${n} ${n === 1 ? 'pack' : 'packs'}`,
+  packProductSummary: (packs, tools) => `${packs} ${packs === 1 ? 'pack' : 'packs'} · ${tools} ${tools === 1 ? 'tool' : 'tools'}`,
   packProductSelection: (n, total) => `${n} of ${total} selected`,
   packSelectAll: 'Select All',
   packClearSelection: 'Clear Selection',
@@ -535,7 +537,7 @@ const en: Messages = {
   transportPlanned: 'Planned',
 
   transferMethod: 'Transfer method',
-  transferExport: 'Export to file (.nagi-product)',
+  transferExport: 'Export to file',
   transferSend: 'Send over LAN',
   transferReceive: 'Receive over LAN',
   transferStop: 'Stop sharing',
@@ -756,6 +758,7 @@ const ja: Messages = {
   packProducts: '製品別の共有と書き出し',
   packProductLabel: '製品',
   packProductCount: (n) => `${n} パック`,
+  packProductSummary: (packs, tools) => `${packs} パック · ${tools} 機能`,
   packProductSelection: (n, total) => `${total} 件中 ${n} 件を選択`,
   packSelectAll: 'すべて選択',
   packClearSelection: '選択を解除',
@@ -823,7 +826,7 @@ const ja: Messages = {
   transportPlanned: '予定',
 
   transferMethod: '転送方法',
-  transferExport: 'ファイルに書き出す (.nagi-product)',
+  transferExport: 'ファイルに書き出す',
   transferSend: 'LAN で送信',
   transferReceive: 'LAN で受信',
   transferStop: '共有を停止',

@@ -28,13 +28,17 @@ export function InstalledPackGroups({packs, renderPack}: {
     groups.set(product.id,group)
   }
   const priority = (id: string) => groupPriority.includes(id) ? groupPriority.indexOf(id) : groupPriority.length
-  return <>{[...groups].sort(([a],[b]) => priority(a) - priority(b)).map(([id,group]) =>
-    <details key={id} className="pack-installed-group" data-pack-product={id}>
+  return <>{[...groups].sort(([a],[b]) => priority(a) - priority(b)).map(([id,group]) => {
+    const toolCount = group.packs.reduce((sum, pack) => sum + pack.tools.length, 0)
+    return <details key={id} className="pack-installed-group" data-pack-product={id}>
       <summary className="pack-installed-group-summary">
+        <svg className="summary-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+          <path d="m9 6 6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
         <strong>{group.name}</strong>
-        <span className="pack-meta-inline">{t.packProductCount(group.packs.length)}</span>
+        <span className="pack-meta-inline">{t.packProductSummary(group.packs.length, toolCount)}</span>
       </summary>
       <ul className="pack-list">{group.packs.map(renderPack)}</ul>
     </details>
-  )}</>
+  })}</>
 }

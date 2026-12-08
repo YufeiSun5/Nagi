@@ -83,9 +83,11 @@ try {
   await disabled.getByRole('button',{name:'导出',exact:true}).click()
   assert.deepEqual((await calls()).find(call => call.name === 'export-product')?.args,['kf36',[kfRuntime.id]])
 
+  assert.equal(await heading('kf36').locator('span').textContent(),'4 个能力包 · 1 项能力')
+
   for (const [general,language,capabilities,shared,count] of [
-    ['常规与工作区','English','Capability Packs','Shared Core','4 packs'],
-    ['General','日本語','機能パック','共通基盤（Core）','4 パック']
+    ['常规与工作区','English','Capability Packs','Shared Core','4 packs · 1 tool'],
+    ['General','日本語','機能パック','共通基盤（Core）','4 パック · 1 機能']
   ]) {
     await settings.getByRole('button',{name:general,exact:true}).click()
     await settings.getByRole('radio',{name:language,exact:true}).click()

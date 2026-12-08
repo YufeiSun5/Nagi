@@ -587,10 +587,19 @@ async function run() {
   const updater = new ReleaseUpdate(join(directory, 'updates'), app.getVersion(),
     process.platform === 'win32' && process.arch === 'x64' && app.isPackaged, (url, options) => net.fetch(url, options))
   handle('update-state', host => { overviewOnly(host); return updater.state() })
-  handle('check-update', host => { overviewOnly(host); return updater.check() })
-  handle('install-update', async host => {
+  let checking: ReturnType<ReleaseUpdate['check']> | undefined
+  const checkUpdates = () => {
+    checking ??= updater.check().then(state => {
+      if (!window.isDestroyed()) window.webContents.send('desk:update-change', state)
+      return state
+    }).finally(() => { checking = undefined })
+    return checking
+  }
+  if (process.platform === 'win32') void checkUpdates()
+  handle('check-update', host => { overviewOnly(host); return checkUpdates() })
+  handle('install-update', async (host, version) => {
     overviewOnly(host)
-    pendingInstaller = await updater.prepare()
+    pendingInstaller = await updater.prepare(z.string().regex(/^\d+\.\d+\.\d+$/).parse(version))
     app.quit()
   })
   handle('lan-share', host => { overviewOnly(host); return lan.state() })

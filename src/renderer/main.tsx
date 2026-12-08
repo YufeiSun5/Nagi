@@ -6,7 +6,7 @@ import { browserFrameInset, browserToolbarHeight, type BrowserAction, type Brows
 import { overviewDefaultWidth, overviewSettingsWidth } from '../shared/overview-layout'
 import './style.css'
 import { LanPackSharing } from './LanPackSharing'
-import { SoftwareUpdate } from './SoftwareUpdate'
+import { SoftwareUpdate, UpdateCheck, useSoftwareUpdate } from './SoftwareUpdate'
 
 const blank: DeskState = { slots: [], profiles: [], takeover: null }
 const windowsDesktop = window.nagi.windows
@@ -677,10 +677,10 @@ function WorkflowSettings() {
   </section>
 }
 
-function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extensions', initialSlotId = '', beside, drawerWidth, onSavePreferences, close }: {
+function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extensions', initialSlotId = '', beside, drawerWidth, onSavePreferences, openUpdates, close }: {
   slots: SlotState[]; profiles: DeskState['profiles']; preferences: DesktopPreferences;
   initialSection?: SettingsSection; initialSlotId?: string; beside: boolean; drawerWidth: number;
-  onSavePreferences(next: DesktopPreferencesPatch): Promise<void>; close(): void
+  onSavePreferences(next: DesktopPreferencesPatch): Promise<void>; openUpdates(): void; close(): void
 }) {
   const drawer = useRef<HTMLDialogElement>(null)
   const [section, setSection] = useState<SettingsSection>(initialSection)
@@ -1121,7 +1121,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
                 </button>
               </div>
             </form>
-            {windowsDesktop && <><div className="pref-heading"><span>软件更新</span></div><SoftwareUpdate /></>}
+            {windowsDesktop && <UpdateCheck onAvailable={openUpdates} />}
             <div className="pref-heading"><span>运行概览</span></div>
             <div className="stat-grid">
               <div className="stat-card">
@@ -2229,6 +2229,8 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
 function App() {
   const [desk, setDesk] = useState<DeskState>(blank)
   const [context, setContext] = useState<DesktopContext | undefined>(undefined)
+  const update = useSoftwareUpdate(windowsDesktop && context === null)
+  const [updatesOpen, setUpdatesOpen] = useState(false)
   const [preferences, setPreferences] = useState<DesktopPreferences>({ temporary_start_url: '', theme: 'system' })
   const [isDark, setIsDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
   const [dialog, setDialog] = useState<'create' | 'settings' | null>(null)
@@ -2449,6 +2451,12 @@ function App() {
           </span>}
         </div>
         <div className="actions bar-tools">
+          {update?.phase === 'available' && <button className="icon-button update-indicator" aria-label="查看可用更新"
+            title={'Nagi ' + update.latest + ' 可更新'} onClick={() => setUpdatesOpen(true)}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>}
           {recorder.recording ? <button type="button" className="record-pill record-pill-bar" disabled={recorder.busy}
             aria-label="停止录制" title="点击停止录制并保存 MP4" onClick={() => void recorder.stop()}>
             <i className="record-dot" aria-hidden="true" /><span>{recorder.elapsed}</span>
@@ -2597,7 +2605,9 @@ function App() {
     {dialog === 'create' && <CreateSlot
       profiles={desk.profiles.filter((item) => !desk.slots.some((slot) => slot.profile_id === item.profile_id))}
       close={() => setDialog(null)} />}
+    {updatesOpen && update?.phase === 'available' && <SoftwareUpdate state={update} close={() => setUpdatesOpen(false)} />}
     {settingsOpen && settingsOverviewWidth !== undefined && <SettingsDrawer slots={desk.slots} profiles={desk.profiles} beside={settingsBeside} drawerWidth={drawerWidth}
+      openUpdates={() => { setDialog(null); setUpdatesOpen(true) }}
       preferences={preferences} initialSection={settingsSection} initialSlotId={settingsSlotId}
       onSavePreferences={async (next) => {
         const saved = await window.nagi.savePreferences(next)

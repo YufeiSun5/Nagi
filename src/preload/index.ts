@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { Desktop, DownloadInfo, SettingsSection } from '../shared/desktop'
+import type { Desktop, DownloadInfo, SettingsSection, UpdateState } from '../shared/desktop'
 import type { DeskState } from '../shared/contracts'
 
 const desktop: Desktop = {
@@ -35,7 +35,12 @@ const desktop: Desktop = {
   lanShare: () => ipcRenderer.invoke('desk:lan-share'),
   updateState: () => ipcRenderer.invoke('desk:update-state'),
   checkUpdate: () => ipcRenderer.invoke('desk:check-update'),
-  installUpdate: () => ipcRenderer.invoke('desk:install-update'),
+  installUpdate: version => ipcRenderer.invoke('desk:install-update', version),
+  subscribeUpdate: listener => {
+    const handler = (_event: Electron.IpcRendererEvent, state: UpdateState) => listener(state)
+    ipcRenderer.on('desk:update-change', handler)
+    return () => ipcRenderer.off('desk:update-change', handler)
+  },
   setLanShare: (role, id) => ipcRenderer.invoke('desk:set-lan-share', role, id),
   receiveLanPack: (id, code) => ipcRenderer.invoke('desk:receive-lan-pack', id, code),
   reloadCapabilityPacks: () => ipcRenderer.invoke('desk:reload-capability-packs'),

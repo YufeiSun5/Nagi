@@ -39,6 +39,7 @@ function fixture({ effect, mounted = false, initiallyVisible = false } = {}) {
   const page = {
     ready: true,
     inputSurfaceRevision: -1,
+    parkedCaptures: 0,
     surfaceRevision: 7,
     rootNavigationRevision: 11,
     privateRevision: 0,
@@ -52,7 +53,8 @@ function fixture({ effect, mounted = false, initiallyVisible = false } = {}) {
       hide() { calls.push('hide'); visible = false },
     },
     rejectPrivateObservation: Page.prototype.rejectPrivateObservation,
-    async screenshot() {
+    screenshot: Page.prototype.screenshot,
+    async captureFrame() {
       calls.push('screenshot')
       await effect?.(this, () => { destroyed = true })
     },
@@ -61,6 +63,19 @@ function fixture({ effect, mounted = false, initiallyVisible = false } = {}) {
 }
 
 const warm = ['opacity:0', 'showInactive', 'screenshot', 'hide', 'opacity:0.85']
+
+test('overlapping Windows preview reads keep the host drawable until both finish', windows, async () => {
+  const pending = []
+  const f = fixture({ effect: () => new Promise(resolve => pending.push(resolve)) })
+  const first = f.page.screenshot()
+  const next = f.page.screenshot()
+  pending[0]()
+  await first
+  assert.equal(f.page.parking.isVisible(), true)
+  pending[1]()
+  await next
+  assert.deepEqual(f.calls, ['opacity:0', 'showInactive', 'screenshot', 'screenshot', 'hide', 'opacity:0.85'])
+})
 
 test('Windows parked pages use one transparent inactive frame, then restore and cache', windows, async () => {
   const f = fixture({ effect: ({ parking }) => {

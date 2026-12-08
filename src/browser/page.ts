@@ -95,6 +95,8 @@ export class Page {
   private nativeViewport = false
   private surfaceRevision = 0
   private inputSurfaceRevision = -1
+  private parkedCaptures = 0
+  private parkedOpacity = 1
   private readonly requestIds = new Map<string, { url: string; method?: string; headers?: Record<string, string>; frame_id?: string; postData?: string; loaderId?: string;
     raw: string; session?: string }>()
   private readonly knownResponses = new Map<string, { raw: string; session?: string }>()
@@ -152,6 +154,7 @@ export class Page {
     // Give detached pages a compositor host without making that host visible or focusable.
     this.parking = new BaseWindow({ show: false, focusable: false, skipTaskbar: true, frame: false,
       width: viewport.width, height: viewport.height })
+    if (process.platform === 'win32') this.parking.setIgnoreMouseEvents(true)
     this.parking.contentView.addChildView(this.view)
     this.update = () => {
       if (this.closing || this.contents.isDestroyed()) return
@@ -1334,21 +1337,7 @@ export class Page {
     const navigation = this.rootNavigationRevision
     const privacy = this.privateRevision
     this.rejectPrivateObservation()
-    const parkedOnWindows = process.platform === 'win32' && !this.lastArea && !this.parking.isVisible()
-    const previousOpacity = parkedOnWindows ? this.parking.getOpacity() : 1
-    try {
-      if (parkedOnWindows) {
-        // Give a new parked WebContentsView a compositor frame without a visible window or focus.
-        this.parking.setOpacity(0)
-        this.parking.showInactive()
-      }
-      await this.screenshot()
-    } finally {
-      if (parkedOnWindows && !this.parking.isDestroyed()) {
-        this.parking.hide()
-        this.parking.setOpacity(previousOpacity)
-      }
-    }
+    await this.screenshot()
     if (!this.ready || this.surfaceRevision !== revision || this.rootNavigationRevision !== navigation) {
       throw new SlotError('input_surface_unavailable', 'The page changed before its background input surface was ready.')
     }
@@ -1358,6 +1347,26 @@ export class Page {
 
   async screenshot() {
     this.rejectPrivateObservation()
+    if (process.platform !== 'win32' || this.lastArea || (!this.parkedCaptures && this.parking.isVisible())) return this.captureFrame()
+    // Hidden HWNDs can stop producing compositor frames even for CDP screenshots.
+    // Keep the non-interactive host drawable until all reads of this page finish.
+    if (this.parkedCaptures === 0) {
+      this.parkedOpacity = this.parking.getOpacity()
+      this.parking.setOpacity(0)
+      this.parking.showInactive()
+    }
+    this.parkedCaptures++
+    try {
+      return await this.captureFrame()
+    } finally {
+      if (--this.parkedCaptures === 0 && !this.parking.isDestroyed()) {
+        this.parking.hide()
+        this.parking.setOpacity(this.parkedOpacity)
+      }
+    }
+  }
+
+  private async captureFrame() {
     const privateRevision = this.privateRevision
     const surfaceRevision = this.surfaceRevision
     const geometry = await this.verifiedViewport()
@@ -1381,7 +1390,7 @@ export class Page {
     // Copy the current compositor surface without starting a capture-beyond-viewport
     // resize cycle for a stationary detached view.
     const hiddenWindowsView = process.platform === 'win32' && !this.lastArea
-    if (this.surfaceScale === 1 && !hiddenWindowsView) {
+    if (this.surfaceScale === 1) {
       const native = await this.captureSurface()
       if (native && exact(native)) {
         assertPublic()

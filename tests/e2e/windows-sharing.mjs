@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -77,14 +78,19 @@ try {
   assert.ok(await receiver.page.evaluate(async () => (await window.nagi.capabilityPacks()).packs.some(p => p.id === 'lan-example' && p.status === 'ready')))
   await send.getByRole('button', { name: '停止分享', exact: true }).click()
   await receive.getByText(/正在扫描/).waitFor()
-  // Same-version installation must restore the working copy if the replacement cannot load.
-  await writeFile(join(pack, 'manifest.json'), JSON.stringify({ ...JSON.parse(originalManifest), entry: 'missing.mjs' }))
+  // Export a valid replacement that fails to load specifically on the receiving fixture.
+  const entry = "if (process.env.NAGI_DATA_DIR.endsWith('receiver')) throw Error('receiver fixture cannot load');\n" +
+    "export function registerSitePack() {}\n"
+  await writeFile(join(pack, 'replacement.mjs'), entry)
+  await writeFile(join(pack, 'manifest.json'), JSON.stringify({ ...JSON.parse(originalManifest), entry: 'replacement.mjs',
+    files: { 'replacement.mjs': createHash('sha256').update(entry).digest('hex') } }))
+  await sender.page.getByRole('button', { name: '热重载' }).click()
   await send.getByLabel('分享方式').selectOption('send')
   await send.getByRole('button', { name: '分享所选能力包' }).click()
   await receive.getByLabel('已发现的分享').waitFor()
   await receive.getByRole('textbox').fill(await send.locator('.lan-code strong').innerText())
   await receive.getByRole('button', { name: '接收并安装' }).click()
-  await receive.getByRole('status').filter({ hasText: /missing\.mjs/ }).waitFor()
+  await receive.getByRole('status').filter({ hasText: /receiver fixture cannot load/ }).waitFor()
   assert.equal(await readFile(installed, 'utf8'), originalManifest)
   assert.equal(await readFile(counter, 'utf8'), '1')
   assert.ok(!(await readdir(join(root, 'receiver'))).some(name => name.startsWith('.lan-receive-')))

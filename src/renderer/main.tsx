@@ -2,9 +2,10 @@ import { noticeLabels } from '../browser/site-notice'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { DeskState, PageState, Platform, SlotState } from '../shared/contracts'
-import { browserFrameInset, browserToolbarHeight, type BrowserAction, type BrowserExtension, type ChromeExtensionCandidate, type DesktopContext, type DesktopPreferences, type DesktopPreferencesPatch, type DownloadInfo, type InstalledExtensionInfo, type PackShareTransportStatus, type PackSummary, type RecordingSavedInfo, type RecordingTarget, type SettingsSection, type ThemeMode, type ToolDisableRule, type WorkflowPlugin } from '../shared/desktop'
+import { browserFrameInset, browserToolbarHeight, type BrowserAction, type BrowserExtension, type ChromeExtensionCandidate, type DesktopContext, type DesktopPreferences, type DesktopPreferencesPatch, type DownloadInfo, type InstalledExtensionInfo, type MediaFileInfo, type MediaKind, type PackShareTransportStatus, type PackSummary, type RecordingSavedInfo, type RecordingTarget, type ScreenshotSavedInfo, type SettingsSection, type ThemeMode, type ToolDisableRule, type UiLanguage, type WorkflowPlugin } from '../shared/desktop'
 import { overviewDefaultWidth, overviewSettingsWidth } from '../shared/overview-layout'
 import './style.css'
+import { dictionaries, htmlLang, LanguageContext, useI18n } from './i18n'
 import { LanPackSharing } from './LanPackSharing'
 import { SoftwareUpdate, UpdateCheck, useSoftwareUpdate } from './SoftwareUpdate'
 
@@ -328,11 +329,16 @@ const icons = {
   sliders: <><path d="M4 7h10m4 0h2M4 17h4m4 0h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></>,
   sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></>,
   moon: <path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7Z"/>,
+  monitor: <><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/></>,
+  chevronDown: <path d="m6 9 6 6 6-6"/>,
+  upload: <><path d="M12 15V4m0 0-4 4m4-4 4 4M4 19h16"/></>,
+  shield: <path d="M12 3 5 6v5.5c0 4.4 2.9 8.4 7 9.5 4.1-1.1 7-5.1 7-9.5V6l-7-3Z"/>,
   arrowUpRight: <path d="M7 17 17 7M9 7h8v8"/>,
   search: <><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></>,
   adaptive: <path d="M15 4h5v5M20 4l-6 6M9 20H4v-5M4 20l6-6"/>,
   fixedFrame: <><rect x="3.5" y="5.5" width="17" height="13" rx="2.2"/><rect x="7.5" y="9" width="9" height="6" rx="1"/></>,
-  record: <><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/></>
+  record: <><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/></>,
+  camera: <><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.4-2h5.2L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5Z"/><circle cx="12" cy="12.5" r="3"/></>
 }
 
 function Icon({ name }: { name: keyof typeof icons }) {
@@ -430,6 +436,7 @@ function TakeoverConfirm({ anchor, title, error, confirming, canConfirm, onCance
 }
 
 function WorkflowSettings() {
+  const { t } = useI18n()
   const [packState, setPackState] = useState<{ directory: string; platforms: string[]; packs: PackSummary[]; transports: PackShareTransportStatus[] }>()
   const [expandedPack, setExpandedPack] = useState<string | null>(null)
   const [toolFilter, setToolFilter] = useState('')
@@ -454,7 +461,7 @@ function WorkflowSettings() {
     try {
       const imported = await window.nagi.importCapabilityPack()
       if (imported) {
-        setNotice(`已导入能力包：${imported.name} v${imported.version}`)
+        setNotice(t.packImported(imported.name, imported.version))
         setRefresh(v => v + 1)
       }
     } catch (error) {
@@ -466,7 +473,7 @@ function WorkflowSettings() {
     setBusy(true); setIssue(''); setNotice('')
     try {
       const exported = await window.nagi.exportCapabilityPack(id)
-      if (exported) setNotice(`已导出整包：${exported.path}`)
+      if (exported) setNotice(t.packExported(exported.path))
     } catch (error) {
       setIssue((error as Error).message.replace(/^.*?Error: /, ''))
     } finally { setBusy(false) }
@@ -477,20 +484,20 @@ function WorkflowSettings() {
     try {
       const next = await window.nagi.toggleCapabilityPack(pack.id, enabled)
       setPackState(prev => prev ? { ...prev, packs: next } : prev)
-      setNotice(`已${enabled ? '启用' : '停用'}能力包：${pack.name}`)
+      setNotice(t.packToggled(enabled, pack.name))
     } catch (error) {
       setIssue((error as Error).message.replace(/^.*?Error: /, ''))
     } finally { setBusy(false) }
   }
 
   async function onUninstallPack(pack: PackSummary) {
-    if (!window.confirm(`确定卸载能力包「${pack.name}」吗？卸载后可随时重新导入 .nagi-pack。`)) return
+    if (!window.confirm(t.packUninstallConfirm(pack.name))) return
     setBusy(true); setIssue(''); setNotice('')
     try {
       const next = await window.nagi.uninstallCapabilityPack(pack.id)
       setPackState(prev => prev ? { ...prev, packs: next } : prev)
       if (expandedPack === pack.id) setExpandedPack(null)
-      setNotice(`已卸载能力包：${pack.name}`)
+      setNotice(t.packUninstalled(pack.name))
     } catch (error) {
       setIssue((error as Error).message.replace(/^.*?Error: /, ''))
     } finally { setBusy(false) }
@@ -501,7 +508,7 @@ function WorkflowSettings() {
     try {
       const next = await window.nagi.setCapabilityToolRule(toolName, rule)
       setPackState(prev => prev ? { ...prev, packs: next } : prev)
-      setNotice(rule === null ? `已恢复 ${toolName} 默认策略` : `已更新 ${toolName} 禁用条件`)
+      setNotice(rule === null ? t.packRuleReset(toolName) : t.packRuleUpdated(toolName))
     } catch (error) {
       setIssue((error as Error).message.replace(/^.*?Error: /, ''))
     } finally { setBusy(false) }
@@ -512,96 +519,102 @@ function WorkflowSettings() {
     try {
       const next = await window.nagi.reloadCapabilityPacks()
       setPackState(prev => prev ? { ...prev, packs: next } : prev)
-      setNotice('已热重载本地能力包。')
+      setNotice(t.packReloaded)
     } catch (error) {
       setIssue((error as Error).message.replace(/^.*?Error: /, ''))
     } finally { setBusy(false) }
   }
 
   const statusLabels: Record<PackSummary['status'], string> = {
-    ready: '可用',
-    disabled: '已停用',
-    previous_version_active: '沿用上一版',
-    unavailable: '加载失败'
+    ready: t.packStatusReady,
+    disabled: t.packStatusDisabled,
+    previous_version_active: t.packStatusFallback,
+    unavailable: t.packStatusUnavailable
   }
 
   const platforms = packState?.platforms ?? ['web', 'wos']
 
   return <section className="settings-section" aria-labelledby="plugin-settings">
-    <div className="pref-heading"><span>已装能力包</span>
-      {packState && <span className="count-pill">{packState.packs.length} 个</span>}
-    </div>
-    <div className="pref-group">
-      <div className="pack-toolbar">
-        <button type="button" disabled={busy} onClick={() => void onImportPack()}>导入能力包</button>
-        <button type="button" onClick={() => void window.nagi.openPacksDirectory()
-          .catch(() => setIssue('无法打开能力包目录。'))}><Icon name="folder" />打开目录</button>
-        <button type="button" disabled={busy} onClick={() => void onReloadPacks()}>
-          {busy ? '刷新中…' : '热重载'}
+    <div className="pref-heading">
+      <span>{t.installedPacks}{packState ? ` (${packState.packs.length})` : ''}</span>
+      <div className="pack-head-actions">
+        {notice && <span className="status-dot" data-state="ready" role="status">{notice}</span>}
+        <button type="button" className="text-btn" onClick={() => void window.nagi.openPacksDirectory()
+          .catch(() => setIssue(t.openPacksDirFailed))}>{t.openDir}</button>
+        <button type="button" className="text-btn" disabled={busy} onClick={() => void onReloadPacks()}>
+          {busy ? t.refreshing : t.hotReload}
+        </button>
+        <button type="button" className="primary compact-primary" disabled={busy} onClick={() => void onImportPack()}>
+          {t.importPack}
         </button>
       </div>
-      {!!packState?.packs.length && <ul className="pack-list ext-border-top">{packState.packs.map(pack => {
+    </div>
+    <div className="pref-group">
+      {!!packState?.packs.length && <ul className="pack-list">{packState.packs.map(pack => {
         const isOpen = expandedPack === pack.id
         const filteredTools = isOpen
           ? pack.toolPolicies.filter(item => !toolFilter.trim() || item.name.toLowerCase().includes(toolFilter.trim().toLowerCase()))
           : []
-        return <li key={pack.id} className="pack-card">
+        return <li key={pack.id} className="pack-card" data-expanded={isOpen || undefined}>
           <div className="pack-card-head">
-            <div className="extension-main">
-              <ExtensionThumb off={pack.status === 'unavailable' || !pack.enabled} />
-              <div className="extension-meta">
-                <span className="extension-name">
-                  {pack.name}{pack.kind === 'core' ? '（预装）' : ''}
-                </span>
-                <span className="extension-id">
-                  {pack.id} · v{pack.version} · {pack.tools.length} 个能力
-                </span>
+            <div className="pack-title-block">
+              <div className="pack-title-line">
+                <span className="extension-name">{pack.name}</span>
+                {pack.kind === 'core' && <span className="pack-meta-inline">{t.packBuiltin}</span>}
               </div>
+              <span className="pack-subline">
+                {pack.id} · v{pack.version} · {t.packToolsCount(pack.tools.length)}
+              </span>
             </div>
-            <div className="pack-card-actions">
-              <span className={`pack-status pack-status-${pack.status}`}>{statusLabels[pack.status]}</span>
-              <button type="button" className="pack-btn" onClick={() => {
-                setExpandedPack(isOpen ? null : pack.id)
-                setToolFilter('')
-              }}>
-                {isOpen ? '收起' : `浏览 (${pack.tools.length})`}
-              </button>
-              {pack.kind !== 'core' && <>
-                <button type="button" className="pack-btn" disabled={busy} onClick={() => void onTogglePack(pack, !pack.enabled)}>
-                  {pack.enabled ? '停用' : '启用'}
-                </button>
-                <button type="button" className="pack-btn" disabled={busy} onClick={() => void onExportPack(pack.id)}>
-                  导出
-                </button>
-                <button type="button" className="pack-btn pack-btn-danger" disabled={busy} onClick={() => void onUninstallPack(pack)}>
-                  卸载
-                </button>
-              </>}
-            </div>
+            <span className={`status-dot pack-status-${pack.status}`} data-state={pack.status}>{statusLabels[pack.status]}</span>
           </div>
           {pack.description && <p className="pack-desc">{pack.description}</p>}
-          {pack.disabledGenericTools.length > 0 && <div className="pack-filter-row">
-            <span className="pack-filter-label">生效时屏蔽通用能力：</span>
-            {pack.disabledGenericTools.map(tool => <code key={tool} className="pack-chip">{tool}</code>)}
-          </div>}
+          {pack.disabledGenericTools.length > 0 && <p className="pack-shield-line">
+            {t.packShielding}{pack.disabledGenericTools.join(', ')}
+          </p>}
+          <div className="pack-card-footer">
+            <button type="button" className="text-btn pack-browse-btn" aria-expanded={isOpen} onClick={() => {
+              setExpandedPack(isOpen ? null : pack.id)
+              setToolFilter('')
+            }}>
+              <span>{isOpen ? t.packCollapse : t.packBrowse(pack.tools.length)}</span>
+              <span className="pack-chevron" data-open={isOpen || undefined}><Icon name="chevronDown" /></span>
+            </button>
+            {pack.kind !== 'core' && <div className="pack-card-actions">
+              <button type="button" className="text-btn" disabled={busy} onClick={() => void onTogglePack(pack, !pack.enabled)}>
+                {pack.enabled ? t.disable : t.enable}
+              </button>
+              <button type="button" className="text-btn" disabled={busy} onClick={() => void onExportPack(pack.id)}>
+                {t.packExport}
+              </button>
+              <button type="button" className="text-btn text-btn-danger" disabled={busy} onClick={() => void onUninstallPack(pack)}>
+                {t.packUninstall}
+              </button>
+            </div>}
+          </div>
           {isOpen && <div className="pack-tools-drawer">
-            <input
-              type="search"
-              className="pack-tool-search"
-              placeholder="筛选能力名称…"
-              value={toolFilter}
-              onChange={e => setToolFilter(e.target.value)}
-            />
+            <div className="pack-search-box">
+              <Icon name="search" />
+              <input
+                type="search"
+                className="pack-tool-search"
+                placeholder={t.packFilterPlaceholder}
+                value={toolFilter}
+                onChange={e => setToolFilter(e.target.value)}
+              />
+            </div>
             <ul className="pack-tool-list">
               {filteredTools.map(item => {
                 const selectedPlatforms = item.rule.mode === 'disable_on_platforms' ? item.rule.platforms : []
                 return <li key={item.name} className="pack-tool-item">
                   <div className="pack-tool-top">
                     <div className="pack-tool-title">
-                      <code className="pack-tool-name">{item.name}</code>
-                      {item.customized && <span className="pack-custom-tag">已自定义</span>}
+                      <span className="pack-tool-name">{item.name}</span>
+                      {item.customized && <span className="pack-custom-dot" title={t.packCustomized} />}
                     </div>
                     <div className="pack-tool-controls">
+                      {item.customized && <button type="button" className="text-btn pack-reset-btn" disabled={busy}
+                        onClick={() => void onUpdateToolRule(item.name, null)}>{t.resetDefault}</button>}
                       <select
                         className="pack-rule-select"
                         disabled={busy}
@@ -616,16 +629,14 @@ function WorkflowSettings() {
                           })
                         }}
                       >
-                        <option value="allow">始终允许</option>
-                        <option value="disable_on_platforms">指定平台禁用</option>
-                        <option value="disable_all">全局禁用</option>
+                        <option value="allow">{t.ruleAllow}</option>
+                        <option value="disable_on_platforms">{t.ruleDisablePlatforms}</option>
+                        <option value="disable_all">{t.ruleDisableAll}</option>
                       </select>
-                      {item.customized && <button type="button" className="pack-btn" disabled={busy}
-                        onClick={() => void onUpdateToolRule(item.name, null)}>恢复默认</button>}
                     </div>
                   </div>
                   {item.rule.mode === 'disable_on_platforms' && <div className="pack-platform-row">
-                    <span className="pack-filter-label">禁用条件（命中以下平台时禁用）：</span>
+                    <span className="pack-filter-label">{t.disablePlatforms}</span>
                     {platforms.map(plat => {
                       const active = selectedPlatforms.includes(plat)
                       return <button
@@ -647,7 +658,7 @@ function WorkflowSettings() {
                   </div>}
                 </li>
               })}
-              {filteredTools.length === 0 && <li className="pack-tool-empty">没有匹配的能力</li>}
+              {filteredTools.length === 0 && <li className="pack-tool-empty">{t.noMatchingTools}</li>}
             </ul>
           </div>}
           {pack.error && <p className="drawer-issue" role="alert">{pack.error}</p>}
@@ -656,25 +667,130 @@ function WorkflowSettings() {
     </div>
 
     {packState && <LanPackSharing packs={packState.packs} onInstalled={() => setRefresh(v => v + 1)} />}
-    {!!packState?.transports.length && <>
-      <div className="pref-heading" style={{ marginTop: 14 }}><span>联机共享与包源</span>
-      </div>
+    {!!packState?.transports.filter(tItem => tItem.kind !== 'lan-multicast').length && <>
+      <div className="pref-heading"><span>{t.packSources}</span></div>
       <div className="pref-group">
-        <ul className="pack-list">{packState.transports.filter(t => t.kind !== 'lan-multicast').map(t =>
-          <li key={t.kind} className="pack-transport-row">
-            <div className="extension-meta">
-              <span className="extension-name">{t.label}</span>
-              <span className="pack-desc">{t.detail}</span>
+        <ul className="pack-list">{packState.transports.filter(tItem => tItem.kind !== 'lan-multicast').map(tr =>
+          <li key={tr.kind} className="pack-transport-row">
+            <div className="pref-info">
+              <strong>{tr.label}</strong>
+              <span>{tr.detail}</span>
             </div>
-            <span className={`pack-status ${t.status === 'active' ? 'pack-status-ready' : 'pack-status-disabled'}`}>
-              {t.status === 'active' ? '已启用' : '待实现'}
+            <span className="pref-meta-text">
+              {tr.status === 'active' ? t.transportActive : t.transportPlanned}
             </span>
           </li>)}</ul>
       </div>
     </>}
-    {notice && <p className="pref-hint" role="status">{notice}</p>}
     {issue && <p className="drawer-issue" role="alert">{issue}</p>}
   </section>
+}
+
+function formatMediaTime(mtimeMs: number) {
+  try {
+    const d = new Date(mtimeMs)
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  } catch {
+    return ''
+  }
+}
+
+function MediaFilesSection({ onError }: { onError(msg: string): void }) {
+  const { t } = useI18n()
+  const [kind, setKind] = useState<MediaKind>('screenshot')
+  const [shots, setShots] = useState<MediaFileInfo[]>([])
+  const [recs, setRecs] = useState<MediaFileInfo[]>([])
+  const [busy, setBusy] = useState(false)
+
+  const refresh = async () => {
+    setBusy(true)
+    try {
+      const [s, r] = await Promise.all([
+        window.nagi.listMediaFiles('screenshot'),
+        window.nagi.listMediaFiles('recording')
+      ])
+      setShots(s)
+      setRecs(r)
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  useEffect(() => { void refresh() }, [])
+
+  const items = kind === 'screenshot' ? shots : recs
+  const openFolder = () => {
+    const action = kind === 'screenshot'
+      ? window.nagi.screenshotAction('folder')
+      : window.nagi.recordingAction('folder')
+    void action.catch((error) => onError(error instanceof Error ? error.message : String(error)))
+  }
+  const openItem = (item: MediaFileInfo) => {
+    const action = item.kind === 'screenshot'
+      ? window.nagi.screenshotAction('open', item.path)
+      : window.nagi.recordingAction('open', item.path)
+    void action.catch((error) => onError(error instanceof Error ? error.message : String(error)))
+  }
+  const revealItem = (item: MediaFileInfo) => {
+    const action = item.kind === 'screenshot'
+      ? window.nagi.screenshotAction('reveal', item.path)
+      : window.nagi.recordingAction('reveal', item.path)
+    void action.catch((error) => onError(error instanceof Error ? error.message : String(error)))
+  }
+  const deleteItem = async (item: MediaFileInfo) => {
+    setBusy(true)
+    try {
+      const next = await window.nagi.deleteMediaFile(item.kind, item.path)
+      if (item.kind === 'screenshot') setShots(next)
+      else setRecs(next)
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <>
+    <div className="pref-heading">
+      <span>{t.mediaSection}</span>
+      <div className="pack-head-actions">
+        <button type="button" className="text-btn" disabled={busy} onClick={() => void refresh()}>{t.mediaRefresh}</button>
+        <button type="button" className="text-btn" onClick={openFolder}>{t.openFolder}</button>
+      </div>
+    </div>
+    <div className="pref-group">
+      <div className="media-head-row">
+        <div className="segmented-control segmented-media" role="tablist" aria-label={t.mediaSection}>
+          <button type="button" role="tab" aria-selected={kind === 'screenshot'} onClick={() => setKind('screenshot')}>
+            {t.mediaScreenshots} ({shots.length})
+          </button>
+          <button type="button" role="tab" aria-selected={kind === 'recording'} onClick={() => setKind('recording')}>
+            {t.mediaRecordings} ({recs.length})
+          </button>
+        </div>
+      </div>
+      {items.length === 0 ? <div className="drawer-empty">
+        <p>{kind === 'screenshot' ? t.mediaEmptyShots : t.mediaEmptyRecs}</p>
+      </div> : <ul className="extension-list ext-border-top media-file-list">{items.map((item) =>
+        <li key={item.path}>
+          <div className="extension-meta">
+            <span className="extension-name" title={item.filename}>{item.filename}</span>
+            <span className="extension-id">{formatBytes(item.bytes)} · {formatMediaTime(item.mtime_ms)}</span>
+          </div>
+          <div className="media-item-tools">
+            <button type="button" className="text-btn" disabled={busy} onClick={() => openItem(item)}>{t.openFile}</button>
+            <button type="button" className="text-btn" disabled={busy} onClick={() => revealItem(item)}>
+              {windowsDesktop ? t.fileManagerWin : t.fileManagerMac}
+            </button>
+            <button type="button" className="text-btn text-btn-danger" disabled={busy} onClick={() => void deleteItem(item)}>{t.deleteFile}</button>
+          </div>
+        </li>
+      )}</ul>}
+    </div>
+  </>
 }
 
 function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extensions', initialSlotId = '', beside, drawerWidth, onSavePreferences, openUpdates, close }: {
@@ -682,9 +798,12 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
   initialSection?: SettingsSection; initialSlotId?: string; beside: boolean; drawerWidth: number;
   onSavePreferences(next: DesktopPreferencesPatch): Promise<void>; openUpdates(): void; close(): void
 }) {
+  const { lang, t } = useI18n()
   const drawer = useRef<HTMLDialogElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
   const [section, setSection] = useState<SettingsSection>(initialSection)
   useEffect(() => { setSection(initialSection) }, [initialSection])
+  useEffect(() => { scrollRef.current?.scrollTo({ top: 0 }) }, [section])
   const [slotId, setSlotId] = useState(initialSlotId)
   useEffect(() => { if (initialSlotId) setSlotId(initialSlotId) }, [initialSlotId])
   const [extensions, setExtensions] = useState<BrowserExtension[]>()
@@ -737,7 +856,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
         }).catch(() => undefined)
         if (section === 'extensions' && selected) void window.nagi.extensions(selected).then((items) => {
           if (current) setExtensions(items)
-        }).catch(() => { if (current) setIssue('扩展列表暂不可用') })
+        }).catch(() => { if (current) setIssue(t.extListUnavailable) })
       }
       load()
       const unsubscribe = window.nagi.subscribeExtensions(load)
@@ -745,7 +864,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
     } else if (section === 'mcp') {
       void window.nagi.connection().then((value) => {
         if (current) setConnection(value)
-      }).catch(() => { if (current) setIssue('MCP 连接暂不可用') })
+      }).catch(() => { if (current) setIssue(t.mcpUnavailable) })
     }
     return () => { current = false }
   }, [section, selected])
@@ -758,7 +877,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
       if (added) {
         setInstalled(await window.nagi.installedExtensions())
         refreshSeatExtensions()
-        setExtNotice(`已安装「${added.name}」`)
+        setExtNotice(t.extInstalled(added.name))
       }
     } catch (error) {
       setIssue(error instanceof Error ? error.message : String(error))
@@ -790,7 +909,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
       const added = await window.nagi.importChromeExtension(candidate.path)
       setInstalled(await window.nagi.installedExtensions())
       refreshSeatExtensions()
-      setExtNotice(`已导入「${added.name}」`)
+      setExtNotice(t.extImported(added.name))
     } catch (error) {
       setIssue(error instanceof Error ? error.message : String(error))
     } finally {
@@ -817,7 +936,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
     try {
       setInstalled(await window.nagi.pinExtension(item.id, !item.pinned))
       refreshSeatExtensions()
-      setExtNotice(item.pinned ? `已取消固定「${item.name}」` : `已固定「${item.name}」到工具栏`)
+      setExtNotice(item.pinned ? t.extUnpinned(item.name) : t.extPinned(item.name))
     } catch (error) {
       setIssue(error instanceof Error ? error.message : String(error))
     } finally {
@@ -831,7 +950,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
     try {
       setInstalled(await window.nagi.removeExtension(item.id))
       refreshSeatExtensions()
-      setExtNotice(`已移除「${item.name}」`)
+      setExtNotice(t.extRemoved(item.name))
     } catch (error) {
       setIssue(error instanceof Error ? error.message : String(error))
     } finally {
@@ -848,7 +967,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
       setTempStartInput(normalized)
       setSavedPref(true)
     } catch {
-      setIssue('请输入有效的 http:// 或 https:// 网址，或留空使用空白页')
+      setIssue(t.invalidUrlError)
     } finally {
       setSavingPref(false)
     }
@@ -861,7 +980,20 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
       await onSavePreferences({ theme: nextTheme })
       setSavedPref(true)
     } catch {
-      setIssue('外观设置保存失败')
+      setIssue(t.themeSaveFailed)
+    } finally {
+      setSavingPref(false)
+    }
+  }
+
+  async function saveLanguage(nextLang: UiLanguage) {
+    setSavingPref(true)
+    setIssue('')
+    try {
+      await onSavePreferences({ language: nextLang })
+      setSavedPref(true)
+    } catch {
+      setIssue(t.languageSaveFailed)
     } finally {
       setSavingPref(false)
     }
@@ -874,7 +1006,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
       await onSavePreferences({ personal_start_extension: id || null })
       setSavedPref(true)
     } catch {
-      setIssue('起始页设置保存失败')
+      setIssue(t.startPageSaveFailed)
     } finally {
       setSavingPref(false)
     }
@@ -883,79 +1015,79 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
   const startExtensions = installed.filter(item => item.enabled && item.has_new_tab)
   const startExtension = startExtensions.find(item => item.id === preferences.personal_start_extension)
   const sectionMeta = {
-    plugins: { id: 'plugin-settings', title: '能力包', desc: '管理预装基础能力包与可迁移平台能力包' },
-    extensions: { id: 'extension-settings', title: '浏览器扩展', desc: '管理个人浏览的 Chrome 扩展，与 AI 席位彼此独立' },
-    mcp: { id: 'mcp-settings', title: 'MCP 接入', desc: '复制配置即可将 NAGI 接入 Codex 或其他本机 MCP 客户端' },
-    workspace: { id: 'workspace-settings', title: '常规与工作区', desc: '设置个人浏览起始页，查看当前席位与已保存资料' }
+    plugins: { id: 'plugin-settings', title: t.navPlugins, desc: t.descPlugins },
+    extensions: { id: 'extension-settings', title: t.navExtensions, desc: t.descExtensions },
+    mcp: { id: 'mcp-settings', title: t.navMcp, desc: t.descMcp },
+    workspace: { id: 'workspace-settings', title: t.navWorkspace, desc: t.descWorkspace }
   }[section]
 
   const busyCount = slots.filter((slot) => slot.automation_active).length
   const humanCount = slots.filter((slot) => slot.controller === 'human').length
+  const platLabels: Record<Platform, string> = { web: t.platformWeb, wos: t.platformWos }
 
-  return <dialog ref={drawer} className="dialog settings-drawer" aria-label="设置" data-beside={beside}
+  return <dialog ref={drawer} className="dialog settings-drawer" aria-label={t.settings} data-beside={beside}
     style={{ '--settings-width': `${drawerWidth}px` } as CSSProperties}
     onCancel={(event) => { event.preventDefault(); close() }}
     onClick={(event) => { if (!beside && event.target === event.currentTarget) close() }}>
     <div className="settings-shell">
       <aside className="settings-sidebar">
         <div className="settings-sidebar-head">
-          <h2>设置</h2>
+          <h2>{t.settingsTitle}</h2>
         </div>
-        <nav className="settings-nav" aria-label="设置分类">
-          <span className="settings-group-caption">浏览体验</span>
+        <nav className="settings-nav" aria-label={t.settingsNavLabel}>
+          <span className="settings-group-caption">{t.groupBrowsing}</span>
           <button aria-pressed={section === 'extensions'} onClick={() => setSection('extensions')}>
-            <Icon name="puzzle" />浏览器扩展
+            <Icon name="puzzle" /><span>{t.navExtensions}</span>
           </button>
           <button aria-pressed={section === 'workspace'} onClick={() => setSection('workspace')}>
-            <Icon name="sliders" />常规与工作区
+            <Icon name="sliders" /><span>{t.navWorkspace}</span>
           </button>
-          <span className="settings-group-caption settings-group-gap">AI 协作</span>
+          <span className="settings-group-caption settings-group-gap">{t.groupAi}</span>
           <button aria-pressed={section === 'plugins'} onClick={() => setSection('plugins')}>
-            <Icon name="layers" />能力包
+            <Icon name="layers" /><span>{t.navPlugins}</span>
           </button>
           <button aria-pressed={section === 'mcp'} onClick={() => setSection('mcp')}>
-            <Icon name="terminal" />MCP 接入
+            <Icon name="terminal" /><span>{t.navMcp}</span>
           </button>
         </nav>
-        {windowsDesktop && <div className="settings-update"><UpdateCheck onAvailable={openUpdates} /></div>}
         <div className="settings-sidebar-foot" aria-hidden="true">
-          <BrandMark size={15} />
-          <div>
-            <strong>NAGI</strong>
-            {!windowsDesktop && <span>macOS</span>}
-          </div>
+          <BrandMark size={14} />
+          <strong>NAGI</strong>
+          {!windowsDesktop && <span>macOS</span>}
         </div>
+        {windowsDesktop && <div className="settings-update"><UpdateCheck onAvailable={openUpdates} /></div>}
       </aside>
       <div className="settings-main">
         <header className="settings-topbar">
-          <div>
+          <div className="settings-topbar-copy">
             <h3 id={sectionMeta.id}>{sectionMeta.title}</h3>
             <p className="settings-desc">{sectionMeta.desc}</p>
           </div>
-          <button className="icon-button soft-close" aria-label="关闭设置" onClick={close}><Icon name="close" /></button>
+          <button className="icon-button settings-close" aria-label={t.closeSettings} onClick={close}><Icon name="close" /></button>
         </header>
-        <div className="settings-scroll">
+        <div className="settings-scroll" ref={scrollRef}>
           {section === 'extensions' && <section className="settings-section" aria-labelledby="extension-settings">
             <div className="pref-heading">
-              <span>个人浏览扩展</span>
-              {extNotice ? <span className="live-badge" data-ready="true">{extNotice}</span> :
-                <span className="count-pill">{installed.length} 个已安装</span>}
+              <span>{t.personalExtensions}{installed.length > 0 ? ` (${installed.length})` : ''}</span>
+              {extNotice && <span className="status-dot" data-state="ready">{extNotice}</span>}
             </div>
-            <div className="pref-group pref-card">
-              <div className="pref-info">
-                <strong>导入 Chrome 扩展</strong>
-                <span>支持 .crx、.zip、扩展文件夹，或直接从本机 Chrome 导入</span>
-              </div>
-              <div className="ext-action-row">
-                <button className="primary" type="button" disabled={extBusy} onClick={() => void installLocal()}>
-                  <Icon name="folder" />安装本地扩展…
-                </button>
-                <button type="button" disabled={extBusy} onClick={() => void scanChrome()}>
-                  <Icon name="download" />{chromeCandidates !== null ? '收起 Chrome 列表' : '从本机 Chrome 导入'}
-                </button>
+            <div className="pref-group">
+              <div className="ext-import-bar">
+                <div className="pref-info">
+                  <strong>{t.importChromeExt}</strong>
+                  <span>{t.importChromeExtDesc}</span>
+                </div>
+                <div className="ext-action-row">
+                  <button className="primary compact-primary" type="button" disabled={extBusy} onClick={() => void installLocal()}>
+                    {t.installLocalExt}
+                  </button>
+                  <button type="button" className="text-btn" disabled={extBusy} onClick={() => void scanChrome()}>
+                    {chromeCandidates !== null ? t.hideChromeList : t.importFromChrome}
+                  </button>
+                </div>
               </div>
               {chromeCandidates !== null && <div className="chrome-import-box">
-                {chromeCandidates.length === 0 ? <p className="pref-hint">未在本机 Chrome 目录检测到可扩展包，可点左侧安装已下载的 .crx 或文件夹。</p> :
+                {chromeCandidates.length === 0 ? <p className="pref-hint">{t.noChromeExtFound}</p> :
                   <ul className="extension-list">{chromeCandidates.map((cand) => {
                     const already = installed.some((item) => item.name === cand.name)
                     return <li key={cand.chrome_id}>
@@ -966,63 +1098,61 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
                           <span className="extension-id">v{cand.version}</span>
                         </div>
                       </div>
-                      <button type="button" className="mini-btn" disabled={extBusy} onClick={() => void importFromChrome(cand)}>
-                        {already ? '重新导入' : '导入'}
+                      <button type="button" className="text-btn" disabled={extBusy} onClick={() => void importFromChrome(cand)}>
+                        {already ? t.reimportBtn : t.importBtn}
                       </button>
                     </li>
                   })}</ul>}
               </div>}
-            </div>
-            {installed.length > 0 && <div className="pref-group" style={{ marginTop: 10 }}>
-              <ul className="extension-list">{installed.map((item) =>
-                <li key={item.id}>
+              {installed.length > 0 && <ul className="extension-list ext-border-top">{installed.map((item) =>
+                <li key={item.id} data-disabled={!item.enabled || undefined}>
                   <div className="extension-main">
                     <ExtensionThumb icon={item.icon_data_url} off={!item.enabled} />
                     <div className="extension-meta">
                       <span className="extension-name">{item.name}</span>
                       <span className="extension-id">
-                        v{item.version}{!item.enabled ? ' · 已停用' : item.pinned ? ' · 已固定' : ' · 已启用'}
+                        v{item.version} · {!item.enabled ? t.statusDisabled : item.pinned ? t.statusPinned : t.statusEnabled}
                       </span>
                     </div>
                   </div>
                   <div className="ext-item-tools">
-                    <button type="button" className="mini-btn mini-pin"
+                    <button type="button" className="text-btn mini-pin"
                       aria-pressed={item.pinned}
                       data-pinned={item.pinned || undefined}
-                      title={item.pinned ? '从工具栏取消固定' : '固定到个人浏览工具栏'}
+                      title={item.pinned ? t.unpinTitle : t.pinTitle}
                       disabled={extBusy || !item.enabled}
                       onClick={() => void togglePin(item)}>
-                      <Icon name="pin" />{item.pinned ? '已固定' : '固定'}
+                      {item.pinned ? t.pinned : t.pin}
                     </button>
-                    <button type="button" className="mini-btn" disabled={extBusy} onClick={() => void toggleInstalled(item)}>
-                      {item.enabled ? '停用' : '启用'}
+                    <button type="button" className="text-btn" disabled={extBusy} onClick={() => void toggleInstalled(item)}>
+                      {item.enabled ? t.disable : t.enable}
                     </button>
-                    <button type="button" className="mini-btn mini-danger" disabled={extBusy} onClick={() => void removeInstalled(item)}>
-                      移除
+                    <button type="button" className="text-btn text-btn-danger" disabled={extBusy} onClick={() => void removeInstalled(item)}>
+                      {t.remove}
                     </button>
                   </div>
                 </li>
-              )}</ul>
-            </div>}
+              )}</ul>}
+            </div>
             <div className="pref-heading">
-              <span>席位扩展核对</span>
-              {extensions && <span className="count-pill">{extensions.length} 个</span>}
+              <span>{t.seatExtCheck}</span>
+              {extensions && <span className="pref-meta-text">{t.countItems(extensions.length)}</span>}
             </div>
             <div className="pref-group">
               <div className="pref-row">
                 <div className="pref-info">
-                  <strong>检查席位</strong>
-                  <span>查看某个运行中席位当前实际加载的扩展</span>
+                  <strong>{t.inspectSeat}</strong>
+                  <span>{t.inspectSeatDesc}</span>
                 </div>
                 <div className="pref-control">
-                  {slots.length > 0 ? <select aria-label="席位" value={selected} onChange={(event) => setSlotId(event.target.value)}>
+                  {slots.length > 0 ? <select aria-label={t.seatLabel} value={selected} onChange={(event) => setSlotId(event.target.value)}>
                     {slots.map((slot) => <option value={slot.slot_id} key={slot.slot_id}>{slotTitle(slot)}</option>)}
-                  </select> : <span className="pref-muted">暂无运行席位</span>}
+                  </select> : <span className="pref-muted">{t.noRunningSeats}</span>}
                 </div>
               </div>
-              {!selected ? <div className="drawer-empty"><Icon name="puzzle" /><p>启动席位后可查看它已加载的扩展。</p></div> :
-                !extensions ? !issue && <div className="drawer-empty"><p role="status">正在读取扩展</p></div> :
-                  extensions.length === 0 ? <div className="drawer-empty"><Icon name="puzzle" /><p>此席位没有已加载的扩展。</p></div> :
+              {!selected ? <div className="drawer-empty"><p>{t.startSeatToInspect}</p></div> :
+                !extensions ? !issue && <div className="drawer-empty"><p role="status">{t.loadingExtensions}</p></div> :
+                  extensions.length === 0 ? <div className="drawer-empty"><p>{t.noLoadedExtensions}</p></div> :
                     <ul className="extension-list ext-border-top">{extensions.map((extension) =>
                       <li key={extension.id}>
                         <div className="extension-main">
@@ -1032,7 +1162,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
                             <span className="extension-id">{extension.id}</span>
                           </div>
                         </div>
-                        <span className="extension-ver">{extension.version}</span>
+                        <span className="pref-meta-text">v{extension.version}</span>
                       </li>
                     )}</ul>}
             </div>
@@ -1040,117 +1170,136 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
           {section === 'plugins' && <WorkflowSettings />}
           {section === 'mcp' && <section className="settings-section" aria-labelledby="mcp-settings">
             <div className="pref-heading">
-              <span>快速接入</span>
-              <span className="live-badge" data-ready={Boolean(connection) || undefined}>{connection ? '服务运行中' : '读取中'}</span>
+              <span>{t.quickConnect}</span>
+              <span className="status-dot" data-state={connection ? 'ready' : 'idle'}>{connection ? t.mcpRunning : t.mcpLoading}</span>
             </div>
             <div className="pref-group pref-card">
-              <p>复制下方配置并粘贴到 Codex 的 <code>config.toml</code> 或其他 MCP 客户端即可使用。</p>
+              <p className="mcp-lead">{t.mcpLeadBefore}<code>config.toml</code>{t.mcpLeadAfter}</p>
               <pre className="config-preview" aria-hidden="true"><code>{`[mcp_servers.nagi]\nurl = "${connection?.url ?? 'http://127.0.0.1:47136/mcp'}"\nhttp_headers = { Authorization = "Bearer ••••••••••••" }`}</code></pre>
               <div className="pref-card-actions">
-                <span className="pref-hint">复制时自动填充本机访问令牌</span>
-                <button className="btn-hero" disabled={!connection} onClick={() => {
-                  void window.nagi.copyConnection().then(() => setCopied(true)).catch(() => setIssue('复制配置失败'))
-                }}><Icon name={copied ? 'check' : 'copy'} />{copied ? '已复制' : '复制配置'}</button>
+                <span className="pref-hint">{t.mcpTokenHint}</span>
+                <button className="primary compact-primary" disabled={!connection} onClick={() => {
+                  void window.nagi.copyConnection().then(() => setCopied(true)).catch(() => setIssue(t.copyFailed))
+                }}><Icon name={copied ? 'check' : 'copy'} />{copied ? t.copied : t.copyConfig}</button>
               </div>
             </div>
-            <div className="pref-heading"><span>连接详情</span></div>
+            <div className="pref-heading"><span>{t.connectionDetails}</span></div>
             <div className="pref-group">
-              <div className="pref-row pref-row-stack">
-                <div className="pref-info"><strong>本机端点</strong></div>
-                <output className="endpoint-output">{connection?.url ?? '正在读取连接地址'}</output>
+              <div className="pref-row">
+                <div className="pref-info"><strong>{t.localEndpoint}</strong></div>
+                <output className="endpoint-inline">{connection?.url ?? t.readingEndpoint}</output>
               </div>
               <div className="pref-row">
-                <div className="pref-info"><strong>传输方式</strong><span>仅限本机回环访问，拒绝外部来源</span></div>
+                <div className="pref-info"><strong>{t.transport}</strong><span>{t.transportDesc}</span></div>
                 <span className="pref-value">Streamable HTTP</span>
               </div>
               <div className="pref-row">
-                <div className="pref-info"><strong>身份校验</strong><span>随机生成的本机令牌</span></div>
+                <div className="pref-info"><strong>{t.authMethod}</strong><span>{t.authDesc}</span></div>
                 <span className="pref-value">127.0.0.1 · Bearer Token</span>
               </div>
             </div>
           </section>}
           {section === 'workspace' && <section className="settings-section" aria-labelledby="workspace-settings">
             <div className="pref-heading">
-              <span>外观主题</span>
-              {savedPref && <span className="live-badge" data-ready="true">已保存</span>}
+              <span>{t.appearance}</span>
+              {savedPref && <span className="status-dot" data-state="ready">{t.saved}</span>}
             </div>
             <div className="pref-group">
               <div className="pref-row">
                 <div className="pref-info">
-                  <strong>界面模式</strong>
-                  <span>支持日间、夜间或自动跟随 macOS 外观</span>
+                  <strong>{t.themeMode}</strong>
+                  <span>{windowsDesktop ? t.themeDescWin : t.themeDescMac}</span>
                 </div>
-                <div className="segmented-control segmented-theme" role="radiogroup" aria-label="界面模式">
+                <div className="segmented-control segmented-theme" role="radiogroup" aria-label={t.themeMode}>
                   <button type="button" role="radio" aria-checked={preferences.theme === 'system'} disabled={savingPref}
-                    onClick={() => void saveTheme('system')}>自动</button>
+                    onClick={() => void saveTheme('system')}>{t.themeAuto}</button>
                   <button type="button" role="radio" aria-checked={preferences.theme === 'light'} disabled={savingPref}
-                    onClick={() => void saveTheme('light')}>日间</button>
+                    onClick={() => void saveTheme('light')}>{t.themeLight}</button>
                   <button type="button" role="radio" aria-checked={preferences.theme === 'dark'} disabled={savingPref}
-                    onClick={() => void saveTheme('dark')}>夜间</button>
+                    onClick={() => void saveTheme('dark')}>{t.themeDark}</button>
+                </div>
+              </div>
+              <div className="pref-row">
+                <div className="pref-info">
+                  <strong>{t.languageLabel}</strong>
+                  <span>{t.languageDesc}</span>
+                </div>
+                <div className="segmented-control segmented-lang" role="radiogroup" aria-label={t.languageLabel}>
+                  <button type="button" role="radio" aria-checked={lang === 'zh'} disabled={savingPref}
+                    onClick={() => void saveLanguage('zh')}>中文</button>
+                  <button type="button" role="radio" aria-checked={lang === 'en'} disabled={savingPref}
+                    onClick={() => void saveLanguage('en')}>English</button>
+                  <button type="button" role="radio" aria-checked={lang === 'ja'} disabled={savingPref}
+                    onClick={() => void saveLanguage('ja')}>日本語</button>
                 </div>
               </div>
             </div>
             <div className="pref-heading">
-              <span>个人浏览</span>
-            </div>
-            {startExtensions.length > 0 && <div className="pref-group">
-              <div className="pref-row">
-                <label className="pref-info" htmlFor="personal-start-extension">
-                  <strong>扩展起始页</strong>
-                  <span>同时用于打开浏览器和新建标签页</span>
-                </label>
-                <select id="personal-start-extension" value={startExtension?.id ?? ''} disabled={savingPref}
-                  onChange={(event) => void saveStartExtension(event.currentTarget.value)}>
-                  <option value="">使用下方网址</option>
-                  {startExtensions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </select>
-              </div>
-            </div>}
-            <form className="pref-group pref-card" onSubmit={(event) => { event.preventDefault(); void saveTempStart(tempStartInput) }}>
-              <div className="pref-info">
-                <strong>{startExtension ? '备用起始网址' : '起始网址'}</strong>
-                <span>用于打开浏览器，留空时使用空白页</span>
-              </div>
-              <div className="pref-inline-form">
-                <input aria-label="个人浏览起始页" type="text" value={tempStartInput}
-                  onChange={(event) => setTempStartInput(event.target.value)}
-                  placeholder="默认空白页，例如 https://www.bing.com" />
-                {preferences.temporary_start_url && <button type="button" disabled={savingPref}
-                  onClick={() => void saveTempStart('')}>恢复空白页</button>}
-                <button className="primary" type="submit" disabled={savingPref || tempStartInput.trim() === preferences.temporary_start_url}>
-                  {savingPref ? '保存中' : '保存'}
-                </button>
-              </div>
-            </form>
-            <div className="pref-heading"><span>运行概览</span></div>
-            <div className="stat-grid">
-              <div className="stat-card">
-                <span className="stat-num">{slots.length}</span>
-                <span className="stat-label">运行中席位</span>
-              </div>
-              <div className="stat-card">
-                <span className="stat-num" data-accent={busyCount > 0 ? 'ai' : undefined}>{busyCount}</span>
-                <span className="stat-label">AI 操作中</span>
-              </div>
-              <div className="stat-card">
-                <span className="stat-num" data-accent={humanCount > 0 ? 'human' : undefined}>{humanCount}</span>
-                <span className="stat-label">接管中</span>
-              </div>
-            </div>
-            <div className="pref-heading">
-              <span>已保存 AI 资料</span>
-              <span className="count-pill">{profiles.length} 份</span>
+              <span>{t.personalBrowser}</span>
             </div>
             <div className="pref-group">
-              {profiles.length === 0 ? <div className="drawer-empty"><Icon name="layers" /><p>暂无已保存的浏览器资料。</p></div> :
+              {startExtensions.length > 0 && <div className="pref-row">
+                <label className="pref-info" htmlFor="personal-start-extension">
+                  <strong>{t.extensionStartPage}</strong>
+                  <span>{t.extensionStartPageDesc}</span>
+                </label>
+                <div className="pref-control">
+                  <select id="personal-start-extension" value={startExtension?.id ?? ''} disabled={savingPref}
+                    onChange={(event) => void saveStartExtension(event.currentTarget.value)}>
+                    <option value="">{t.useUrlBelow}</option>
+                    {startExtensions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                </div>
+              </div>}
+              <form className="pref-card pref-start-form" onSubmit={(event) => { event.preventDefault(); void saveTempStart(tempStartInput) }}>
+                <div className="pref-start-head">
+                  <div className="pref-info">
+                    <strong>{startExtension ? t.fallbackStartUrl : t.startUrl}</strong>
+                    <span>{t.blankIfEmpty}</span>
+                  </div>
+                  {preferences.temporary_start_url && <button type="button" className="text-btn" disabled={savingPref}
+                    onClick={() => void saveTempStart('')}>{t.resetBlankPage}</button>}
+                </div>
+                <div className="pref-inline-form">
+                  <input aria-label={t.startUrlAria} type="text" value={tempStartInput}
+                    onChange={(event) => setTempStartInput(event.target.value)}
+                    placeholder={t.startUrlPlaceholder} />
+                  <button className="primary compact-primary" type="submit" disabled={savingPref || tempStartInput.trim() === preferences.temporary_start_url}>
+                    {savingPref ? t.saving : t.save}
+                  </button>
+                </div>
+              </form>
+            </div>
+            <MediaFilesSection onError={setIssue} />
+            <div className="pref-heading"><span>{t.runtimeOverview}</span></div>
+            <div className="pref-group stat-strip">
+              <div className="stat-cell">
+                <span className="stat-label">{t.statActiveSlots}</span>
+                <span className="stat-num">{slots.length}</span>
+              </div>
+              <div className="stat-cell">
+                <span className="stat-label">{t.statAiBusy}</span>
+                <span className="stat-num" data-accent={busyCount > 0 ? 'ai' : undefined}>{busyCount}</span>
+              </div>
+              <div className="stat-cell">
+                <span className="stat-label">{t.statTakeover}</span>
+                <span className="stat-num" data-accent={humanCount > 0 ? 'human' : undefined}>{humanCount}</span>
+              </div>
+            </div>
+            <div className="pref-heading">
+              <span>{t.savedProfiles}</span>
+              <span className="pref-meta-text">{t.profilesCount(profiles.length)}</span>
+            </div>
+            <div className="pref-group">
+              {profiles.length === 0 ? <div className="drawer-empty"><p>{t.noSavedProfiles}</p></div> :
                 <ul className="extension-list">{profiles.map((profile) => {
                   const running = slots.some((slot) => slot.profile_id === profile.profile_id)
                   return <li key={profile.profile_id}>
                     <div className="extension-meta">
                       <span className="extension-name">{profile.profile_id}</span>
-                      <span className="extension-id">{platformLabels[profile.platform]} · {profile.viewport.width}×{profile.viewport.height}</span>
+                      <span className="extension-id">{platLabels[profile.platform]} · {profile.viewport.width}×{profile.viewport.height}</span>
                     </div>
-                    <span className={running ? 'live-badge' : 'count-pill'} data-ready={running || undefined}>{running ? '运行中' : '已保存'}</span>
+                    <span className={running ? 'status-dot' : 'pref-meta-text'} data-state={running ? 'ready' : undefined}>{running ? t.running : t.saved}</span>
                   </li>
                 })}</ul>}
             </div>
@@ -1170,6 +1319,7 @@ const previewKey = (page: PageState) => `${page.page_id}:${page.url}`
 function SlotCard({ slot, preview, recordingSlotId, onView, onTakeover, onToggleRecord, onInspectExtensions, onStop }: {
   slot: SlotState; preview?: string; recordingSlotId?: string; onView(page: PageState): void; onTakeover(page: PageState, anchor?: AnchorRect): void; onToggleRecord(page: PageState): void; onInspectExtensions(): void; onStop(): void
 }) {
+  const { t } = useI18n()
   const menu = useRef<HTMLDetailsElement>(null)
   const root = rootPage(slot)
   const pageNotice = slot.pages.find((page) => page.site_notice?.blocking)?.site_notice ??
@@ -1177,15 +1327,20 @@ function SlotCard({ slot, preview, recordingSlotId, onView, onTakeover, onToggle
   const notice = slot.wos_authentication_issue ? authenticationIssueLabels[slot.wos_authentication_issue] :
     pageNotice ? noticeLabels[pageNotice.code] : ''
   const actual = actualAccountLabel(slot)
-  const rootLabel = root?.url === 'about:blank' ? '新标签页' : root?.title || hostLabel(root?.url) || root?.url || '网页'
+  const rootLabel = root?.url === 'about:blank' ? t.newTab : root?.title || hostLabel(root?.url) || root?.url || t.webPage
   const account = slot.platform === 'wos' ? slot.assigned_account ?? actual : rootLabel
   const host = hostLabel(root?.url)
-  const seatLabel = slot.personal ? '个人' : `${platformLabels[slot.platform]} · ${String(slot.cell + 1).padStart(2, '0')}`
-  const accountDetail = slot.assigned_account ? `分配账号 ${slot.assigned_account} · 实际登录账号 ${actual}` : account
-  const accountIssue = slot.assigned_account && actual !== account ? `实际登录账号 ${actual}` : ''
+  const platText = slot.platform === 'wos' ? t.platformWos : t.platformWeb
+  const seatLabel = slot.personal ? t.personal : `${platText} · ${String(slot.cell + 1).padStart(2, '0')}`
+  const accountDetail = slot.assigned_account ? `${slot.assigned_account} · ${actual}` : account
+  const accountIssue = slot.assigned_account && actual !== account ? `${actual}` : ''
   const alertText = [accountIssue, notice].filter(Boolean).join(' · ')
-  const viewportDetail = `${slot.viewport.width}×${slot.viewport.height} · ${slot.pages.length} 个页面`
+  const viewportDetail = `${slot.viewport.width}×${slot.viewport.height} · ${t.pagesCount(slot.pages.length)}`
   const alertState = slot.wos_identity_status === 'mismatch' || Boolean(slot.wos_authentication_issue) || Boolean(pageNotice?.blocking)
+  const activityText = slot.automation_active ? t.aiAutomating
+    : slot.controller === 'human' ? (slot.personal ? t.personalBrowser : t.sharedControl)
+      : slot.controller === 'handover' ? t.handingOver
+        : !root?.ready ? t.notReady : t.standby
   return <article className="slot" data-slot={slot.profile_id} data-cell={slot.cell}
     data-owner={slot.personal ? 'personal' : 'ai'}
     data-controller={slot.controller} data-busy={slot.automation_active || undefined}
@@ -1194,22 +1349,22 @@ function SlotCard({ slot, preview, recordingSlotId, onView, onTakeover, onToggle
     <div className="slot-preview">
       <div className="slot-chrome">
         <span className="owner-chip" data-owner={slot.personal ? 'personal' : 'ai'}
-          title={`${slot.personal ? '个人浏览' : 'AI 席位'} · ${viewportDetail}`}>
+          title={`${slot.personal ? t.personalBrowser : t.aiCollabTag} · ${viewportDetail}`}>
           <Icon name={slot.personal ? 'user' : 'spark'} />{seatLabel}
         </span>
-        <span className="chrome-bar" title={host || rootLabel}>{host || (slot.personal ? '新标签页' : platformLabels[slot.platform])}</span>
-        <span className="chrome-meta">{slot.pages.length > 1 ? `${slot.pages.length} 页` : `${slot.viewport.width}×${slot.viewport.height}`}</span>
+        <span className="chrome-bar" title={host || rootLabel}>{host || (slot.personal ? t.newTab : platText)}</span>
+        <span className="chrome-meta">{slot.pages.length > 1 ? t.pagesUnit(slot.pages.length) : `${slot.viewport.width}×${slot.viewport.height}`}</span>
         <span className="control" data-controller={slot.controller} data-busy={slot.automation_active || undefined}
-          title={viewportDetail}>{activityLabel(slot, root?.ready)}</span>
+          title={viewportDetail}>{activityText}</span>
       </div>
       <div className="preview-content" aria-hidden="true" onDoubleClick={() => { if (root?.ready) onView(root) }}>
         {preview ? <img src={preview} alt="" draggable={false} /> :
           <div className="preview-placeholder" />}
       </div>
       <div className="card-actions">
-        <button className="action-pill" disabled={!root?.ready} onClick={() => root && onView(root)}><Icon name="eye" />查看</button>
+        <button className="action-pill" disabled={!root?.ready} onClick={() => root && onView(root)}><Icon name="eye" />{t.view}</button>
         <button className="action-pill action-takeover" disabled={!root?.ready || slot.controller !== 'codex'}
-          onClick={(event) => root && onTakeover(root, rectOf(event.currentTarget))}><Icon name="expand" />接管</button>
+          onClick={(event) => root && onTakeover(root, rectOf(event.currentTarget))}><Icon name="expand" />{t.takeover}</button>
       </div>
     </div>
     <footer className="slot-footer">
@@ -1232,26 +1387,26 @@ function SlotCard({ slot, preview, recordingSlotId, onView, onTakeover, onToggle
             event.currentTarget.querySelector('summary')?.focus()
           }
         }}>
-          <summary aria-label="席位更多操作" title="更多操作"><Icon name="more" /></summary>
+          <summary aria-label={t.slotMore} title={t.moreActions}><Icon name="more" /></summary>
           <div className="slot-menu-content">
             <button type="button" className="menu-item" disabled={!root?.ready}
               onClick={() => { if (menu.current) menu.current.open = false; if (root) onView(root) }}>
-              <Icon name="eye" />查看实时画面
+              <Icon name="eye" />{t.viewLive}
             </button>
             <button type="button" className={recordingSlotId === slot.slot_id ? 'menu-item danger-text' : 'menu-item'}
               disabled={!root?.ready || (Boolean(recordingSlotId) && recordingSlotId !== slot.slot_id)}
               onClick={() => { if (menu.current) menu.current.open = false; if (root) onToggleRecord(root) }}>
               <Icon name={recordingSlotId === slot.slot_id ? 'stop' : 'record'} />
-              {recordingSlotId === slot.slot_id ? '停止录制此席位' : '录制此席位画面 (MP4)'}
+              {recordingSlotId === slot.slot_id ? t.stopRecordSlot : t.recordSlot}
             </button>
             <button type="button" className="menu-item"
               onClick={() => { if (menu.current) menu.current.open = false; onInspectExtensions() }}>
-              <Icon name="puzzle" />检查已加载扩展
+              <Icon name="puzzle" />{t.inspectLoadedExt}
             </button>
             <div className="menu-divider" role="separator" />
             <button type="button" className="menu-item danger-text" disabled={slot.controller !== 'codex' || slot.automation_active}
               onClick={() => { if (menu.current) menu.current.open = false; onStop() }}>
-              <Icon name="stop" />停止席位…
+              <Icon name="stop" />{t.stopSlotMenu}
             </button>
           </div>
         </details>
@@ -1488,13 +1643,16 @@ function ControlLighting({ busy, surface = 'window' }: { busy: boolean; surface?
   </div>
 }
 
-function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing, setEditing, run, onTakeover, onChoose, onNewTab, onCloseTab, onClose }: {
+function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing, setEditing, run, onTakeover, onChoose, onNewTab, onCloseTab, onScreenshot, onClose }: {
   slot: SlotState; page: PageState; active: DeskState['takeover']; editing?: string; setEditing(value?: string): void;
   actualSize: boolean; onToggleSize(): void;
   run: Run; onTakeover(address?: string, anchor?: AnchorRect): void; onChoose(pageId: string): void;
-  onNewTab(): void; onCloseTab(pageId: string): void; onClose(): void
+  onNewTab(): void; onCloseTab(pageId: string): void; onScreenshot(): Promise<void>; onClose(): void
 }) {
+  const { t } = useI18n()
   const [copied, setCopied] = useState(false)
+  const [capturing, setCapturing] = useState(false)
+  const [capturedOk, setCapturedOk] = useState(false)
   const [dismissedBlank, setDismissedBlank] = useState(false)
   const [loadedExtensions, setLoadedExtensions] = useState<BrowserExtension[]>([])
   const [downloads, setDownloads] = useState<DownloadInfo[]>([])
@@ -1506,6 +1664,11 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
     const timer = setTimeout(() => setCopied(false), 1400)
     return () => clearTimeout(timer)
   }, [copied])
+  useEffect(() => {
+    if (!capturedOk) return
+    const timer = setTimeout(() => setCapturedOk(false), 1400)
+    return () => clearTimeout(timer)
+  }, [capturedOk])
   useEffect(() => {
     if (!active) return
     let live = true
@@ -1624,6 +1787,13 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
               contextMenu()
             }
           }}>{isBlank ? '空白页' : page.url}</span>
+        {!isBlank && <button className="icon-button" aria-label={t.screenshotPage}
+          title={capturing ? t.screenshotCapturing : t.screenshotPageTitle(vpW, vpH)}
+          disabled={!page.ready || capturing}
+          onClick={() => {
+            setCapturing(true)
+            void onScreenshot().then(() => setCapturedOk(true)).finally(() => setCapturing(false))
+          }}><Icon name={capturedOk ? 'check' : 'camera'} /></button>}
         <button className="icon-button" aria-label={copied ? '已复制网址' : '复制网址'} title={copied ? '已复制' : '复制网址'}
           disabled={!page.url || page.url === 'about:blank'} onClick={() => run(async () => {
             await window.nagi.copyAddress(slot.slot_id, page.page_id)
@@ -1879,7 +2049,8 @@ function DownloadsPopover() {
                 {item.installation?.state === 'installing' ? '安装中…' : '安装扩展'}
               </button>}
               {item.state === 'completed' && <button type="button" className="popover-icon-btn"
-                aria-label="在访达中显示" title="在访达中显示"
+                aria-label={windowsDesktop ? '在文件管理中显示' : '在访达中显示'}
+                title={windowsDesktop ? '在文件管理中显示' : '在访达中显示'}
                 onClick={() => void window.nagi.downloadAction('reveal', item.id)}>
                 <Icon name="folder" />
               </button>}
@@ -2316,8 +2487,17 @@ function App() {
     observer.observe(node)
     return () => observer.disconnect()
   }, [active?.page_id, seatContext])
+  const [savedShot, setSavedShot] = useState<ScreenshotSavedInfo | null>(null)
+  useEffect(() => {
+    if (!savedShot) return
+    const timer = setTimeout(() => setSavedShot(null), 9000)
+    return () => clearTimeout(timer)
+  }, [savedShot])
   const windowTitle = slot ? `NAGI · ${slotTitle(slot)}` : 'NAGI'
   useEffect(() => { document.title = windowTitle }, [windowTitle])
+  const language: UiLanguage = preferences.language ?? 'zh'
+  const t = dictionaries[language]
+  useEffect(() => { document.documentElement.lang = htmlLang[language] }, [language])
   useEffect(() => {
     if (!window.nagi) return
     const apply = (theme: 'light' | 'dark') => {
@@ -2414,7 +2594,7 @@ function App() {
     if (context.popover === 'viewport') return <ViewportPopover slotId={context.slotId} />
     return <DownloadsPopover />
   }
-  return <>
+  return <LanguageContext.Provider value={language}>
     <div ref={surface} className={active ? 'browser-body page-surface visible' : 'browser-body page-surface'} />
     {slot && page && (seatContext || active) ? <>
       <ControlLighting key={slot.slot_id} busy={Boolean(slot.automation_active)} />
@@ -2433,6 +2613,15 @@ function App() {
           const next = await window.nagi.closeTab(slot.slot_id, pageId)
           if (!active && next && pageId === page.page_id) setViewPageId(next)
         })}
+        onScreenshot={async () => {
+          try {
+            const saved = await window.nagi.captureScreenshot(slot.slot_id, page.page_id)
+            setSavedShot(saved)
+          } catch (problem) {
+            fail(problem)
+            throw problem
+          }
+        }}
         onClose={() => run(window.nagi.closeSeat)} />
       {!active && <ReadOnlyFrame key={previewKey(page)} slotId={slot.slot_id} page={page} actualSize={actualSize} recording={recorder.recording} />}
     </> : seatContext ? <div className="missing-window">
@@ -2447,18 +2636,48 @@ function App() {
         </div>
         <div className="bar-center" aria-hidden="true">
           {desk.slots.some((item) => item.automation_active) && <span className="bar-presence" data-busy="true">
-            自动操作
+            {t.aiAutomating}
           </span>}
         </div>
         <div className="actions bar-tools">
-          {update?.phase === 'available' && <button className="icon-button update-indicator" aria-label="查看可用更新"
-            title={'Nagi ' + update.latest + ' 可更新'} onClick={() => setUpdatesOpen(true)}>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </button>}
+          <details ref={newMenu} className="bar-new-menu" onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+          }} onKeyDown={(event) => {
+            if (event.key === 'Escape' && event.currentTarget.open) {
+              event.preventDefault()
+              event.currentTarget.open = false
+              event.currentTarget.querySelector('summary')?.focus()
+            }
+          }}>
+            <summary className="bar-settings bar-new-trigger" aria-label={t.newMenu} title={t.newMenuTitle}>
+              <Icon name="plus" />
+            </summary>
+            <div className="bar-new-popover" role="menu">
+              <button type="button" className="bar-new-item" role="menuitem" disabled={launchingTemp} onClick={() => {
+                if (newMenu.current) newMenu.current.open = false
+                void launchTemporary()
+              }}>
+                <span className="bar-new-icon" data-owner="personal"><Icon name="user" /></span>
+                <span className="bar-new-copy">
+                  <strong>{launchingTemp ? t.openingBrowser : t.openBrowser}</strong>
+                  <span>{t.openBrowserDesc}</span>
+                </span>
+              </button>
+              <button type="button" className="bar-new-item" role="menuitem" onClick={() => {
+                if (newMenu.current) newMenu.current.open = false
+                setError('')
+                setDialog('create')
+              }}>
+                <span className="bar-new-icon" data-owner="ai"><Icon name="spark" /></span>
+                <span className="bar-new-copy">
+                  <strong>{t.newAiSlot}</strong>
+                  <span>{t.newAiSlotDesc}</span>
+                </span>
+              </button>
+            </div>
+          </details>
           {recorder.recording ? <button type="button" className="record-pill record-pill-bar" disabled={recorder.busy}
-            aria-label="停止录制" title="点击停止录制并保存 MP4" onClick={() => void recorder.stop()}>
+            aria-label={t.stopRecording} title={t.stopRecording} onClick={() => void recorder.stop()}>
             <i className="record-dot" aria-hidden="true" /><span>{recorder.elapsed}</span>
           </button> : <details ref={recordMenu} className="bar-new-menu bar-record-menu" onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
@@ -2469,7 +2688,7 @@ function App() {
               event.currentTarget.querySelector('summary')?.focus()
             }
           }}>
-            <summary className="bar-settings bar-new-trigger bar-record" aria-label="录制菜单" title="录制画面 (MP4)">
+            <summary className="bar-settings bar-new-trigger bar-record" aria-label={t.recordMenu} title={t.recordMenuTitle}>
               <Icon name="record" />
             </summary>
             <div className="bar-new-popover" role="menu">
@@ -2511,50 +2730,22 @@ function App() {
               </button>
             </div>
           </details>}
-          <details ref={newMenu} className="bar-new-menu" onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
-          }} onKeyDown={(event) => {
-            if (event.key === 'Escape' && event.currentTarget.open) {
-              event.currentTarget.open = false
-              event.currentTarget.querySelector('summary')?.focus()
-            }
-          }}>
-            <summary className="bar-settings bar-new-trigger" aria-label="新建" title="打开浏览器或新建 AI 席位">
-              <Icon name="plus" />
-            </summary>
-            <div className="bar-new-popover" role="menu">
-              <button type="button" className="bar-new-item" role="menuitem" disabled={launchingTemp} onClick={() => {
-                if (newMenu.current) newMenu.current.open = false
-                void launchTemporary()
-              }}>
-                <span className="bar-new-icon" data-owner="personal"><Icon name="user" /></span>
-                <span className="bar-new-copy">
-                  <strong>{launchingTemp ? '正在打开…' : '打开浏览器'}</strong>
-                  <span>个人上网，支持 Chrome 扩展</span>
-                </span>
-              </button>
-              <button type="button" className="bar-new-item" role="menuitem" onClick={() => {
-                if (newMenu.current) newMenu.current.open = false
-                setError('')
-                setDialog('create')
-              }}>
-                <span className="bar-new-icon" data-owner="ai"><Icon name="spark" /></span>
-                <span className="bar-new-copy">
-                  <strong>新建 AI 席位…</strong>
-                  <span>独立隔离环境，供 Codex 操作</span>
-                </span>
-              </button>
-            </div>
-          </details>
-          <button className="icon-button bar-settings" aria-label={isDark ? '切换至日间模式' : '切换至夜间模式'}
-            title={isDark ? '切换至日间模式' : '切换至夜间模式'}
+          <span className="bar-tools-sep" aria-hidden="true" />
+          {update?.phase === 'available' && <button className="icon-button update-indicator" aria-label={t.availableUpdates}
+            title={`Nagi ${update.latest}`} onClick={() => setUpdatesOpen(true)}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>}
+          <button className="icon-button bar-settings" aria-label={isDark ? t.switchToLight : t.switchToDark}
+            title={isDark ? t.switchToLight : t.switchToDark}
             onClick={() => run(async () => {
               const saved = await window.nagi.savePreferences({ theme: isDark ? 'light' : 'dark' })
               setPreferences(saved)
             })}>
             <Icon name={isDark ? 'sun' : 'moon'} />
           </button>
-          <button className="icon-button bar-settings" aria-label="设置" aria-expanded={settingsOpen} title="设置 (⌘,)" onClick={() => {
+          <button className="icon-button bar-settings" aria-label={t.settings} aria-expanded={settingsOpen} title={`${t.settings} (${windowsDesktop ? 'Ctrl+,' : '⌘,'})`} onClick={() => {
             setError('')
             setSettingsSlotId('')
             setSettingsSection('extensions')
@@ -2635,14 +2826,30 @@ function App() {
         <span title={recorder.saved.path}>{recorder.saved.filename} · {formatBytes(recorder.saved.bytes)}</span>
       </div>
       <div className="recording-toast-actions">
-        <button type="button" className="mini-btn" onClick={() => run(() => window.nagi.recordingAction('open', recorder.saved!.path))}>播放</button>
-        <button type="button" className="mini-btn" onClick={() => run(() => window.nagi.recordingAction('reveal', recorder.saved!.path))}>访达</button>
+        <button type="button" className="text-btn" onClick={() => run(() => window.nagi.recordingAction('open', recorder.saved!.path))}>播放</button>
+        <button type="button" className="text-btn" onClick={() => run(() => window.nagi.recordingAction('reveal', recorder.saved!.path))}>
+          {windowsDesktop ? t.fileManagerWin : t.fileManagerMac}
+        </button>
         <button type="button" className="icon-button" aria-label="关闭录制提示" onClick={recorder.dismissSaved}><Icon name="close" /></button>
+      </div>
+    </div>}
+    {savedShot && !recorder.saved && !pending && !stopId && <div role="status" className={active || seatContext ? 'recording-toast browser-recording-toast' : 'recording-toast'}>
+      <div className="recording-toast-info">
+        <strong>{t.screenshotSaved}</strong>
+        <span title={savedShot.path}>{savedShot.filename} · {savedShot.width}×{savedShot.height} · {formatBytes(savedShot.bytes)}</span>
+      </div>
+      <div className="recording-toast-actions">
+        <button type="button" className="text-btn" onClick={() => run(() => window.nagi.screenshotAction('open', savedShot.path))}>{t.openFile}</button>
+        <button type="button" className="text-btn" onClick={() => run(() => window.nagi.screenshotAction('folder'))}>{t.openFolder}</button>
+        <button type="button" className="text-btn" onClick={() => run(() => window.nagi.screenshotAction('reveal', savedShot.path))}>
+          {windowsDesktop ? t.fileManagerWin : t.fileManagerMac}
+        </button>
+        <button type="button" className="icon-button" aria-label={t.closeNotice} onClick={() => setSavedShot(null)}><Icon name="close" /></button>
       </div>
     </div>}
     {error && !pending && !stopId && <div role="alert" className={active ? 'error browser-error' : 'error'}><span>{error}</span>
       <button className="icon-button" aria-label="关闭错误提示" onClick={() => setError('')}><Icon name="close" /></button></div>}
-  </>
+  </LanguageContext.Provider>
 }
 
 document.documentElement.style.setProperty('--browser-edge', browserFrameInset + 'px')

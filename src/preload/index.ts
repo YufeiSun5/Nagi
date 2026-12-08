@@ -110,6 +110,10 @@ const desktop: Desktop = {
   finishRecording: (id) => ipcRenderer.invoke('desk:recording-finish', id),
   cancelRecording: (id) => ipcRenderer.invoke('desk:recording-cancel', id),
   recordingAction: (action, path) => ipcRenderer.invoke('desk:recording-action', action, path),
+  captureScreenshot: (slotId, pageId) => ipcRenderer.invoke('desk:capture-screenshot', slotId, pageId),
+  screenshotAction: (action, path) => ipcRenderer.invoke('desk:screenshot-action', action, path),
+  listMediaFiles: (kind) => ipcRenderer.invoke('desk:media-list', kind),
+  deleteMediaFile: (kind, path) => ipcRenderer.invoke('desk:media-delete', kind, path),
   subscribeRecordingCommand: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, command: Parameters<typeof listener>[0]) => listener(command)
     ipcRenderer.on('desk:recording-command', handler)

@@ -167,7 +167,7 @@ export class DownloadManager {
                 ? [{ label: '安装为 Chrome 扩展', click: () => actions.installExtension!(record.id) }, { type: 'separator' as const }]
                 : []),
               { label: '打开文件', click: () => actions.openFile(record.save_path) },
-              { label: '在访达中显示', click: () => actions.revealFile(record.save_path) }
+              { label: process.platform === 'win32' ? '在文件管理中显示' : '在访达中显示', click: () => actions.revealFile(record.save_path) }
             ]
           })
         } else {

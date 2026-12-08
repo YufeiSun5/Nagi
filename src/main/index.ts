@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { appendFile, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { appendFile, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { join, resolve, sep } from 'node:path'
 import { userInfo } from 'node:os'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, screen, shell, Tray } from 'electron'
 import { z } from 'zod'
@@ -79,11 +79,13 @@ const areaSchema = z.object({
 const preferencesSchema = z.object({
   temporary_start_url: z.union([z.literal(''), webUrl]),
   personal_start_extension: z.uuid().optional(),
-  theme: z.enum(['system', 'light', 'dark']).default('system')
+  theme: z.enum(['system', 'light', 'dark']).default('system'),
+  language: z.enum(['zh', 'en', 'ja']).optional()
 })
 const preferencesPatchSchema = z.strictObject({
   temporary_start_url: preferencesSchema.shape.temporary_start_url.optional(),
   theme: z.enum(['system', 'light', 'dark']).optional(),
+  language: z.enum(['zh', 'en', 'ja']).optional(),
   personal_start_extension: z.uuid().nullish()
 })
 
@@ -260,6 +262,13 @@ async function run() {
       return join(directory, 'recordings')
     }
   })()
+  const screenshotDirectory = (() => {
+    try {
+      return join(app.getPath('downloads'), 'Nagi Screenshots')
+    } catch {
+      return join(directory, 'screenshots')
+    }
+  })()
   const recordingManager = recordings = new RecordingManager(recordingDirectory, shell)
   let preferenceWrite = Promise.resolve()
   function savePreferences(patch: DesktopPreferencesPatch) {
@@ -267,6 +276,7 @@ async function run() {
       const next = preferencesSchema.parse({
         temporary_start_url: patch.temporary_start_url ?? preferences.temporary_start_url,
         theme: patch.theme ?? preferences.theme,
+        language: patch.language ?? preferences.language,
         personal_start_extension: patch.personal_start_extension === null
           ? undefined : patch.personal_start_extension ?? preferences.personal_start_extension
       })
@@ -1374,6 +1384,72 @@ async function run() {
       rawPath === undefined ? undefined : z.string().min(1).parse(rawPath)
     )
   )
+  handle('capture-screenshot', async (host, slot, page) => {
+    const target = targetFor(host, slot, page)
+    const targetPage = service.page(target.slot_id, target.page_id)
+    if (!targetPage.ready || targetPage.contents.isDestroyed()) throw new Error('页面暂不可用')
+    const { geometry, data } = await targetPage.screenshot()
+    const buffer = Buffer.from(data, 'base64')
+    await mkdir(screenshotDirectory, { recursive: true })
+    const now = new Date()
+    const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`
+    const slotInfo = service.snapshot(true, host).slots.find((item) => item.slot_id === target.slot_id)
+    const rawSlug = (slotInfo?.profile_id || 'page').replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'page'
+    const filename = `nagi-${rawSlug}-${geometry.width}x${geometry.height}-${stamp}.png`
+    const filePath = join(screenshotDirectory, filename)
+    await writeFile(filePath, buffer)
+    return { filename, path: filePath, width: geometry.width, height: geometry.height, bytes: buffer.length }
+  })
+  handle('screenshot-action', async (_host, rawAction, rawPath) => {
+    const action = z.enum(['reveal', 'open', 'folder']).parse(rawAction)
+    await mkdir(screenshotDirectory, { recursive: true })
+    if (action === 'folder') {
+      const err = await shell.openPath(screenshotDirectory)
+      if (err) throw new Error(err)
+      return
+    }
+    const targetPath = resolve(z.string().min(1).parse(rawPath))
+    const root = resolve(screenshotDirectory)
+    const norm = (value: string) => process.platform === 'win32' ? value.toLowerCase() : value
+    if (norm(targetPath) !== norm(root) && !norm(targetPath).startsWith(norm(root + sep))) throw new Error('无效的截图路径')
+    if (action === 'reveal') {
+      shell.showItemInFolder(targetPath)
+      return
+    }
+    const err = await shell.openPath(targetPath)
+    if (err) throw new Error(err)
+  })
+  const listMedia = async (kind: 'screenshot' | 'recording') => {
+    const dir = kind === 'screenshot' ? screenshotDirectory : recordingDirectory
+    const exts = kind === 'screenshot' ? ['.png', '.jpg', '.jpeg', '.webp'] : ['.mp4', '.webm']
+    let names: string[]
+    try { names = await readdir(dir) } catch { return [] }
+    const items = await Promise.all(names
+      .filter((name) => exts.some((ext) => name.toLowerCase().endsWith(ext)))
+      .map(async (filename) => {
+        const filePath = join(dir, filename)
+        try {
+          const info = await stat(filePath)
+          if (!info.isFile()) return null
+          return { kind, filename, path: filePath, bytes: info.size, mtime_ms: info.mtimeMs }
+        } catch {
+          return null
+        }
+      }))
+    return items.filter((item): item is NonNullable<typeof item> => item !== null)
+      .sort((a, b) => b.mtime_ms - a.mtime_ms)
+  }
+  handle('media-list', (_host, rawKind) => listMedia(z.enum(['screenshot', 'recording']).parse(rawKind)))
+  handle('media-delete', async (_host, rawKind, rawPath) => {
+    const kind = z.enum(['screenshot', 'recording']).parse(rawKind)
+    const dir = kind === 'screenshot' ? screenshotDirectory : recordingDirectory
+    const targetPath = resolve(z.string().min(1).parse(rawPath))
+    const root = resolve(dir)
+    const norm = (value: string) => process.platform === 'win32' ? value.toLowerCase() : value
+    if (norm(targetPath) === norm(root) || !norm(targetPath).startsWith(norm(root + sep))) throw new Error('无效的文件路径')
+    await unlink(targetPath).catch(() => undefined)
+    return listMedia(kind)
+  })
   handle('recording-command-result', (_host, rawRequestId, rawResult) => {
     const requestId = z.string().uuid().parse(rawRequestId)
     const pending = pendingRecordingCommands.get(requestId)

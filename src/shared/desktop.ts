@@ -66,7 +66,8 @@ export type DesktopContext =
   | { popover: 'viewport'; slotId: string; pageId: string }
   | null
 export type ThemeMode = 'system' | 'light' | 'dark'
-export type DesktopPreferences = { temporary_start_url: string; personal_start_extension?: string; theme: ThemeMode }
+export type UiLanguage = 'zh' | 'en' | 'ja'
+export type DesktopPreferences = { temporary_start_url: string; personal_start_extension?: string; theme: ThemeMode; language?: UiLanguage }
 export type DesktopPreferencesPatch = Omit<Partial<DesktopPreferences>, 'personal_start_extension'> & {
   personal_start_extension?: string | null
 }
@@ -89,6 +90,21 @@ export type RecordingSavedInfo = {
   path: string
   bytes: number
   duration_ms: number
+}
+export type ScreenshotSavedInfo = {
+  filename: string
+  path: string
+  width: number
+  height: number
+  bytes: number
+}
+export type MediaKind = 'screenshot' | 'recording'
+export type MediaFileInfo = {
+  kind: MediaKind
+  filename: string
+  path: string
+  bytes: number
+  mtime_ms: number
 }
 export type RecordingRemoteCommand =
   | { request_id: string; action: 'start'; target: RecordingTarget }
@@ -173,6 +189,10 @@ export interface Desktop {
   finishRecording(id: string): Promise<RecordingSavedInfo>
   cancelRecording(id: string): Promise<void>
   recordingAction(action: 'reveal' | 'open' | 'folder', path?: string): Promise<void>
+  captureScreenshot(slotId: string, pageId: string): Promise<ScreenshotSavedInfo>
+  screenshotAction(action: 'reveal' | 'open' | 'folder', path?: string): Promise<void>
+  listMediaFiles(kind: MediaKind): Promise<MediaFileInfo[]>
+  deleteMediaFile(kind: MediaKind, path: string): Promise<MediaFileInfo[]>
   subscribeRecordingCommand(listener: (command: RecordingRemoteCommand) => void): () => void
   reportRecordingCommandResult(requestId: string, result: RecordingCommandResult): Promise<void>
   notifyRecordingReady(): void

@@ -2,6 +2,8 @@
 
 # Nagi Browser (静航)
 
+[English](https://yufeisun5.github.io/Nagi/) · [日本語](https://yufeisun5.github.io/Nagi/ja.html) · [中文](https://yufeisun5.github.io/Nagi/zh.html)
+
 **Calm background navigation for AI agents, with instant zero-loss human takeover.**
 
 A local macOS and Windows multi-slot Chromium browser built for Codex and MCP agents — designed so AI works quietly in the background while humans supervise, intervene on the exact live page, and hand control right back.

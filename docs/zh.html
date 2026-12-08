@@ -6,13 +6,91 @@
 <link rel="alternate" hreflang="zh-CN" href="https://yufeisun5.github.io/Nagi/zh.html">
 </head><body><a class="skip" href="#main">跳到正文</a>
 <header><nav class="wrap"><a class="wordmark" href="./zh.html"><img src="assets/nagi.png" width="35" height="35" alt="">Nagi</a>
-<div class="sections"><a href="#demo">体验演示</a><a href="#handover">使用方式</a><a href="#connect">快速接入</a></div>
+<div class="sections"><a href="#features">功能一览</a><a href="#demo">接管演示</a><a href="#connect">接入指南</a></div>
 <div class="languages" role="group" aria-label="语言"><a lang="en" hreflang="en" href="index.html" >EN</a><a lang="ja" hreflang="ja" href="ja.html" >日本語</a><a lang="zh-CN" hreflang="zh-CN" href="zh.html" aria-current="page">中文</a></div></nav></header>
 <main id="main"><section class="hero wrap"><div class="intro"><p class="eyebrow"><i></i>为 Codex 设计的桌面浏览器</p><h1>让 AI 后台浏览，<br><em>随时接手原页。</em></h1><p class="description">给 Codex 一个独立的 Chromium 工作区。你可以看它正在操作的标签页，接手完成登录或填写表单，再把同一页交还给它。</p>
 <div class="actions"><a class="download" href="https://github.com/YufeiSun5/Nagi/releases/download/v0.1.4/Nagi-Setup-0.1.4-x64.exe"><span aria-hidden="true" class="win"></span>下载 Windows 版</a><a class="notes" href="https://github.com/YufeiSun5/Nagi/releases/tag/v0.1.4">发行说明</a></div><p class="meta">v0.1.4 <span> / </span>Windows x64 · 未签名安装包</p></div>
-<figure class="product film" id="activity"><div class="film-heading"><span>看一个席位执行任务</span><small>Nagi 0.1.4 实机录制</small></div><div class="film-stage"><video controls playsinline muted preload="metadata" poster="assets/automation-poster.jpg" aria-label="看一个席位执行任务" aria-describedby="film-caption"><source src="assets/automation.webm" type="video/webm"></video></div><figcaption id="film-caption">Codex 正在打开一张海图。席位工作时，卡片底部升起火星。任务结束回到待命，余光逐渐熄灭。</figcaption></figure></section>
+<figure class="product film" id="activity"><div class="film-heading"><span>后台浏览</span><small>Nagi 0.1.4 实机录制</small></div><div class="film-stage"><video controls playsinline muted preload="metadata" poster="assets/automation-poster.jpg" aria-label="后台浏览"><source src="assets/automation.webm" type="video/webm"></video></div></figure></section>
+<section class="gallery wrap" id="features" aria-labelledby="features-title">
+<h2 id="features-title">功能一览</h2>
+<nav class="feature-index" aria-label="功能一览"><a href="#handover">实时查看与接管</a>
+<a href="#seats">浏览器席位</a>
+<a href="#personal">个人浏览</a>
+<a href="#extensions">浏览器扩展</a>
+<a href="#capture">截图与录制</a>
+<a href="#automation">页面操作</a>
+<a href="#diagnostics">页面诊断</a>
+<a href="#leases">席位授权</a>
+<a href="#packs">能力包</a>
+<a href="#workflows">工作流与 WOS</a>
+<a href="#preferences">工作区设置</a>
+<a href="#mcp">MCP 接入</a></nav>
+<article class="feature-panel" id="handover" aria-labelledby="handover-title">
+  <div class="feature-copy"><h3 id="handover-title">实时查看与接管</h3><p>Codex 操作时可以只读查看页面。需要登录或填写表单时接管，交还后，Codex 从当前标签页和草稿继续。</p><a class="demo-link" href="#demo">接管演示 <span aria-hidden="true">↓</span></a></div>
+  <div class="feature-visual media-handover"><a href="assets/features/view.jpg"><img loading="lazy" src="assets/features/view.jpg" alt="只读模式中的实时页面"></a></div>
+</article>
+<article class="feature-panel" id="seats" aria-labelledby="seats-title">
+  <div class="feature-copy"><h3 id="seats-title">浏览器席位</h3><p>每个席位有独立的浏览器数据。长期任务可以恢复已保存的配置，一次性任务可以使用临时席位。总览显示各席位的页面和状态。</p><details><summary>MCP 工具</summary><ul class="command-list"><li><code>list_slots</code></li><li><code>start_slot</code></li><li><code>stop_slot</code></li><li><code>recover_page</code></li></ul></details></div>
+  <div class="feature-visual media-seats"><a href="assets/features/seats.jpg"><img loading="lazy" src="assets/features/seats.jpg" alt="总览中的两个浏览器席位"></a></div>
+</article>
+<article class="feature-panel" id="personal" aria-labelledby="personal-title">
+  <div class="feature-copy"><h3 id="personal-title">个人浏览</h3><p>个人窗口支持多标签浏览。工具栏可以切换固定或自适应视口、调节缩放，也可以查看和打开已下载的文件。</p></div>
+  <div class="feature-visual media-personal"><a href="assets/features/personal.jpg"><img loading="lazy" src="assets/features/personal.jpg" alt="个人窗口中的两个标签页"></a>
+<a href="assets/features/viewport.jpg"><img loading="lazy" src="assets/features/viewport.jpg" alt="视口与缩放菜单"></a>
+<a href="assets/features/downloads.jpg"><img loading="lazy" src="assets/features/downloads.jpg" alt="tide-log.txt 的下载进度"></a></div>
+</article>
+<article class="feature-panel" id="extensions" aria-labelledby="extensions-title">
+  <div class="feature-copy"><h3 id="extensions-title">浏览器扩展</h3><p>从本机 Chrome 导入扩展，或选择本地安装包。可以启用扩展、固定到工具栏，并用支持新标签页的扩展作为起始页。</p><details><summary>MCP 工具</summary><ul class="command-list"><li><code>list_chrome_extensions</code></li><li><code>install_browser_extension</code></li><li><code>update_browser_extension</code></li><li><code>remove_browser_extension</code></li><li><code>list_seat_browser_extensions</code></li></ul></details></div>
+  <div class="feature-visual media-extensions"><a href="assets/features/extensions.jpg"><img loading="lazy" src="assets/features/extensions.jpg" alt="Chrome 扩展导入界面"></a></div>
+</article>
+<article class="feature-panel" id="capture" aria-labelledby="capture-title">
+  <div class="feature-copy"><h3 id="capture-title">截图与录制</h3><p>可以截取整页或指定区域，也可以选择总览窗口、已打开的席位窗口或后台页面进行录制。</p><details><summary>MCP 工具</summary><ul class="command-list"><li><code>screenshot</code></li><li><code>hit_test_page</code></li><li><code>start_recording</code></li><li><code>stop_recording</code></li><li><code>list_recordings</code></li></ul></details></div>
+  <div class="feature-visual media-capture"><a href="assets/features/recording.jpg"><img loading="lazy" src="assets/features/recording.jpg" alt="录制目标菜单"></a></div>
+</article>
+<article class="feature-panel" id="automation" aria-labelledby="automation-title">
+  <div class="feature-copy"><h3 id="automation-title">页面操作</h3><p>读取页面或框架内的控件，输入、点击、滚动。多个操作可以编成流程，每一步都能等待指定的页面变化。</p><details><summary>MCP 工具</summary><ul class="command-list"><li><code>navigate_page</code></li><li><code>list_frames</code></li><li><code>inspect_page</code></li><li><code>query_page_state</code></li><li><code>act_on_page_state</code></li><li><code>observe_page_action</code></li><li><code>run_page_flow</code></li><li><code>page_state_metrics</code></li><li><code>click</code></li><li><code>click_point</code></li><li><code>click_and_observe</code></li><li><code>type_text</code></li><li><code>press_key</code></li><li><code>scroll_page</code></li><li><code>close_page</code></li></ul></details></div>
+  <div class="feature-visual media-automation"><div class="readout"><div><code>page_state_metrics</code></div><pre>{
+  "installation": "document_start",
+  "index_regions": 1,
+  "refreshes": 1
+}</pre></div></div>
+</article>
+<article class="feature-panel" id="diagnostics" aria-labelledby="diagnostics-title">
+  <div class="feature-copy"><h3 id="diagnostics-title">页面诊断</h3><p>按页面查看控制台事件、网络请求和响应，也可以读取并处理该会话中的 JavaScript 对话框。</p><details><summary>MCP 工具</summary><ul class="command-list"><li><code>observe_pages</code></li><li><code>read_diagnostics</code></li><li><code>read_request</code></li><li><code>read_response</code></li><li><code>read_dialog</code></li><li><code>resolve_dialog</code></li><li><code>harness_status</code></li><li><code>harness_inspect</code></li><li><code>harness_click</code></li></ul></details></div>
+  <div class="feature-visual media-diagnostics"><div class="readout"><div><code>read_diagnostics</code></div><pre>{
+  "kind": "response",
+  "status": 200,
+  "url": "http://127.0.0.1:49309/atlas"
+}</pre></div></div>
+</article>
+<article class="feature-panel" id="leases" aria-labelledby="leases-title">
+  <div class="feature-copy"><h3 id="leases-title">席位授权</h3><p>把一个席位交给指定代理，需要时可以移交给下一位或撤销授权，页面继续保留。</p><details><summary>MCP 工具</summary><ul class="command-list"><li><code>issue_slot_lease</code></li><li><code>handover_slot_lease</code></li><li><code>revoke_slot_lease</code></li><li><code>list_slot_leases</code></li></ul></details></div>
+  <div class="feature-visual media-leases"><div class="readout"><div><code>list_slot_leases</code></div><pre>[
+  {
+    "holder": "chart-reader",
+    "generation": 1
+  }
+]</pre></div></div>
+</article>
+<article class="feature-panel" id="packs" aria-labelledby="packs-title">
+  <div class="feature-copy"><h3 id="packs-title">能力包</h3><p>导入、导出 .nagi-pack，切换版本并重新加载工具。可以按平台设置各个工具的使用权限。</p><details><summary>MCP 工具</summary><ul class="command-list"><li><code>list_capability_packs</code></li><li><code>reload_capability_packs</code></li></ul></details></div>
+  <div class="feature-visual media-packs"><a href="assets/features/packs.jpg"><img loading="lazy" src="assets/features/packs.jpg" alt="已安装的能力包与工具规则"></a></div>
+</article>
+<article class="feature-panel" id="workflows" aria-labelledby="workflows-title">
+  <div class="feature-copy"><h3 id="workflows-title">工作流与 WOS</h3><p>工作流模块支持热加载，也能从已保存的步骤继续。配置 WOS 4.5 环境后，可进行前端组态、后端方法编辑、模型部署和客户端验证。</p><details><summary>MCP 工具</summary><ul class="command-list"><li><code>list_workflow_tools</code></li><li><code>list_nagi_workflow_plugins</code></li><li><code>run_nagi_operation</code></li><li><code>get_nagi_operation</code></li></ul></details><details><summary>WOS 4.5 工具</summary><ul class="command-list"><li><code>inspect_wos_seat</code></li><li><code>wos_frontend_editor_inspect</code></li><li><code>wos_frontend_editor_stage</code></li><li><code>wos_published_call_capture</code></li><li><code>wos_blue_published_call_capture</code></li><li><code>wos_blue_client_open</code></li><li><code>wos_model_directory_capture</code></li><li><code>wos_backend_editor_persist</code></li><li><code>wos_backend_editor_state</code></li><li><code>wos_business_define_method</code></li><li><code>wos_workorder_runtime</code></li><li><code>wos_backend_debug</code></li><li><code>wos_backend_compile</code></li><li><code>wos_calculation_submit</code></li><li><code>wos_page_assemble</code></li><li><code>wos_table_experiment</code></li><li><code>wos_page_create</code></li><li><code>wos_layout</code></li><li><code>wos_calculation_property_roundtrip</code></li><li><code>wos_worker_save</code></li><li><code>wos_page_state</code></li><li><code>wos_start_leased_slot</code></li><li><code>wos_login</code></li><li><code>wos_observe_login</code></li><li><code>wos_verify_identity</code></li><li><code>wos_guide_desktop</code></li><li><code>wos_navigate_modeling_group</code></li><li><code>wos_project_directory_identity</code></li><li><code>wos_client_screen_selection</code></li><li><code>wos_client_screen_confirm</code></li><li><code>wos_blue_client_runtime</code></li><li><code>wos_inspect_security_pool</code></li><li><code>wos_sign_in_security_role</code></li><li><code>wos_inspect_editor</code></li><li><code>wos_probe_editor_undo</code></li><li><code>wos_open_object</code></li><li><code>wos_read_monaco</code></li><li><code>wos_replace_monaco</code></li><li><code>wos_save_verify</code></li></ul></details></div>
+  <div class="feature-visual media-workflows"><div class="readout"><div><code>workflow-plugins/</code></div><ul><li><code>experiment_timer.mjs</code></li><li><code>table_members.mjs</code></li><li><code>wos_frontend_editor.mjs</code></li><li><code>wos_backend_editor.mjs</code></li><li><code>wos_model_deployment.mjs</code></li><li><code>wos_private_blue_client.mjs</code></li></ul></div></div>
+</article>
+<article class="feature-panel" id="preferences" aria-labelledby="preferences-title">
+  <div class="feature-copy"><h3 id="preferences-title">工作区设置</h3><p>设置界面主题和个人浏览起始页，并在工作区概览中查看席位和账号数量。</p><details><summary>MCP 工具</summary><ul class="command-list"><li><code>get_nagi_settings</code></li><li><code>set_nagi_preferences</code></li></ul></details></div>
+  <div class="feature-visual media-preferences"><a href="assets/features/preferences.jpg"><img loading="lazy" src="assets/features/preferences.jpg" alt="主题与起始页设置"></a></div>
+</article>
+<article class="feature-panel" id="mcp" aria-labelledby="mcp-title">
+  <div class="feature-copy"><h3 id="mcp-title">MCP 接入</h3><p>在设置中查看本机监听地址和连接状态，复制配置即可接入 Codex 或其他 MCP 客户端。</p></div>
+  <div class="feature-visual media-mcp"><a href="assets/features/mcp.jpg"><img loading="lazy" src="assets/features/mcp.jpg" alt="已隐去凭据的本机 MCP 接入配置"></a></div>
+</article>
+</section>
 <section class="lab wrap" id="demo" aria-labelledby="demo-title">
-  <div class="lab-intro"><p class="eyebrow"><i></i>交互演示</p><h2 id="demo-title">接手一份<em>未提交的草稿。</em></h2><p>点「接管」改写观测笔记，再把页面交还。切换席位看看，两份草稿各自保留在哪里。</p></div>
+  <div class="lab-intro"><p class="eyebrow"><i></i>交互演示</p><h2 id="demo-title">接管与<em>交还</em></h2><p>接管后可以编辑观测笔记。交还或切换席位时，两份草稿分别保留。</p></div>
   <div class="notebook" data-demo>
     <div class="seat-picker" role="group" aria-label="选择席位">
       <button type="button" data-seat aria-pressed="true" data-title="北侧海湾" data-note="记录北岸避风水域的范围。">席位 A</button>
@@ -26,7 +104,5 @@
     <p class="demo-feedback" role="status" data-default="演示中的改动仅保存在当前网页标签中。" data-proof="刚才的草稿还在，可以再次接管并继续编辑。">演示中的改动仅保存在当前网页标签中。</p>
   </div>
 </section>
-<section class="workflow wrap" id="handover"><div class="section-title"><p class="eyebrow">席位与接管</p><h2>人和 AI，<em>共用同一页。</em></h2></div>
-<ol class="steps"><li><h3>给任务一个独立席位</h3><p>每个席位单独保存浏览器数据。重复使用的任务可以保留资料，一次性任务可以开临时会话。</p></li><li><h3>在总览里看现场</h3><p>Codex 在后台继续操作，你可以打开实时画面，看看页面停在哪里，再决定是否接手。</p></li><li><h3>接手操作，原样交还</h3><p>直接在原标签页登录或编辑表单。交还后，Codex 从当前页面继续，未提交的输入也会保留。</p></li></ol></section>
 <section class="connect wrap" id="connect"><div><h2>把静航接入 Codex</h2><p>安装静航，打开「设置 → MCP 接入」，将连接配置复制到本机 Codex 的 config.toml。浏览器与客户端通过本机回环地址通信。</p></div><a class="guide" href="https://github.com/YufeiSun5/Nagi#connecting-codex--mcp-clients">阅读接入指南</a></section></main>
 <footer class="wrap"><span>Nagi <b>静航</b></span><a href="https://github.com/YufeiSun5/Nagi">GitHub · 源代码</a></footer><script defer src="assets/demo.js"></script></body></html>

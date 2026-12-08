@@ -1,4 +1,26 @@
 const demo = document.querySelector('[data-demo]')
+const featureLinks = [...document.querySelectorAll('.feature-index a')]
+const featurePanels = featureLinks.map(link => document.getElementById(link.hash.slice(1)))
+
+function selectFeature(hash) {
+  const selected = featureLinks.findIndex(link => link.hash === hash)
+  if (selected < 0) return
+  featurePanels.forEach((panel, index) => {
+    panel.hidden = index !== selected
+    if (index === selected) featureLinks[index].setAttribute('aria-current', 'true')
+    else featureLinks[index].removeAttribute('aria-current')
+  })
+}
+
+selectFeature(featureLinks.some(link => link.hash === location.hash) ? location.hash : featureLinks[0].hash)
+featureLinks.forEach(link => link.addEventListener('click', event => {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+  event.preventDefault()
+  selectFeature(link.hash)
+  history.replaceState(null, '', link.hash)
+}))
+window.addEventListener('hashchange', () => selectFeature(location.hash))
+
 const seats = [...demo.querySelectorAll('[data-seat]')]
 const draft = demo.querySelector('textarea')
 const ownership = demo.querySelector('.ownership')

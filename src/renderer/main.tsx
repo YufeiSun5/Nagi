@@ -113,6 +113,7 @@ function waitForReadyPage(slotId: string, pageId: string, timeoutMs = 15000): Pr
 function CreateSlot({ profiles, close }: {
   profiles: DeskState['profiles']; close(): void
 }) {
+  const { t } = useI18n()
   const [mode, setMode] = useState<'new' | 'saved'>('new')
   const [saved, setSaved] = useState(profiles[0]?.profile_id ?? '')
   const [query, setQuery] = useState('')
@@ -206,8 +207,8 @@ function CreateSlot({ profiles, close }: {
     <form className="dialog create-dialog" onSubmit={submit}>
       <div className="dialog-header">
         <div>
-          <h2>启动 AI 席位</h2>
-          <p className="dialog-subtitle">独立隔离的浏览环境，供 Codex 自动化或专用账号使用</p>
+          <h2>{t.startAiSlot}</h2>
+          <p className="dialog-subtitle">{t.startAiSlotDesc}</p>
         </div>
         <button type="button" className="icon-button soft-close" aria-label="关闭弹窗" disabled={busy} onClick={close}><Icon name="close" /></button>
       </div>
@@ -812,6 +813,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
   const [extBusy, setExtBusy] = useState(false)
   const [extNotice, setExtNotice] = useState('')
   const [connection, setConnection] = useState<{ url: string }>()
+  const [mcpFormat, setMcpFormat] = useState<'json' | 'toml'>('json')
   const [copied, setCopied] = useState(false)
   const [tempStartInput, setTempStartInput] = useState(preferences.temporary_start_url)
   const [savingPref, setSavingPref] = useState(false)
@@ -1174,12 +1176,29 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
               <span className="status-dot" data-state={connection ? 'ready' : 'idle'}>{connection ? t.mcpRunning : t.mcpLoading}</span>
             </div>
             <div className="pref-group pref-card">
-              <p className="mcp-lead">{t.mcpLeadBefore}<code>config.toml</code>{t.mcpLeadAfter}</p>
-              <pre className="config-preview" aria-hidden="true"><code>{`[mcp_servers.nagi]\nurl = "${connection?.url ?? 'http://127.0.0.1:47136/mcp'}"\nhttp_headers = { Authorization = "Bearer ••••••••••••" }`}</code></pre>
+              <div className="pref-card-actions">
+                <p className="mcp-lead">{t.mcpLead}</p>
+                <div className="segmented-control" role="radiogroup" aria-label="MCP 配置格式">
+                  <button type="button" role="radio" aria-checked={mcpFormat === 'json'}
+                    onClick={() => { setMcpFormat('json'); setCopied(false) }}>JSON</button>
+                  <button type="button" role="radio" aria-checked={mcpFormat === 'toml'}
+                    onClick={() => { setMcpFormat('toml'); setCopied(false) }}>TOML</button>
+                </div>
+              </div>
+              <pre className="config-preview" aria-hidden="true"><code>{mcpFormat === 'toml'
+                ? `[mcp_servers.nagi]\nurl = "${connection?.url ?? 'http://127.0.0.1:47136/mcp'}"\nhttp_headers = { Authorization = "Bearer ••••••••••••" }`
+                : JSON.stringify({
+                    mcpServers: {
+                      nagi: {
+                        url: connection?.url ?? 'http://127.0.0.1:47136/mcp',
+                        headers: { Authorization: 'Bearer ••••••••••••' }
+                      }
+                    }
+                  }, null, 2)}</code></pre>
               <div className="pref-card-actions">
                 <span className="pref-hint">{t.mcpTokenHint}</span>
                 <button className="primary compact-primary" disabled={!connection} onClick={() => {
-                  void window.nagi.copyConnection().then(() => setCopied(true)).catch(() => setIssue(t.copyFailed))
+                  void window.nagi.copyConnection(mcpFormat).then(() => setCopied(true)).catch(() => setIssue(t.copyFailed))
                 }}><Icon name={copied ? 'check' : 'copy'} />{copied ? t.copied : t.copyConfig}</button>
               </div>
             </div>
@@ -1314,7 +1333,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
 function rootPage(slot: SlotState) {
   return slot.pages.find((page) => !page.opener_id) ?? slot.pages[0]
 }
-const previewKey = (page: PageState) => `${page.page_id}:${page.url}`
+const previewKey = (page: PageState) => page.page_id
 
 function SlotCard({ slot, preview, recordingSlotId, onView, onTakeover, onToggleRecord, onInspectExtensions, onStop }: {
   slot: SlotState; preview?: string; recordingSlotId?: string; onView(page: PageState): void; onTakeover(page: PageState, anchor?: AnchorRect): void; onToggleRecord(page: PageState): void; onInspectExtensions(): void; onStop(): void
@@ -1422,16 +1441,20 @@ function Gallery({ slots, launchingTemp, recordingSlotId, recordingActive, onLau
   onToggleRecordSlot(slot: SlotState, page: PageState): void;
   onInspectExtensions(slot: SlotState): void; onStop(slot: SlotState): void
 }) {
+  const { t } = useI18n()
   const [previews, setPreviews] = useState<Record<string, string>>({})
   const targets = useRef<{ slotId: string; page: PageState }[]>([])
   useEffect(() => {
     targets.current = slots.flatMap((slot) => {
       const page = rootPage(slot)
-      return page?.ready && slot.controller === 'codex' ? [{ slotId: slot.slot_id, page }] : []
+      return page?.ready && slot.controller !== 'handover' ? [{ slotId: slot.slot_id, page }] : []
     })
-    const keys = new Set(targets.current.map(({ page }) => previewKey(page)))
-    setPreviews((previous) => Object.keys(previous).every((key) => keys.has(key)) ? previous :
-      Object.fromEntries(Object.entries(previous).filter(([key]) => keys.has(key))))
+    const liveKeys = new Set(slots.flatMap((slot) => {
+      const page = rootPage(slot)
+      return page && page.url !== 'about:blank' ? [previewKey(page)] : []
+    }))
+    setPreviews((previous) => Object.keys(previous).every((key) => liveKeys.has(key)) ? previous :
+      Object.fromEntries(Object.entries(previous).filter(([key]) => liveKeys.has(key))))
   }, [slots])
   const hasSeats = slots.length > 0
   useEffect(() => {
@@ -1441,7 +1464,7 @@ function Gallery({ slots, launchingTemp, recordingSlotId, recordingActive, onLau
     let timer: ReturnType<typeof setTimeout> | undefined
     async function poll() {
       const list = targets.current
-      const target = list[current % list.length]
+      const target = list.length ? list[current % list.length] : undefined
       if (target && !document.hidden) {
         current++
         const key = previewKey(target.page)
@@ -1504,8 +1527,8 @@ function Gallery({ slots, launchingTemp, recordingSlotId, recordingActive, onLau
               </span>
             </div>
             <div className="launch-card-body">
-              <strong>新建 AI 席位</strong>
-              <span>独立会话隔离，供 Codex 自动操作并随时上手协作</span>
+              <strong>{t.newAiSlot}</strong>
+              <span>{t.emptyAiDesc}</span>
             </div>
           </button>
         </div>

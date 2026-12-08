@@ -56,7 +56,18 @@ try {
     return contents.executeJavaScript("document.body.style.background = '#0000ff'")
   }, origin + '/red')
   await expectColor('red', 2)
-  console.log('PASS both parked seats display correct live pixels and repaint after a page change')
+  // Take over the green seat (controller -> 'human') and verify the overview thumbnail
+  // stays visible and continues updating live while the seat window is mounted.
+  await manager.locator('[data-slot="green"] .action-takeover').click()
+  await manager.getByRole('button', { name: '确认接管' }).click()
+  await manager.waitForFunction(() => document.querySelector('[data-slot="green"]')?.getAttribute('data-controller') === 'human', null, { timeout: 12000 })
+  await expectColor('green', 1)
+  await app.evaluate(({ webContents }, url) => {
+    const contents = webContents.getAllWebContents().find(w => w.getURL() === url)
+    return contents.executeJavaScript("document.body.style.background = '#ff0000'")
+  }, origin + '/green')
+  await expectColor('green', 0)
+  console.log('PASS both parked and taken-over seats display correct live pixels and repaint after a page change')
 } finally {
   await client.close()
   if (app) await app.close()

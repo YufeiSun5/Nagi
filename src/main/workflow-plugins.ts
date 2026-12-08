@@ -19,7 +19,7 @@ async function bridge() {
   const names = await readdir(root).catch(() => [])
   const version = names.filter(name => /^\d+\.\d+\.\d+$/.test(name))
     .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0]
-  if (!version) throw new Error('本机尚未安装静航 Codex 插件。')
+  if (!version) throw new Error('本机尚未安装静航工作流插件。')
   const config = JSON.parse(await readFile(join(root, version, '.mcp.json'), 'utf8'))
   const result = launch.parse(config.mcpServers?.nagi_browser)
   if (basename(result.command) !== 'node' || basename(result.args[0]) !== 'nagi-mcp-stdio.mjs')
@@ -47,7 +47,7 @@ export async function listWorkflowPlugins(dataDirectory: string): Promise<Workfl
     if (result.isError || !item?.text) throw new Error('invalid_response')
     return entries.parse(JSON.parse(item.text)).plugins
   } catch {
-    throw new Error('工作流工具列表读取失败。更新静航 Codex 接入后再刷新。')
+    throw new Error('工作流工具列表读取失败。请检查静航插件接入后再刷新。')
   } finally {
     await client.close()
   }

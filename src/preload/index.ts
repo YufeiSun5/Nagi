@@ -27,7 +27,7 @@ const desktop: Desktop = {
     return () => ipcRenderer.off('desk:theme', handler)
   },
   connection: () => ipcRenderer.invoke('desk:connection'),
-  copyConnection: () => ipcRenderer.invoke('desk:copy-connection'),
+  copyConnection: (format) => ipcRenderer.invoke('desk:copy-connection', format),
   extensions: (slotId) => ipcRenderer.invoke('desk:extensions', slotId),
   workflowPlugins: () => ipcRenderer.invoke('desk:workflow-plugins'),
   openWorkflowDirectory: () => ipcRenderer.invoke('desk:workflow-directory'),

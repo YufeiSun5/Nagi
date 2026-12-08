@@ -1366,6 +1366,40 @@ export class Page {
     }
   }
 
+  async thumbnail(maxWidth = 360): Promise<Buffer> {
+    this.rejectPrivateObservation()
+    const privateRevision = this.privateRevision
+    // For a live mounted window, copy the active compositor surface directly without
+    // triggering CDP captureBeyondViewport resize/reflow on the visible view.
+    if (this.lastArea && !this.contents.isDestroyed()) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        const image = await Promise.race([
+          this.contents.capturePage(undefined, { stayHidden: true }),
+          new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 1000) })
+        ])
+        if (image && !image.isEmpty()) {
+          if (this.privateRevision !== privateRevision) this.rejectPrivateObservation(true)
+          const { width } = image.getSize()
+          if (width > 0) {
+            const resized = width > maxWidth ? image.resize({ width: maxWidth, quality: 'good' }) : image
+            return resized.toJPEG(80)
+          }
+        }
+      } catch {
+        // Fall through to screenshot() below if the mounted surface cannot be read directly.
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+    const { geometry, data } = await this.screenshot()
+    const image = nativeImage.createFromBuffer(Buffer.from(data, 'base64'))
+    const resized = geometry.width > maxWidth
+      ? image.resize({ width: Math.min(maxWidth, geometry.width), quality: 'good' })
+      : image
+    return resized.toJPEG(80)
+  }
+
   private async captureFrame() {
     const privateRevision = this.privateRevision
     const surfaceRevision = this.surfaceRevision

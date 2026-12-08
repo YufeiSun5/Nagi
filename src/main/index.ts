@@ -685,10 +685,22 @@ async function run() {
     if (host !== window) throw new Error('Open settings in the seat overview.')
     return { url: connection.url }
   })
-  handle('copy-connection', (host) => {
+  handle('copy-connection', (host, rawFormat) => {
     if (host !== window) throw new Error('Open settings in the seat overview.')
-    clipboard.writeText('[mcp_servers.nagi]\nurl = "' + connection.url +
-      '"\nhttp_headers = { Authorization = "Bearer ' + connection.token + '" }')
+    const format = rawFormat === undefined ? 'json' : z.enum(['json', 'toml']).parse(rawFormat)
+    if (format === 'toml') {
+      clipboard.writeText('[mcp_servers.nagi]\nurl = "' + connection.url +
+        '"\nhttp_headers = { Authorization = "Bearer ' + connection.token + '" }')
+      return
+    }
+    clipboard.writeText(JSON.stringify({
+      mcpServers: {
+        nagi: {
+          url: connection.url,
+          headers: { Authorization: 'Bearer ' + connection.token }
+        }
+      }
+    }, null, 2))
   })
   handle('extensions', (host, id) => {
     const slotId = slotTarget.parse({ slot_id: id }).slot_id
@@ -760,18 +772,24 @@ async function run() {
     const target = targetFor(host, slot, page)
     const isThumbnail = thumbnail === true
     if (isThumbnail ? host !== window : !desktopWindows.get(host)) return null
-    if (!host.isVisible() || host.isMinimized() || frameReads.has(target.page_id) || (isThumbnail && readingThumbnail)) return null
-    if (isThumbnail) readingThumbnail = true
+    if (!host.isVisible() || host.isMinimized()) return null
+    if (isThumbnail) {
+      if (readingThumbnail) return null
+      readingThumbnail = true
+      try {
+        const jpeg = await service.page(target.slot_id, target.page_id).thumbnail(360)
+        return `data:image/jpeg;base64,${jpeg.toString('base64')}`
+      } finally {
+        readingThumbnail = false
+      }
+    }
+    if (frameReads.has(target.page_id)) return null
     frameReads.add(target.page_id)
     try {
-      const { geometry, data } = await service.page(target.slot_id, target.page_id).screenshot()
-      if (!isThumbnail) return `data:image/png;base64,${data}`
-      const image = nativeImage.createFromBuffer(Buffer.from(data, 'base64'))
-        .resize({ width: Math.min(360, geometry.width), quality: 'good' })
-      return `data:image/jpeg;base64,${image.toJPEG(80).toString('base64')}`
+      const { data } = await service.page(target.slot_id, target.page_id).screenshot()
+      return `data:image/png;base64,${data}`
     } finally {
       frameReads.delete(target.page_id)
-      if (isThumbnail) readingThumbnail = false
     }
   })
   openSeatWindow = async (slot_id, page_id, takeOver, caller, showMode = 'auto') => {

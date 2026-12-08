@@ -126,7 +126,7 @@ export interface Desktop {
   resolvedTheme(): Promise<'light' | 'dark'>
   subscribeTheme(listener: (theme: 'light' | 'dark') => void): () => void
   connection(): Promise<Pick<Connection, 'url'>>
-  copyConnection(): Promise<void>
+  copyConnection(format?: 'json' | 'toml'): Promise<void>
   extensions(slotId: string): Promise<BrowserExtension[]>
   workflowPlugins(): Promise<WorkflowPlugin[]>
   openWorkflowDirectory(): Promise<void>

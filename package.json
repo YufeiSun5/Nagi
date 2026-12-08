@@ -1,8 +1,8 @@
 {
   "name": "nagi",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "private": true,
-  "description": "静航浏览器 · Local Chromium workspace for Codex",
+  "description": "静航浏览器 · Local Chromium workspace for AI tools",
   "author": "Nagi",
   "main": "out/main/index.js",
   "scripts": {

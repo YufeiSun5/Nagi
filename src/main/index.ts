@@ -600,7 +600,7 @@ async function run() {
     if (await shell.openPath(await workflowDirectory())) throw new Error('无法打开工作流目录。')
   })
   handle('capability-packs', (host) => {
-    if (host !== window) throw new Error('请从静航设置打开能力包。')
+    if (host !== window) throw new Error('请从静航设置打开 MCP Tools。')
     return { directory: packs.rootDirectory, platforms: packs.availablePlatforms(), packs: packs.list(), transports: PACK_SHARE_TRANSPORTS }
   })
   function overviewOnly(host: BrowserWindow) {
@@ -663,49 +663,49 @@ async function run() {
     return lan.receive(id, code)
   })
   handle('reload-capability-packs', (host) => {
-    if (host !== window) throw new Error('请从静航设置打开能力包。')
+    if (host !== window) throw new Error('请从静航设置打开 MCP Tools。')
     return packs.reload()
   })
   handle('toggle-capability-pack', (host, rawId, rawEnabled) => {
-    if (host !== window) throw new Error('请从静航设置打开能力包。')
+    if (host !== window) throw new Error('请从静航设置打开 MCP Tools。')
     return packs.setEnabled(z.string().min(1).max(64).parse(rawId), z.boolean().parse(rawEnabled))
   })
   handle('set-capability-tool-rule', (host, rawTool, rawRule) => {
-    if (host !== window) throw new Error('请从静航设置打开能力包。')
+    if (host !== window) throw new Error('请从静航设置打开 MCP Tools。')
     const tool = z.string().min(1).max(80).parse(rawTool)
     const rule = rawRule === null ? null : toolDisableRuleSchema.parse(rawRule)
     return packs.setToolRule(tool, rule)
   })
   handle('uninstall-capability-pack', (host, rawId) => {
-    if (host !== window) throw new Error('请从静航设置打开能力包。')
+    if (host !== window) throw new Error('请从静航设置打开 MCP Tools。')
     return packs.uninstallPack(z.string().min(1).max(64).parse(rawId))
   })
   handle('import-capability-pack', async (host) => {
-    if (host !== window) throw new Error('请从静航设置打开能力包。')
+    if (host !== window) throw new Error('请从静航设置打开 MCP Tools。')
     const picked = await dialog.showOpenDialog(window, {
-      title: '导入能力包 (.nagi-pack)',
+      title: '导入 Toolset (.nagi-pack)',
       properties: ['openFile'],
-      filters: [{ name: 'Nagi 能力包', extensions: ['nagi-pack', 'tgz', 'gz'] }]
+      filters: [{ name: 'Nagi Toolset', extensions: ['nagi-pack', 'tgz', 'gz'] }]
     })
     if (picked.canceled || !picked.filePaths[0]) return null
     return packs.importPackArchive(picked.filePaths[0])
   })
   handle('export-capability-pack', async (host, rawId) => {
-    if (host !== window) throw new Error('请从静航设置打开能力包。')
+    if (host !== window) throw new Error('请从静航设置打开 MCP Tools。')
     const id = z.string().min(1).max(64).parse(rawId)
     const entry = packs.list().find((item) => item.id === id)
-    if (!entry || entry.kind === 'core') throw new Error('该能力包不支持导出。')
+    if (!entry || entry.kind === 'core') throw new Error('该 Toolset 不支持导出。')
     const picked = await dialog.showSaveDialog(window, {
-      title: '导出整包 (.nagi-pack)',
+      title: '导出 Toolset (.nagi-pack)',
       defaultPath: packArchiveFilename(entry.id, entry.version),
-      filters: [{ name: 'Nagi 能力包', extensions: ['nagi-pack'] }]
+      filters: [{ name: 'Nagi Toolset', extensions: ['nagi-pack'] }]
     })
     if (picked.canceled || !picked.filePath) return null
     return packs.exportPackArchive(id, picked.filePath)
   })
   handle('open-packs-directory', async (host) => {
-    if (host !== window) throw new Error('请从静航设置打开能力包。')
-    if (await shell.openPath(packs.rootDirectory)) throw new Error('无法打开能力包目录。')
+    if (host !== window) throw new Error('请从静航设置打开 MCP Tools。')
+    if (await shell.openPath(packs.rootDirectory)) throw new Error('无法打开 Toolset 目录。')
   })
   handle('resolved-theme', () => resolvedTheme())
   handle('preferences', (host) => {

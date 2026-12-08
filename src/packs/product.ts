@@ -35,8 +35,8 @@ export type PackArchivePreview = {
 export type PackArchiveImport = PackArchivePreview & { installed: string[]; skipped: string[]; toolNotesStatus?: 'merged' | 'pending_registration' | 'retry_required' }
 
 const products: Record<string, PackProduct> = {
-  kf36: {id:'kf36', name:'KingFusion 3.6', description:'开发中心、运维权限、画面编辑与正式客户端能力。'},
-  wos: {id:'wos', name:'WOS 4.5', description:'建模开发、任务席位、工程编辑与运行客户端能力。'}
+  kf36: {id:'kf36', name:'KingFusion 3.6', description:'开发中心、运维权限、画面编辑与正式客户端工具。'},
+  wos: {id:'wos', name:'WOS 4.5', description:'建模开发、任务席位、工程编辑与运行客户端工具。'}
 }
 
 export function compatibilityForProduct(product: PackProduct): PackArchiveCompatibility {
@@ -48,5 +48,5 @@ export function productForPack(pack: {id: string; name: string; platform?: strin
   const platform = pack.platform ?? pack.id
   const id = platform === 'wos45' ? 'wos' : platform
   return Object.hasOwn(products, id) ? products[id] :
-    {id, name:platform === pack.id ? pack.name : platform, description:'已安装的站点能力包。'}
+    {id, name:platform === pack.id ? pack.name : platform, description:'已安装的站点 Toolset。'}
 }

@@ -87,7 +87,7 @@ export type PackShareTransportStatus = {
 
 export const PACK_SHARE_TRANSPORTS: PackShareTransportStatus[] = [
   { kind: 'local-file', label: '本地导入 / 导出', ready: true, status: 'active', detail: '支持产品选包、单包归档与 SHA-256 校验' },
-  { kind: 'lan-multicast', label: '局域网分享', ready: true, status: 'active', detail: '自动发现分享方，以四位验证码接收能力包' },
+  { kind: 'lan-multicast', label: '局域网分享', ready: true, status: 'active', detail: '自动发现分享方，以四位验证码接收 Toolset' },
   { kind: 'p2p-room', label: '公网房间码联机共享 (P2P)', ready: false, status: 'planned', detail: '待实现：生成房间码点对点传输，免中心服务器' },
   { kind: 'remote-registry', label: '自定义包源 (HTTP / Git)', ready: false, status: 'planned', detail: '待实现：接入团队内网或个人静态 registry.json' }
 ]

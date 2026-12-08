@@ -45,7 +45,7 @@ try {
 
   for (const { page } of [sender, receiver]) {
     await page.getByRole('button', { name: '设置', exact: true }).click()
-    await page.locator('.settings-nav').getByRole('button', { name: '能力包', exact: true }).click()
+    await page.locator('.settings-nav').getByRole('button', { name: 'MCP Tools', exact: true }).click()
   }
   const send = sender.page.locator('.pack-transfer')
   const receive = receiver.page.locator('.pack-transfer')
@@ -54,7 +54,7 @@ try {
   await receive.getByLabel('分享方式').selectOption('receive')
   await send.getByLabel('分享方式').selectOption('send')
   await send.getByRole('checkbox').check()
-  await send.getByRole('button', { name: '分享所选能力包' }).click()
+  await send.getByRole('button', { name: '分享所选 Toolset' }).click()
   const pin = await send.locator('.lan-code strong').innerText()
   assert.match(pin, /^\d{4}$/)
   await receive.getByLabel('已发现的分享').waitFor()
@@ -86,7 +86,7 @@ try {
     files: { 'replacement.mjs': createHash('sha256').update(entry).digest('hex') } }))
   await sender.page.getByRole('button', { name: '热重载' }).click()
   await send.getByLabel('分享方式').selectOption('send')
-  await send.getByRole('button', { name: '分享所选能力包' }).click()
+  await send.getByRole('button', { name: '分享所选 Toolset' }).click()
   await receive.getByLabel('已发现的分享').waitFor()
   await receive.getByRole('textbox').fill(await send.locator('.lan-code strong').innerText())
   await receive.getByRole('button', { name: '接收并安装' }).click()

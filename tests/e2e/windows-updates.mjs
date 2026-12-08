@@ -55,7 +55,7 @@ try {
   await page.getByRole('button', { name: '设置', exact: true }).click()
   const settings = page.getByRole('dialog', { name: '设置', exact: true })
   assert.equal((await settings.locator('.settings-sidebar-foot').innerText()).trim(), 'NAGI')
-  for (const section of ['浏览器扩展', '常规与工作区', '能力包', 'MCP 接入']) {
+  for (const section of ['浏览器扩展', '常规与工作区', 'MCP Tools', 'MCP 接入']) {
     await settings.locator('.settings-nav').getByRole('button', { name: section }).click()
     assert.equal(await settings.locator('.settings-sidebar > .settings-update .update-check').isVisible(), true)
     assert.equal(await settings.locator('.settings-main .update-check, .settings-nav .update-check').count(), 0)

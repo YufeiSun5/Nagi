@@ -22,7 +22,7 @@ try {
   await mkdir(evidence,{recursive:true})
   await page.getByRole('button',{name:'设置',exact:true}).click()
   const settings = page.getByRole('dialog',{name:'设置'})
-  await settings.getByRole('button',{name:'能力包',exact:true}).click()
+  await settings.getByRole('button',{name:'MCP Tools',exact:true}).click()
   await settings.locator('[data-pack-product="kf36"] summary').click()
   await settings.getByRole('button',{name:'查看工具 (2)'}).click()
   const rowList = page.locator('.pack-tool-item')

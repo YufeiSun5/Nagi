@@ -51,7 +51,7 @@ async function launch(name) {
   page.setDefaultTimeout(12000)
   await page.getByRole('button',{name:'设置',exact:true}).evaluate(button => button.click())
   const settings = page.getByRole('dialog',{name:'设置'})
-  await settings.getByRole('button',{name:'能力包',exact:true}).click()
+  await settings.getByRole('button',{name:'MCP Tools',exact:true}).click()
   const lan = settings.locator('.pack-transfer')
   if (name === 'sender') {
     await settings.locator('[data-pack-product="kf36"] summary').waitFor()
@@ -119,7 +119,7 @@ try {
     await s.lan.getByLabel('分享方式').selectOption('send')
     await s.lan.getByLabel('产品',{exact:true}).selectOption(legacy.id)
     await s.lan.getByRole('checkbox').check()
-    await s.lan.getByRole('button',{name:'分享所选能力包'}).click()
+    await s.lan.getByRole('button',{name:'分享所选 Toolset'}).click()
     await chooseOffer(r,legacy.name)
     await pin(s,r)
     await r.lan.getByRole('button',{name:'接收并安装'}).click()
@@ -143,7 +143,7 @@ try {
   })
   await step('LAN 产品预览确认合并，注释补空不覆盖',async () => {
     await products.getByLabel('分享方式').selectOption('send')
-    await products.getByRole('button',{name:'分享所选能力包'}).click()
+    await products.getByRole('button',{name:'分享所选 Toolset'}).click()
     await chooseOffer(r,'KingFusion 3.6')
     await pin(s,r)
     await r.lan.getByRole('button',{name:'预览导入'}).click()
@@ -161,7 +161,7 @@ try {
   })
   await step('本地归档预览可取消',async () => {
     await r.app.evaluate(({dialog},path) => { dialog.showOpenDialog=async () => ({canceled:false,filePaths:[path]}) },archive)
-    await r.settings.getByRole('button',{name:'导入能力包'}).click()
+    await r.settings.getByRole('button',{name:'导入 Toolset'}).click()
     const review = r.page.getByRole('dialog',{name:'预览导入'})
     await review.getByText('已存在 · 保留',{exact:true}).last().waitFor()
     assert.equal(await review.getByText('已存在 · 保留',{exact:true}).count(),2)

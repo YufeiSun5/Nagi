@@ -35,7 +35,7 @@ async function body(response: IncomingMessage, limit: number) {
   let size = 0
   for await (const chunk of response) {
     size += chunk.length
-    if (size > limit) throw new Error('收到的数据超过能力包声明大小。')
+    if (size > limit) throw new Error('收到的数据超过Toolset声明大小。')
     chunks.push(chunk)
   }
   return Buffer.concat(chunks)
@@ -151,14 +151,14 @@ export class LanPackShare {
     const first = sites.find(p => p.id === (selectedProductPacks ? selectedProductPacks[0] : id))
     const product = first && productForPack(first)
     const pack = selectedProductPacks ? (product && product.id === id && first ? {id:product.id,name:product.name,version:first.version} : undefined) : first
-    if (!pack) throw new Error('请选择已安装的可导出能力包。')
+    if (!pack) throw new Error('请选择已安装的可导出Toolset。')
     const tmp = await mkdtemp(join(this.directory, '.lan-export-'))
     let bytes: Buffer
     try {
       const file = selectedProductPacks
         ? await this.registry.exportProductArchive(pack.id, selectedProductPacks, join(tmp,'offer.nagi-product'))
         : await this.registry.exportPackArchive(pack.id, join(tmp, 'offer.nagi-pack'))
-      if ((await stat(file.path)).size > maxBytes) throw new Error('局域网分享支持最大 128 MiB 的能力包。')
+      if ((await stat(file.path)).size > maxBytes) throw new Error('局域网分享支持最大 128 MiB 的Toolset。')
       bytes = await readFile(file.path)
     } finally { await rm(tmp, { recursive: true, force: true }) }
     const offer = randomUUID()
@@ -219,7 +219,7 @@ export class LanPackShare {
       server.once('error', reject)
       server.listen(0, '0.0.0.0', () => { server.off('error', reject); resolve() })
     })
-    server.on('error', () => this.fault('能力包分享服务已断开。'))
+    server.on('error', () => this.fault('Toolset分享服务已断开。'))
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('无法打开分享端口。')
     const advert = Buffer.from(JSON.stringify(announcement.parse({ protocol: selectedProductPacks ? 'nagi-product/1' : 'nagi-pack/1', id: offer,
@@ -263,7 +263,7 @@ export class LanPackShare {
     const peer = this.peers.get(id)
     if (this.role !== 'receiver' || !peer || Date.now() - peer.seen > 8000) throw new Error('分享已结束，请重新选择。')
     if (peer.protocol !== protocol) throw new Error('分享类型已变化，请重新选择。')
-    if (this.receiving) throw new Error('正在接收另一个能力包。')
+    if (this.receiving) throw new Error('正在接收另一个Toolset。')
     const key = scryptSync(code, id, 32)
     const signal = this.abort.signal
     const send = (receipt?: string) => new Promise<IncomingMessage>((resolve, reject) => {
@@ -283,9 +283,9 @@ export class LanPackShare {
     try {
       const response = await send().catch(() => { throw new Error('配对失败，请核对分享方当前的四位验证码和网络连接。') })
       const receipt = z.uuid().safeParse(response.headers['x-nagi-receipt'])
-      if (response.statusCode !== 200 || !receipt.success) { response.destroy(); throw new Error('分享方未提供能力包。') }
+      if (response.statusCode !== 200 || !receipt.success) { response.destroy(); throw new Error('分享方未提供Toolset。') }
       const data = await body(response, peer.bytes)
-      if (data.length !== peer.bytes || createHash('sha256').update(data).digest('hex') !== peer.sha256) throw new Error('能力包完整性校验失败。')
+      if (data.length !== peer.bytes || createHash('sha256').update(data).digest('hex') !== peer.sha256) throw new Error('Toolset完整性校验失败。')
       await writeFile(tmp, data, { flag: 'wx', mode: 0o600 })
       signal.throwIfAborted()
       const acknowledge = async () => {

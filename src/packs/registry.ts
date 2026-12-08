@@ -134,24 +134,24 @@ async function verifyPackDirectory(dir: string): Promise<PackManifest> {
   try {
     raw = JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8'))
   } catch {
-    throw new Error('能力包缺少有效的 manifest.json 清单文件。')
+    throw new Error('Toolset缺少有效的 manifest.json 清单文件。')
   }
   const parsed = packManifestSchema.safeParse(raw)
   if (!parsed.success) {
-    throw new Error(`能力包清单格式无效：${parsed.error.issues[0]?.message ?? '字段不合法'}`)
+    throw new Error(`Toolset清单格式无效：${parsed.error.issues[0]?.message ?? '字段不合法'}`)
   }
   const manifest = parsed.data
   if (manifest.files) {
     for (const [relPath, expectedHash] of Object.entries(manifest.files)) {
       if (relPath.includes('..') || relPath.startsWith('/')) {
-        throw new Error(`能力包清单包含非法路径：${relPath}`)
+        throw new Error(`Toolset清单包含非法路径：${relPath}`)
       }
       const fullPath = resolve(dir, relPath)
       if (!fullPath.startsWith(resolve(dir) + sep)) {
-        throw new Error(`能力包清单路径越界：${relPath}`)
+        throw new Error(`Toolset清单路径越界：${relPath}`)
       }
       const stat = await lstat(fullPath).catch(() => null)
-      if (!stat?.isFile()) throw new Error(`能力包缺少声明的文件：${relPath}`)
+      if (!stat?.isFile()) throw new Error(`Toolset缺少声明的文件：${relPath}`)
       const actual = await sha256File(fullPath)
       if (actual !== expectedHash) {
         throw new Error(`文件完整性校验失败（SHA-256 mismatch for ${relPath}）`)
@@ -252,15 +252,15 @@ export class PackRegistry {
         try {
           const manifest = await verifyPackDirectory(dir)
           if (manifest.id !== packId || manifest.version !== version) {
-            throw new Error('能力包目录名称与清单 id/version 不一致。')
+            throw new Error('Toolset目录名称与清单 id/version 不一致。')
           }
           let mod: SitePackModule | null = null
           if (!isDisabled && manifest.entry) {
             const entryPath = resolve(dir, manifest.entry)
-            if (!entryPath.startsWith(resolve(dir) + sep)) throw new Error('能力包入口路径无效。')
+            if (!entryPath.startsWith(resolve(dir) + sep)) throw new Error('Toolset入口路径无效。')
             const imported = await import(`${pathToFileURL(entryPath).href}?nagi_reload=${this.reloadNonce}`)
             if (typeof imported?.registerSitePack !== 'function') {
-              throw new Error('能力包入口未导出 registerSitePack(ctx)。')
+              throw new Error('Toolset入口未导出 registerSitePack(ctx)。')
             }
             mod = imported as SitePackModule
           }
@@ -295,7 +295,7 @@ export class PackRegistry {
           module: null,
           tools: [],
           status: 'unavailable',
-          error: firstError ?? '能力包加载失败。'
+          error: firstError ?? 'Toolset加载失败。'
         })
       }
     }
@@ -432,7 +432,7 @@ export class PackRegistry {
 
   async setEnabled(packId: string, enabled: boolean): Promise<PackSummary[]> {
     return this.queueChange(async () => {
-      if (packId === 'core') throw new Error('基础能力包不可停用。')
+      if (packId === 'core') throw new Error('基础Toolset不可停用。')
       const set = new Set(this.state.disabled)
       if (enabled) set.delete(packId)
       else set.add(packId)
@@ -444,10 +444,10 @@ export class PackRegistry {
 
   async uninstallPack(packId: string): Promise<PackSummary[]> {
     return this.queueChange(async () => {
-      if (packId === 'core') throw new Error('预装基础能力包不可卸载。')
-      if (!packIdSchema.safeParse(packId).success) throw new Error('无效的能力包标识。')
+      if (packId === 'core') throw new Error('预装基础Toolset不可卸载。')
+      if (!packIdSchema.safeParse(packId).success) throw new Error('无效的Toolset标识。')
       const target = resolve(this.rootDirectory, packId)
-      if (!target.startsWith(resolve(this.rootDirectory) + sep)) throw new Error('非法的能力包路径。')
+      if (!target.startsWith(resolve(this.rootDirectory) + sep)) throw new Error('非法的Toolset路径。')
       await rm(target, { recursive: true, force: true })
       this.state.disabled = this.state.disabled.filter((id) => id !== packId)
       delete this.state.activeVersion[packId]
@@ -467,16 +467,16 @@ export class PackRegistry {
     const stage = await mkdtemp(join(this.rootDirectory, '.import-'))
     try {
       const archived = await readPackArchive(archivePath,parseArchiveManifest)
-      if (archived.kind !== 'pack') throw Error('请选择单个能力包的旧版归档。')
+      if (archived.kind !== 'pack') throw Error('请选择单个Toolset的旧版归档。')
       this.requireArchiveCompatibility(await this.archiveDependencyIssues(archived))
       const {manifest,files} = archived.packs[0]
       await writePackFiles(stage,files)
       if (expected && (manifest.id !== expected.id || manifest.version !== expected.version || manifest.name !== expected.name)) {
-        throw new Error('收到的能力包与所选分享不一致。')
+        throw new Error('收到的Toolset与所选分享不一致。')
       }
       const targetParent = join(this.rootDirectory, manifest.id)
       const parentState = await optionalStat(targetParent)
-      if (parentState && !parentState.isDirectory()) throw Error('能力包的目标目录无效。')
+      if (parentState && !parentState.isDirectory()) throw Error('Toolset的目标目录无效。')
       const targetDir = join(targetParent, manifest.version)
       await mkdir(targetParent, { recursive: true, mode: 0o700 })
       signal?.throwIfAborted()
@@ -495,9 +495,9 @@ export class PackRegistry {
         this.state.activeVersion[manifest.id] = manifest.version
         this.state.disabled = this.state.disabled.filter(id => id !== manifest.id)
         const summary = (await this.loadInstalledPacks()).find(item => item.id === manifest.id)
-        if (!summary) throw new Error('能力包未出现在列表中。')
+        if (!summary) throw new Error('Toolset未出现在列表中。')
         if (expected && (summary.status !== 'ready' || summary.version !== expected.version)) {
-          throw new Error(summary.error ?? '收到的能力包未能加载。')
+          throw new Error(summary.error ?? '收到的Toolset未能加载。')
         }
         await this.saveState()
         if (backedUp) await rm(backup, { recursive: true, force: true }).catch(() => {})
@@ -519,10 +519,10 @@ export class PackRegistry {
   exportPackArchive(packId: string, destinationPath: string): Promise<{ path: string; sha256: string; packId: string; version: string }> {
     return this.queueChange(async () => {
       const pack = this.loaded.get(packId)
-      if (!pack || pack.status === 'unavailable') throw Error('未找到可导出的能力包。')
+      if (!pack || pack.status === 'unavailable') throw Error('未找到可导出的Toolset。')
       const member = await readInstalledPack(pack.directory,parseArchiveManifest)
       if (this.noteIdentity(member.manifest) !== pack.noteIdentity)
-        throw Error('导出期间安装的能力包发生变化。')
+        throw Error('导出期间安装的Toolset发生变化。')
       const {notes,candidates} = await this.scopedArchiveNotes([pack])
       const bytes = await createPackArchive(member,notes,candidates)
       const path = destinationPath.endsWith('.nagi-pack') ? destinationPath :
@@ -584,10 +584,10 @@ export class PackRegistry {
       const available = [...this.loaded.values()].filter(candidate =>
         candidate.status !== 'unavailable' && productForPack(candidate.manifest)?.id === productId)
       const requested = packIds === undefined ? available.map(candidate => candidate.manifest.id) : [...new Set(packIds)]
-      if (!requested.length) throw Error('请选择需要导出的已安装产品能力包。')
+      if (!requested.length) throw Error('请选择需要导出的已安装产品Toolset。')
       const selection = requested.map(id => {
         const pack = available.find(candidate => candidate.manifest.id === id)
-        if (!pack) throw Error('所选能力包不属于该产品，或当前无法导出。')
+        if (!pack) throw Error('所选Toolset不属于该产品，或当前无法导出。')
         return pack
       })
       const product = productForPack(selection[0].manifest)!
@@ -596,7 +596,7 @@ export class PackRegistry {
       for (const pack of selection) {
         const member = await readInstalledPack(pack.directory, parseArchiveManifest, remaining)
         if (this.noteIdentity(member.manifest) !== pack.noteIdentity ||
-            productForPack(member.manifest)?.id !== product.id) throw Error('导出期间安装的能力包发生变化。')
+            productForPack(member.manifest)?.id !== product.id) throw Error('导出期间安装的Toolset发生变化。')
         for (const file of member.files.values()) remaining -= file.length
         members.push(member)
       }
@@ -621,12 +621,12 @@ export class PackRegistry {
       const archive = await readPackArchive(archivePath,parseArchiveManifest,options.expectedSha256)
       const preview = await this.describePackArchive(archive)
       this.requireArchiveCompatibility(preview.issues)
-      if (preview.packs.some(pack => pack.disposition === 'conflict')) throw Error('已有能力包的同一版本存在冲突，导入未执行。')
+      if (preview.packs.some(pack => pack.disposition === 'conflict')) throw Error('已有Toolset的同一版本存在冲突，导入未执行。')
       const pending = archive.packs.filter((_,index) => preview.packs[index].disposition !== 'existing')
       const skipped = preview.packs.filter(pack => pack.disposition === 'existing').map(pack => pack.id)
       const activate = new Set(options.activatePackIds ?? [])
       if ([...activate].some(id => !preview.packs.some(pack => pack.id === id))) {
-        throw Error('只能切换本次归档中的能力包版本。')
+        throw Error('只能切换本次归档中的Toolset版本。')
       }
       if (!pending.length && !activate.size) return {...preview,installed:[],skipped,...await this.mergeArchiveNotes(archive)}
 
@@ -645,7 +645,7 @@ export class PackRegistry {
           signal?.throwIfAborted()
           const parent = join(this.rootDirectory,id)
           const parentState = await optionalStat(parent)
-          if (parentState && !parentState.isDirectory()) throw Error('产品能力包的目标目录无效。')
+          if (parentState && !parentState.isDirectory()) throw Error('产品Toolset的目标目录无效。')
           if (!parentState) {
             await mkdir(parent,{mode:0o700})
             createdParents.push(parent)
@@ -665,7 +665,7 @@ export class PackRegistry {
         for (const id of changed) {
           const summary = loaded.find(item => item.id === id)
           if (!summary || summary.status === 'unavailable' || summary.version !== this.state.activeVersion[id])
-            throw Error('产品归档中的能力包未能加载，整批导入已取消。')
+            throw Error('产品归档中的Toolset未能加载，整批导入已取消。')
         }
         signal?.throwIfAborted()
         await this.saveState()
@@ -674,7 +674,7 @@ export class PackRegistry {
         this.state.activeVersion = activeBefore
         this.loaded = loadedBefore
         const rollback = await Promise.allSettled(paths.map(({path}) => rm(path,{recursive:true,force:true})))
-        if (rollback.some(item => item.status === 'rejected')) throw Error('部分产品能力包未能回滚，请检查安装目录。',{cause:error})
+        if (rollback.some(item => item.status === 'rejected')) throw Error('部分产品Toolset未能回滚，请检查安装目录。',{cause:error})
         for (const parent of createdParents) await rmdir(parent).catch(() => undefined)
         throw error
       } finally { await rm(stage,{recursive:true,force:true}).catch(() => undefined) }
@@ -777,12 +777,12 @@ export class PackRegistry {
     if (!issues?.length) return
     const first = issues[0]
     if (first.code === 'core_api_unsupported' || first.code === 'product_compatibility_invalid')
-      throw Error('能力包归档的 Core API 或产品兼容声明与当前 Nagi 不匹配。')
+      throw Error('Toolset归档的 Core API 或产品兼容声明与当前 Nagi 不匹配。')
     if (first.code === 'incompatible_dependency')
       throw Error('依赖包与当前产品不兼容：' + first.packId + ' → ' + first.dependencyId)
     const required = [first.minVersion && '≥ ' + first.minVersion,first.maxVersionExclusive && '< ' + first.maxVersionExclusive]
       .filter(Boolean).join('，')
-    throw Error('导入缺少所需能力包或版本：' + first.packId + ' → ' + first.dependencyId + (required ? '（' + required + '）' : ''))
+    throw Error('导入缺少所需Toolset或版本：' + first.packId + ' → ' + first.dependencyId + (required ? '（' + required + '）' : ''))
   }
 
   private buildPolicies(tools: string[]): PackToolPolicyView[] {
@@ -796,7 +796,7 @@ export class PackRegistry {
   list(): PackSummary[] {
     const core: PackSummary = {
       id: 'core',
-      name: '基础能力包 (Core)',
+      name: 'Core Toolset',
       version: CORE_PACK_VERSION,
       description: '预装通用 Web 自动化底座：多席位隔离、语义读写、门禁交互、截图录屏、脱敏明文网络观测与子代理热交接。',
       kind: 'core',

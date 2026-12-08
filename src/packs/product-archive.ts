@@ -57,7 +57,7 @@ function safePath(path: string): string {
   const invalid = segments.some(name => !name || name === '.' || name === '..' || /[\\:<>"|?*\u0000-\u001f\u007f]/u.test(name) ||
     /[. ]$/u.test(name) || /^(?:con|prn|aux|nul|conin\$|conout\$|clock\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(name))
   if (invalid || path.normalize('NFC') !== path || Buffer.byteLength(path) > 255)
-    throw Error('能力包归档含不安全的文件路径。')
+    throw Error('Toolset归档含不安全的文件路径。')
   return path
 }
 
@@ -68,17 +68,17 @@ async function boundedArchiveRead(path: string): Promise<Buffer> {
   try {
     const before = await file.stat()
     if (!before.isFile() || before.size < 20 || before.size > archiveLimit)
-      throw Error('能力包归档大小无效。')
+      throw Error('Toolset归档大小无效。')
     const result = Buffer.alloc(before.size)
     let offset = 0
     while (offset < result.length) {
       const {bytesRead} = await file.read(result,offset,result.length - offset,offset)
-      if (!bytesRead) throw Error('读取期间能力包归档发生变化。')
+      if (!bytesRead) throw Error('读取期间Toolset归档发生变化。')
       offset += bytesRead
     }
     const after = await file.stat()
     if (after.size !== before.size || after.mtimeMs !== before.mtimeMs)
-      throw Error('读取期间能力包归档发生变化。')
+      throw Error('读取期间Toolset归档发生变化。')
     return result
   } finally { await file.close() }
 }
@@ -90,7 +90,7 @@ function field(bytes: Buffer, offset: number, length: number) {
 }
 
 function octal(value: string) {
-  if (!/^[0-7]+$/u.test(value.trim())) throw Error('能力包归档包含无效的 TAR 标头。')
+  if (!/^[0-7]+$/u.test(value.trim())) throw Error('Toolset归档包含无效的 TAR 标头。')
   return Number.parseInt(value.trim(),8)
 }
 
@@ -103,7 +103,7 @@ function ensureAliases(paths: string[], files: ArchiveFiles) {
       const key = samePath(current)
       const earlier = nodes.get(key)
       if ((earlier !== undefined && earlier !== current) || (i < parts.length && files.has(current)))
-        throw Error('能力包归档包含冲突的文件路径。')
+        throw Error('Toolset归档包含冲突的文件路径。')
       nodes.set(key,current)
     }
   }
@@ -116,16 +116,16 @@ function paxPath(body: Buffer) {
   const keys = new Set<string>()
   while (offset < body.length) {
     const space = body.indexOf(32,offset)
-    if (space < 0 || space - offset > 5) throw Error('能力包的 PAX 标头无效。')
+    if (space < 0 || space - offset > 5) throw Error('Toolset的 PAX 标头无效。')
     const length = body.toString('ascii',offset,space)
     const end = offset + Number(length)
     if (!/^[1-9][0-9]*$/u.test(length) || end <= space + 2 || end > body.length || body[end - 1] !== 10)
-      throw Error('能力包的 PAX 标头无效。')
+      throw Error('Toolset的 PAX 标头无效。')
     const record = safeUtf8.decode(body.subarray(space + 1,end - 1))
     const separator = record.indexOf('=')
     const key = record.slice(0,separator)
     if (separator < 1 || keys.has(key) || !/^(?:path|mtime|atime|ctime|uid|gid|uname|gname|charset|comment)$/u.test(key))
-      throw Error('能力包归档含不受支持的扩展文件属性。')
+      throw Error('Toolset归档含不受支持的扩展文件属性。')
     keys.add(key)
     if (key === 'path') result = record.slice(separator + 1)
     offset = end
@@ -136,7 +136,7 @@ function paxPath(body: Buffer) {
 async function parseTar(archive: Buffer): Promise<ArchiveFiles> {
   let bytes: Buffer
   try { bytes = await decompress(archive, {maxOutputLength:unpackLimit}) }
-  catch { throw Error('能力包归档不是受支持的 gzip TAR，或解压后超过大小上限。') }
+  catch { throw Error('Toolset归档不是受支持的 gzip TAR，或解压后超过大小上限。') }
   const paths = new Map<string, boolean>()
   const files: ArchiveFiles = new Map()
   let offset = 0
@@ -146,28 +146,28 @@ async function parseTar(archive: Buffer): Promise<ArchiveFiles> {
     const head = bytes.subarray(offset,offset + blockSize)
     if (head.every(byte => byte === 0)) {
       if (extended || bytes.length - offset < 2 * blockSize || bytes.subarray(offset).some(byte => byte !== 0))
-        throw Error('能力包归档尾部不完整。')
+        throw Error('Toolset归档尾部不完整。')
       ensureAliases([...paths.keys()],files)
       return files
     }
     const checksum = octal(field(head,148,8))
     const actual = head.reduce((sum,byte,i) => sum + (i >= 148 && i < 156 ? 32 : byte),0)
-    if (checksum !== actual || ++entries > entryLimit) throw Error('能力包归档标头校验失败。')
+    if (checksum !== actual || ++entries > entryLimit) throw Error('Toolset归档标头校验失败。')
     const size = octal(field(head,124,12))
     const type = head[156]
     const directory = type === 53
     const regular = type === 48 || type === 0
     const begin = offset + blockSize
     offset = begin + Math.ceil(size / blockSize) * blockSize
-    if (!Number.isSafeInteger(size) || offset > bytes.length) throw Error('能力包归档的数据不完整。')
+    if (!Number.isSafeInteger(size) || offset > bytes.length) throw Error('Toolset归档的数据不完整。')
     if (type === 120 || type === 76) {
-      if (extended || !size || size > 16 * 1024) throw Error('能力包的扩展归档头部无效。')
+      if (extended || !size || size > 16 * 1024) throw Error('Toolset的扩展归档头部无效。')
       const body = bytes.subarray(begin,begin + size)
       extended = {path:type === 120 ? paxPath(body) : field(body,0,body.length)}
       continue
     }
     if ((!directory && !regular) || (directory && size !== 0))
-      throw Error('能力包归档只允许普通文件及目录。')
+      throw Error('Toolset归档只允许普通文件及目录。')
     const prefix = field(head,257,6) === 'ustar' ? field(head,345,155) : ''
     const name = field(head,0,100)
     let path = (extended?.path ?? (prefix ? prefix + '/' + name : name)).replace(/^\.\//u,'')
@@ -175,31 +175,31 @@ async function parseTar(archive: Buffer): Promise<ArchiveFiles> {
     if (directory) path = path.replace(/\/$/u,'')
     if (directory && (path === '.' || path === '')) continue
     safePath(path)
-    if (paths.has(path)) throw Error('能力包归档包含重复的文件路径。')
+    if (paths.has(path)) throw Error('Toolset归档包含重复的文件路径。')
     paths.set(path,directory)
     if (regular) files.set(path,bytes.subarray(begin,begin + size))
   }
-  throw Error('能力包归档缺少 TAR 结束标记。')
+  throw Error('Toolset归档缺少 TAR 结束标记。')
 }
 
 function json(bytes: Buffer | undefined, name: string): unknown {
-  if (!bytes || bytes.length > 1024 * 1024) throw Error('能力包缺少有效的 ' + name + '。')
+  if (!bytes || bytes.length > 1024 * 1024) throw Error('Toolset缺少有效的 ' + name + '。')
   try { return JSON.parse(safeUtf8.decode(bytes).replace(/^\ufeff/u,'')) }
-  catch { throw Error('能力包缺少有效的 ' + name + '。') }
+  catch { throw Error('Toolset缺少有效的 ' + name + '。') }
 }
 
 function verifyFiles(files: ArchiveFiles, parseManifest: ParseManifest): VerifiedPackFiles {
   const manifest = parseManifest(json(files.get('manifest.json'),'manifest.json'))
-  if (manifest.id === 'core') throw Error('无法替换预装的基础能力包。')
+  if (manifest.id === 'core') throw Error('无法替换预装的基础Toolset。')
   safePath(manifest.id)
   safePath(manifest.version)
   const hashes = Object.entries(manifest.files ?? {})
   if (files.size !== hashes.length + 1 || (manifest.entry && !Object.hasOwn(manifest.files ?? {},manifest.entry)))
-    throw Error('能力包归档必须为每个普通文件声明完整性哈希。')
+    throw Error('Toolset归档必须为每个普通文件声明完整性哈希。')
   for (const [path,hash] of hashes) {
     const contents = files.get(safePath(path))
     if (!contents || path === 'manifest.json' || digest(contents) !== hash)
-      throw Error('能力包文件 SHA-256 校验失败。')
+      throw Error('Toolset文件 SHA-256 校验失败。')
   }
   return {manifest,files}
 }
@@ -207,7 +207,7 @@ function verifyFiles(files: ArchiveFiles, parseManifest: ParseManifest): Verifie
 export async function readPackArchive(path: string, parseManifest: ParseManifest, expectedSha256?: string): Promise<LoadedPackArchive> {
   const bytes = await boundedArchiveRead(path)
   const sha256 = digest(bytes)
-  if (expectedSha256 !== undefined && sha256 !== expectedSha256) throw Error('能力包归档与预览不一致。')
+  if (expectedSha256 !== undefined && sha256 !== expectedSha256) throw Error('Toolset归档与预览不一致。')
   const files = await parseTar(bytes)
   if (files.has('manifest.json') || !files.has('product.json')) {
     const manifest = parseManifest(json(files.get('manifest.json'),'manifest.json'))
@@ -231,7 +231,7 @@ export async function readPackArchive(path: string, parseManifest: ParseManifest
   for (const member of envelope.packs) {
     safePath(member.id)
     safePath(member.version)
-    if (byId.has(member.id)) throw Error('产品归档包含重复的能力包。')
+    if (byId.has(member.id)) throw Error('产品归档包含重复的Toolset。')
     byId.set(member.id,{...member,files:new Map()})
   }
   for (const [path,body] of files) {
@@ -239,7 +239,7 @@ export async function readPackArchive(path: string, parseManifest: ParseManifest
     const [prefix,id,version,...memberPath] = path.split('/')
     const member = byId.get(id)
     if (prefix !== 'packs' || !member || member.version !== version || !memberPath.length)
-      throw Error('产品归档含未声明的能力包文件。')
+      throw Error('产品归档含未声明的Toolset文件。')
     member.files.set(memberPath.join('/'),body)
   }
   const packs = [...byId].map(([id,member]) => {
@@ -247,7 +247,7 @@ export async function readPackArchive(path: string, parseManifest: ParseManifest
     if (id !== manifest.id || member.version !== manifest.version ||
         productForPack(manifest)?.id !== envelope.product.id ||
         digest(member.files.get('manifest.json')!) !== member.manifestSha256)
-      throw Error('产品归档与所声明的能力包或产品不一致。')
+      throw Error('产品归档与所声明的Toolset或产品不一致。')
     return {manifest,files:member.files}
   })
   const toolNotes = validateScopedNotes(envelope.toolNotes,packs.map(pack => pack.manifest))
@@ -262,7 +262,7 @@ function validateCandidateNotes(value:unknown, manifests:PackManifest[]) {
   const members = new Map(manifests.map(manifest => [manifest.id,manifest]))
   const groups = Object.entries(notes).map(([id,values]) => {
     const pack = members.get(id)
-    if (!pack?.entry) throw Error('归档内含不属于已选可执行能力包的候选工具注释。')
+    if (!pack?.entry) throw Error('归档内含不属于已选可执行Toolset的候选工具注释。')
     const declared = new Set(pack.tools ?? [])
     const candidates = Object.fromEntries(Object.entries(values).filter(([name,note]) => note && !declared.has(name)))
     return [id,candidates] as const
@@ -274,7 +274,7 @@ function validateScopedNotes(value: unknown, manifests: PackManifest[]) {
   if (value === undefined) return undefined
   const notes = notesSchema.parse(value)
   const known = new Set(manifests.flatMap(manifest => manifest.tools ?? []))
-  if (Object.keys(notes).some(name => !known.has(name))) throw Error('归档内含不属于所选能力包的工具注释。')
+  if (Object.keys(notes).some(name => !known.has(name))) throw Error('归档内含不属于所选Toolset的工具注释。')
   return Object.fromEntries(Object.entries(notes).filter(([,note]) => note))
 }
 
@@ -285,23 +285,23 @@ export async function readInstalledPack(dir: string, parseManifest: ParseManifes
     let current = dir
     for (const parent of parts.slice(0,-1)) {
       current = join(current,parent)
-      if (!(await lstat(current)).isDirectory()) throw Error('已安装能力包的文件目录不安全。')
+      if (!(await lstat(current)).isDirectory()) throw Error('已安装Toolset的文件目录不安全。')
     }
     const target = join(current,parts.at(-1)!)
     const st = await lstat(target)
     if (!st.isFile() || st.size > archiveLimit || consumed + st.size > byteBudget)
-      throw Error('已安装能力包含无效的普通文件或超过导出大小上限。')
+      throw Error('已安装Toolset含无效的普通文件或超过导出大小上限。')
     const bytes = await readFile(target)
-    if (st.size !== bytes.length) throw Error('读取期间安装的能力包文件发生变化。')
+    if (st.size !== bytes.length) throw Error('读取期间安装的Toolset文件发生变化。')
     consumed += bytes.length
     return bytes
   }
-  if (!(await lstat(dir)).isDirectory()) throw Error('能力包安装目录无效。')
+  if (!(await lstat(dir)).isDirectory()) throw Error('Toolset安装目录无效。')
   const file = await acquireFile('manifest.json')
   const manifest = parseManifest(json(file,'manifest.json'))
   const files: ArchiveFiles = new Map([['manifest.json',file]])
   for (const path of Object.keys(manifest.files ?? {})) {
-    if (files.has(path) || files.size >= entryLimit) throw Error('能力包清单包含无效的文件名或文件数。')
+    if (files.has(path) || files.size >= entryLimit) throw Error('Toolset清单包含无效的文件名或文件数。')
     const bytes = await acquireFile(path)
     files.set(path,bytes)
   }
@@ -323,7 +323,7 @@ function tarHeader(path: string, size: number) {
   const separator = parts.findIndex((_,i) => i > 0 && Buffer.byteLength(parts.slice(i).join('/')) <= 100 &&
     Buffer.byteLength(parts.slice(0,i).join('/')) <= 155)
   const wholeName = Buffer.byteLength(path) <= 100
-  if (!wholeName && separator < 0) throw Error('能力包文件路径无法写入 TAR。')
+  if (!wholeName && separator < 0) throw Error('Toolset文件路径无法写入 TAR。')
   const name = wholeName ? path : parts.slice(separator).join('/')
   const prefix = wholeName ? '' : parts.slice(0,separator).join('/')
   header.write(name,0,100,'utf8')
@@ -349,7 +349,7 @@ export function createPackArchive(pack: VerifiedPackFiles, notes?: Record<string
   const files = new Map(pack.files)
   for (const [path,values] of [[notesName,annotation],[candidateNotesName,dynamic]] as const) {
     if (!values || !Object.keys(values).length) continue
-    if (files.has(path)) throw Error('能力包文件名与分享注释保留名冲突。')
+    if (files.has(path)) throw Error('Toolset文件名与分享注释保留名冲突。')
     const bytes = Buffer.from(JSON.stringify(values) + '\n')
     if (bytes.length > 1024 * 1024) throw Error('工具注释超过归档大小上限。')
     files.set(path,bytes)
@@ -377,7 +377,7 @@ export async function createProductArchive(product: PackProduct, members: Verifi
 
 async function encodeTar(files: ArchiveFiles): Promise<Buffer> {
   ensureAliases([...files.keys()],files)
-  if (files.size > entryLimit) throw Error('能力包归档包含的文件数超过上限。')
+  if (files.size > entryLimit) throw Error('Toolset归档包含的文件数超过上限。')
   const chunks: Buffer[] = []
   let total = 2 * blockSize
   for (const [path,bytes] of files) {

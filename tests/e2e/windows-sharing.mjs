@@ -32,6 +32,14 @@ try {
     win.setBounds({ x: area.x + area.width - 440, y: area.y, width: 440, height: Math.min(760, area.height) })
     return { bounds: win.getBounds(), right: area.x + area.width }
   })
+  await sender.page.evaluate(() => {
+    const el = document.querySelector('.overview')
+    globalThis.__overviewWidths = [el.getBoundingClientRect().width]
+    globalThis.__overviewObserver = new ResizeObserver(() => {
+      globalThis.__overviewWidths.push(el.getBoundingClientRect().width)
+    })
+    globalThis.__overviewObserver.observe(el)
+  })
   await sender.page.getByRole('button', { name: '设置', exact: true }).click()
   await sender.page.locator('.settings-drawer[data-beside="true"]').waitFor()
   const expanded = await sender.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds())
@@ -39,25 +47,29 @@ try {
   await sender.page.getByRole('button', { name: '关闭设置' }).click()
   await sender.page.waitForFunction(() => !document.querySelector('.settings-drawer[open]'))
   const restored = await sender.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds())
+  const observedWidths = await sender.page.evaluate(() => {
+    globalThis.__overviewObserver?.disconnect()
+    return globalThis.__overviewWidths
+  })
+  const minW = Math.min(...observedWidths), maxW = Math.max(...observedWidths)
+  assert.ok(maxW - minW <= 4, `Overview width twitched during settings toggle: ${JSON.stringify(observedWidths)}`)
   // Moving between mixed-DPI display edges can round a native bound on each conversion.
   for (const key of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(restored[key] - original.bounds[key]) <= 2, key)
-  console.log('PASS settings expand at screen edge and restore')
+  console.log('PASS settings expand at screen edge, zero overview width twitch, and restore')
 
   for (const { page } of [sender, receiver]) {
     await page.getByRole('button', { name: '设置', exact: true }).click()
     await page.locator('.settings-nav').getByRole('button', { name: 'MCP Tools', exact: true }).click()
   }
   const send = sender.page.locator('.pack-transfer')
-  const receive = receiver.page.locator('.pack-transfer')
-  await receive.locator('summary').click()
+  const receive = receiver.page.locator('.lan-receive-panel')
+  await receiver.page.getByRole('button', { name: '局域网接收' }).click()
   await send.locator('summary').click()
-  await receive.getByLabel('分享方式').selectOption('receive')
-  await send.getByLabel('分享方式').selectOption('send')
   await send.getByRole('checkbox').check()
-  await send.getByRole('button', { name: '分享所选 Toolset' }).click()
+  await send.getByRole('button', { name: '局域网分享' }).click()
   const pin = await send.locator('.lan-code strong').innerText()
   assert.match(pin, /^\d{4}$/)
-  await receive.getByLabel('已发现的分享').waitFor()
+  await receive.getByRole('radio', { name: /LAN test fixture/ }).waitFor()
   const installed = join(root, 'receiver', 'packs', 'lan-example', '1.0.0', 'manifest.json')
   const counter = join(root, 'sender', 'lan-share-count.json')
   await receiver.app.evaluate(({ dialog }) => {
@@ -85,9 +97,8 @@ try {
   await writeFile(join(pack, 'manifest.json'), JSON.stringify({ ...JSON.parse(originalManifest), entry: 'replacement.mjs',
     files: { 'replacement.mjs': createHash('sha256').update(entry).digest('hex') } }))
   await sender.page.getByRole('button', { name: '热重载' }).click()
-  await send.getByLabel('分享方式').selectOption('send')
-  await send.getByRole('button', { name: '分享所选 Toolset' }).click()
-  await receive.getByLabel('已发现的分享').waitFor()
+  await send.getByRole('button', { name: '局域网分享' }).click()
+  await receive.getByRole('radio', { name: /LAN test fixture/ }).waitFor()
   await receive.getByRole('textbox').fill(await send.locator('.lan-code strong').innerText())
   await receive.getByRole('button', { name: '接收并安装' }).click()
   await receive.getByRole('status').filter({ hasText: /receiver fixture cannot load/ }).waitFor()

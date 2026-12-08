@@ -53,13 +53,14 @@ async function launch(name) {
   const settings = page.getByRole('dialog',{name:'设置'})
   await settings.getByRole('button',{name:'MCP Tools',exact:true}).click()
   const lan = settings.locator('.pack-transfer')
+  const receive = settings.locator('.lan-receive-panel')
   if (name === 'sender') {
     await settings.locator('[data-pack-product="kf36"] summary').waitFor()
     await settings.screenshot({path:join(evidence,'pack-settings-collapsed.png')})
   }
   await lan.locator('summary').click()
   await settings.locator('[data-pack-product="kf36"] summary').click()
-  return {app,page,settings,lan,data}
+  return {app,page,settings,lan,receive,data}
 }
 const toolCard = (host,pack) => host.settings.locator('.pack-card').filter({hasText:pack.name})
 async function note(host,pack,value) {
@@ -71,15 +72,14 @@ async function note(host,pack,value) {
   await host.settings.getByText(value,{exact:true}).waitFor()
 }
 async function chooseOffer(to,name) {
-  const selector = to.lan.getByLabel('已发现的分享')
-  const offer = selector.locator('option').filter({hasText:name})
-  await offer.waitFor({state:'attached'})
-  await selector.selectOption(await offer.getAttribute('value'))
+  const offer = to.receive.getByRole('radio',{name:new RegExp(name,'u')})
+  await offer.waitFor()
+  await offer.click()
 }
 async function pin(from,to) {
   const value = await from.lan.locator('.lan-pin-digits').innerText()
   assert.match(value,/^\d{4}$/u)
-  await to.lan.getByRole('textbox').fill(value)
+  await to.receive.getByRole('textbox').fill(value)
 }
 const installed = (host,id) => host.page.evaluate(async packId =>
   (await window.nagi.capabilityPacks()).packs.some(pack => pack.id === packId && pack.status === 'ready'),id)
@@ -115,38 +115,37 @@ try {
     await note(r,alpha,local)
   })
   await step('LAN 旧单包可直接发送与安装',async () => {
-    await r.lan.getByLabel('分享方式').selectOption('receive')
-    await s.lan.getByLabel('分享方式').selectOption('send')
-    await s.lan.getByLabel('产品',{exact:true}).selectOption(legacy.id)
+    await r.settings.getByRole('button',{name:'局域网接收'}).click()
+    await s.lan.getByRole('radio',{name:new RegExp(legacy.name,'u')}).click()
     await s.lan.getByRole('checkbox').check()
-    await s.lan.getByRole('button',{name:'分享所选 Toolset'}).click()
+    await s.lan.getByRole('button',{name:'局域网分享'}).click()
     await chooseOffer(r,legacy.name)
+    await r.receive.screenshot({path:join(evidence,'lan-receive-panel.png')})
     await pin(s,r)
-    await r.lan.getByRole('button',{name:'接收并安装'}).click()
-    await r.lan.getByText('已安装 Legacy Fixture v1.0.0。').waitFor()
+    await r.receive.getByRole('button',{name:'接收并安装'}).click()
+    await r.receive.getByText('已安装 Legacy Fixture v1.0.0。').waitFor()
     assert.ok(await installed(r,legacy.id))
     await s.lan.getByRole('button',{name:'停止分享',exact:true}).click()
   })
   const products = s.lan
-  await products.getByLabel('分享方式').selectOption('export')
   await step('按产品全选导出归档',async () => {
-    await products.getByRole('combobox',{name:'产品'}).selectOption('kf36')
+    await products.getByRole('radio',{name:/KingFusion 3\.6/u}).click()
     await products.getByRole('button',{name:'全选',exact:true}).click()
     assert.equal(await products.getByRole('checkbox',{checked:true}).count(),2)
     await products.screenshot({path:join(evidence,'pack-transfer.png')})
     await s.app.evaluate(({dialog},path) => { dialog.showSaveDialog=async () => ({canceled:false,filePath:path}) },archive)
-    await products.getByRole('button',{name:'导出所选'}).click()
+    await products.getByRole('button',{name:'导出到本地文件'}).click()
     const notice = s.lan.locator('.lan-notice-msg,.lan-status-msg')
     await notice.waitFor()
     assert.match(await notice.innerText(),/已导出整包/u)
     assert.ok((await stat(archive)).size > 0)
   })
   await step('LAN 产品预览确认合并，注释补空不覆盖',async () => {
-    await products.getByLabel('分享方式').selectOption('send')
-    await products.getByRole('button',{name:'分享所选 Toolset'}).click()
+    await products.getByRole('button',{name:'局域网分享'}).click()
+    await products.screenshot({path:join(evidence,'pack-transfer-sharing.png')})
     await chooseOffer(r,'KingFusion 3.6')
     await pin(s,r)
-    await r.lan.getByRole('button',{name:'预览导入'}).click()
+    await r.receive.getByRole('button',{name:'预览导入'}).click()
     const review = r.page.getByRole('dialog',{name:'预览导入'})
     await review.getByText(alpha.name,{exact:true}).waitFor()
     await review.getByText(beta.name,{exact:true}).waitFor()

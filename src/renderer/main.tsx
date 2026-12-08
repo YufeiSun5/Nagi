@@ -7,7 +7,7 @@ import { overviewDefaultWidth, overviewSettingsWidth } from '../shared/overview-
 import './style.css'
 import { dictionaries, htmlLang, LanguageContext, useI18n } from './i18n'
 import { productForPack } from '../packs/product'
-import { LanPackSharing } from './LanPackSharing'
+import { LanReceivePanel, PackShareExportCard, useLanShare } from './LanPackSharing'
 import { PackImportReview, type PendingPackImport } from './PackProductTransfer'
 import { ToolNoteEditor } from './ToolNoteEditor'
 import { InstalledPackGroups } from './InstalledPackGroups'
@@ -591,6 +591,7 @@ function WorkflowSettings() {
   }
 
   const platforms = packState?.platforms ?? ['web', 'wos']
+  const lan = useLanShare()
 
   return <section className="settings-section" aria-labelledby="plugin-settings">
     <div className="pref-heading">
@@ -602,11 +603,22 @@ function WorkflowSettings() {
         <button type="button" className="text-btn" disabled={busy} onClick={() => void onReloadPacks()}>
           {busy ? t.refreshing : t.hotReload}
         </button>
+        <button
+          type="button"
+          className="pack-receive-trigger"
+          aria-pressed={lan.isReceiving}
+          disabled={lan.busy}
+          onClick={() => void lan.toggleReceive()}
+        >
+          {lan.isReceiving && <span className="lan-radar-dot" aria-hidden="true" />}
+          <span>{t.lanReceiveBtn}</span>
+        </button>
         <button type="button" className="primary compact-primary" disabled={busy} onClick={() => void onImportPack()}>
           {t.importPack}
         </button>
       </div>
     </div>
+    <LanReceivePanel lan={lan} onInstalled={() => setRefresh(v => v + 1)} onReview={reviewImport} />
     <div className="pref-group">
       {notesIssue && <p className="drawer-issue pack-note-load-issue" role="alert">{notesIssue}</p>}
       {packState && <InstalledPackGroups packs={packState.packs} renderPack={pack => {
@@ -729,7 +741,7 @@ function WorkflowSettings() {
       }} />}
     </div>
 
-    {packState && <LanPackSharing packs={packState.packs} onInstalled={() => setRefresh(v => v + 1)} onReview={reviewImport} />}
+    {packState && <PackShareExportCard packs={packState.packs} lan={lan} />}
     {review && <PackImportReview preview={review.preview} busy={reviewBusy} issue={reviewIssue}
       onCancel={() => void closeReview(false)} onConfirm={ids => void closeReview(true, ids)} />}
     {!!packState?.transports.filter(tItem => tItem.kind !== 'lan-multicast').length && <>
@@ -2551,6 +2563,8 @@ function App() {
   const [isDark, setIsDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
   const [dialog, setDialog] = useState<'create' | 'settings' | null>(null)
   const [settingsOverviewWidth, setSettingsOverviewWidth] = useState<number>()
+  const [settingsExpanded, setSettingsExpanded] = useState(false)
+  const [settingsReady, setSettingsReady] = useState(false)
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth)
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('extensions')
   const [settingsSlotId, setSettingsSlotId] = useState('')
@@ -2569,9 +2583,25 @@ function App() {
   const seatContext = context && !('popover' in context) ? context : null
   const active = desk.takeover
   const settingsOpen = context === null && dialog === 'settings' && !active
-  const settingsBeside = settingsOverviewWidth !== undefined && viewportWidth >= 760
+  const settingsBeside = settingsOpen && settingsReady && settingsOverviewWidth !== undefined && viewportWidth >= 760
   const leftColumn = Math.min(settingsOverviewWidth ?? overviewDefaultWidth, Math.max(260, viewportWidth - 540))
   const drawerWidth = settingsBeside ? Math.min(overviewSettingsWidth, viewportWidth - leftColumn) : overviewSettingsWidth
+  const overviewWidthExpr = settingsBeside
+    ? `min(100%, max(${leftColumn}px, calc(100% - ${drawerWidth}px)))`
+    : settingsOverviewWidth !== undefined && settingsExpanded
+      ? `min(100%, ${settingsOverviewWidth}px)`
+      : undefined
+  const openSettings = (section: SettingsSection = 'extensions', slotId = '') => {
+    setError('')
+    setSettingsSlotId(slotId)
+    setSettingsSection(section)
+    const willExpand = window.innerWidth < overviewDefaultWidth + overviewSettingsWidth
+    setSettingsExpanded(willExpand)
+    if (willExpand) {
+      setSettingsOverviewWidth((previous) => previous ?? Math.min(window.innerWidth, overviewDefaultWidth))
+    }
+    setDialog('settings')
+  }
   const slot = desk.slots.find((item) => item.slot_id === (active?.slot_id ?? seatContext?.slotId))
   const selectedId = active?.page_id || viewPageId || seatContext?.pageId
   const page = slot?.pages.find((item) => item.page_id === selectedId) ?? (slot && rootPage(slot))
@@ -2657,8 +2687,12 @@ function App() {
     if (context !== null) return
     let current = true
     if (!settingsOpen) {
+      setSettingsReady(false)
       void window.nagi.settingsLayout(false).catch(() => null).then(() => {
-        if (current) setSettingsOverviewWidth(undefined)
+        if (!current) return
+        setViewportWidth(window.innerWidth)
+        setSettingsOverviewWidth(undefined)
+        setSettingsExpanded(false)
       })
       return () => { current = false }
     }
@@ -2668,6 +2702,7 @@ function App() {
       if (!current) return
       onResize()
       setSettingsOverviewWidth(overviewWidth)
+      setSettingsReady(true)
     }
     void window.nagi.settingsLayout(true)
       .then((layout) => open(layout?.overviewWidth ?? overviewDefaultWidth))
@@ -2686,10 +2721,7 @@ function App() {
       }
       if ((event.metaKey || event.ctrlKey) && event.key === ',') {
         event.preventDefault()
-        setError('')
-        setSettingsSlotId('')
-        setSettingsSection('extensions')
-        setDialog('settings')
+        openSettings('extensions', '')
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -2773,7 +2805,7 @@ function App() {
       <div className="empty-orb empty-orb-sm"><div className="empty-icon"><Icon name="windows" /></div></div>
       <p>席位已结束</p>
       <button onClick={() => run(window.nagi.closeSeat)}>关闭窗口</button>
-    </div> : <div className="overview" style={settingsBeside ? { width: `calc(100% - ${drawerWidth}px)` } : undefined}>
+    </div> : <div className="overview" style={overviewWidthExpr ? { width: overviewWidthExpr } : undefined}>
       <header className="bar drag-region">
         <div className="brand">
           <BrandMark />
@@ -2891,10 +2923,8 @@ function App() {
             <Icon name={isDark ? 'sun' : 'moon'} />
           </button>
           <button className="icon-button bar-settings" aria-label={t.settings} aria-expanded={settingsOpen} title={`${t.settings} (${windowsDesktop ? 'Ctrl+,' : '⌘,'})`} onClick={() => {
-            setError('')
-            setSettingsSlotId('')
-            setSettingsSection('extensions')
-            setDialog('settings')
+            if (settingsOpen) setDialog(null)
+            else openSettings('extensions', '')
           }}>
             <Icon name="settings" />
           </button>
@@ -2923,10 +2953,7 @@ function App() {
           void recorder.start({ kind: 'page', slotId: targetSlot.slot_id, pageId: targetPage.page_id, label: slotTitle(targetSlot) })
         }}
         onInspectExtensions={(slot) => {
-          setError('')
-          setSettingsSlotId(slot.slot_id)
-          setSettingsSection('extensions')
-          setDialog('settings')
+          openSettings('extensions', slot.slot_id)
         }}
         onStop={(slot) => { setError(''); setStopId(slot.slot_id) }} />
     </div>}
@@ -2942,7 +2969,7 @@ function App() {
       profiles={desk.profiles.filter((item) => !desk.slots.some((slot) => slot.profile_id === item.profile_id))}
       close={() => setDialog(null)} />}
     {updatesOpen && update?.phase === 'available' && <SoftwareUpdate state={update} close={() => setUpdatesOpen(false)} />}
-    {settingsOpen && settingsOverviewWidth !== undefined && <SettingsDrawer slots={desk.slots} profiles={desk.profiles} beside={settingsBeside} drawerWidth={drawerWidth}
+    {settingsOpen && settingsReady && settingsOverviewWidth !== undefined && <SettingsDrawer slots={desk.slots} profiles={desk.profiles} beside={settingsBeside} drawerWidth={drawerWidth}
       openUpdates={() => { setDialog(null); setUpdatesOpen(true) }}
       preferences={preferences} initialSection={settingsSection} initialSlotId={settingsSlotId}
       onSavePreferences={async (next) => {

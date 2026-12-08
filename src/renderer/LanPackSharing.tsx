@@ -1,102 +1,248 @@
 import { useEffect, useRef, useState } from 'react'
-import type { LanShareState, PackSummary } from '../packs/types'
+import type { LanOffer, LanShareState, PackSummary } from '../packs/types'
 import { useI18n } from './i18n'
-import { collectPackProducts, PackProductTransfer, type PendingPackImport } from './PackProductTransfer'
+import { collectPackProducts, type PendingPackImport } from './PackProductTransfer'
 
-export function LanPackSharing({ packs, onInstalled, onReview }: {
-  packs: PackSummary[]; onInstalled(): void; onReview(review: PendingPackImport): void
-}) {
+export type LanShareController = ReturnType<typeof useLanShare>
+
+export function useLanShare() {
   const { t } = useI18n()
   const [state, setState] = useState<LanShareState>()
-  type Method = 'export' | 'send' | 'receive'
-  const [chosenMethod, setMethod] = useState<Method>()
-  const revision = useRef(0)
-  const [peer, setPeer] = useState('')
-  const [pin, setPin] = useState('')
   const [busy, setBusy] = useState(false)
-  const [notice, setNotice] = useState('')
+  const [receiveOpen, setReceiveOpen] = useState(false)
+  const [shareNotice, setShareNotice] = useState('')
+  const [receiveNotice, setReceiveNotice] = useState('')
+  const [receiveError, setReceiveError] = useState('')
+  const revision = useRef(0)
+
   useEffect(() => {
     let alive = true
     const refresh = async () => {
       try {
         const before = revision.current
         const value = await window.nagi.lanShare()
-        if (alive && before === revision.current) setState(value)
-      } catch { if (alive) setNotice(t.lanReadFailed) }
+        if (alive && before === revision.current) {
+          setState(value)
+          if (value.role === 'receiver') setReceiveOpen(true)
+        }
+      } catch {
+        if (alive) setShareNotice(t.lanReadFailed)
+      }
     }
     void refresh()
     const timer = setInterval(refresh, 1000)
     return () => { alive = false; clearInterval(timer) }
   }, [])
 
-  const method = chosenMethod ?? (state?.role === 'receiver' ? 'receive' : state?.role === 'sender' ? 'send' : 'export')
-  const offers = state?.offers ?? []
-  const selectedOffer = offers.find(item => item.id === peer) ?? offers[0]
-  useEffect(() => { setPin('') }, [selectedOffer?.id])
-
-  async function changeMethod(next: Method) {
-    setBusy(true); setNotice(''); setPin('')
-    try {
-      if (next === 'receive' || state?.role === 'receiver') {
-        update(await window.nagi.setLanShare(next === 'receive' ? 'receiver' : 'off'))
-      }
-      setMethod(next)
-    } catch (error) { setNotice((error as Error).message.replace(/^.*?Error: /, '')) }
-    finally { setBusy(false) }
-  }
-
   function update(value: LanShareState) {
     revision.current++
     setState(value)
   }
 
-  async function transfer(productId: string, packIds: string[], action: 'export' | 'send') {
-    if (action === 'send') {
-      return packIds.length === 1 ? startSharing(packIds[0]) : startSharing(productId, packIds)
+  async function toggleReceive() {
+    setBusy(true); setReceiveNotice(''); setReceiveError('')
+    try {
+      if (receiveOpen || state?.role === 'receiver') {
+        if (state?.role === 'receiver') update(await window.nagi.setLanShare('off'))
+        setReceiveOpen(false)
+      } else {
+        setReceiveOpen(true)
+        update(await window.nagi.setLanShare('receiver'))
+      }
+    } catch (error) {
+      setReceiveError((error as Error).message.replace(/^.*?Error: /, ''))
+    } finally {
+      setBusy(false)
     }
-    setBusy(true); setNotice('')
+  }
+
+  async function exportSelected(productId: string, packIds: string[]) {
+    setBusy(true); setShareNotice('')
     try {
       const exported = await window.nagi.exportProduct(productId, packIds)
-      if (exported) setNotice(t.packExported(exported.path))
-    } catch (error) { setNotice((error as Error).message.replace(/^.*?Error: /, '')) }
-    finally { setBusy(false) }
+      if (exported) setShareNotice(t.packExported(exported.path))
+    } catch (error) {
+      setShareNotice((error as Error).message.replace(/^.*?Error: /, ''))
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function startSharing(id: string, packIds?: string[]) {
-    setBusy(true); setNotice('')
-    try { update(packIds ? await window.nagi.shareProduct(id, packIds) : await window.nagi.setLanShare('sender', id)) }
-    catch (error) { setNotice((error as Error).message.replace(/^.*?Error: /, '')) }
-    finally { setBusy(false) }
-  }
-
-  async function stop() {
-    setBusy(true); setNotice('')
-    try { update(await window.nagi.setLanShare('off')) }
-    catch (error) { setNotice((error as Error).message.replace(/^.*?Error: /, '')) }
-    finally { setBusy(false) }
-  }
-
-  async function receive() {
-    if (!selectedOffer) return
-    setBusy(true); setNotice('')
+    setBusy(true); setShareNotice(''); setReceiveOpen(false)
     try {
-      if (selectedOffer.kind === 'product') {
-        const review = await window.nagi.previewLanProduct(selectedOffer.id, pin)
-        setPin('')
+      update(packIds ? await window.nagi.shareProduct(id, packIds) : await window.nagi.setLanShare('sender', id))
+    } catch (error) {
+      setShareNotice((error as Error).message.replace(/^.*?Error: /, ''))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function stopSharing() {
+    setBusy(true); setShareNotice('')
+    try {
+      update(await window.nagi.setLanShare('off'))
+    } catch (error) {
+      setShareNotice((error as Error).message.replace(/^.*?Error: /, ''))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function receiveOffer(
+    offer: LanOffer,
+    pin: string,
+    onInstalled: () => void,
+    onReview: (review: PendingPackImport) => void
+  ) {
+    setBusy(true); setReceiveNotice(''); setReceiveError('')
+    try {
+      if (offer.kind === 'product') {
+        const review = await window.nagi.previewLanProduct(offer.id, pin)
         onReview(review)
       } else {
-        const result = await window.nagi.receiveLanPack(selectedOffer.id, pin)
-        setPin('')
-        setNotice(t.lanInstalled(result.pack.name, result.pack.version, result.counted))
+        const result = await window.nagi.receiveLanPack(offer.id, pin)
+        setReceiveNotice(t.lanInstalled(result.pack.name, result.pack.version, result.counted))
         onInstalled()
       }
-    } catch (error) { setNotice((error as Error).message.replace(/^.*?Error: /, '')) }
-    finally { setBusy(false) }
+      return true
+    } catch (error) {
+      setReceiveError((error as Error).message.replace(/^.*?Error: /, ''))
+      return false
+    } finally {
+      setBusy(false)
+    }
   }
 
+  const isReceiving = receiveOpen || state?.role === 'receiver'
+
+  return {
+    state, busy, isReceiving,
+    shareNotice, setShareNotice,
+    receiveNotice, receiveError,
+    toggleReceive, exportSelected, startSharing, stopSharing, receiveOffer
+  }
+}
+
+export function LanReceivePanel({ lan, onInstalled, onReview }: {
+  lan: LanShareController
+  onInstalled(): void
+  onReview(review: PendingPackImport): void
+}) {
+  const { t } = useI18n()
+  const [peer, setPeer] = useState('')
+  const [pin, setPin] = useState('')
+  const offers = lan.state?.offers ?? []
+  const selectedOffer = offers.find(item => item.id === peer) ?? offers[0]
+
+  useEffect(() => { setPin('') }, [selectedOffer?.id])
+
+  if (!lan.isReceiving) return null
+
+  return <div className="lan-receive-panel pref-group" role="region" aria-label={t.lanReceiveBtn}>
+    <div className="lan-receive-head">
+      <div className="lan-receive-title-group">
+        <div className="lan-receive-title-line">
+          <span className="lan-radar-dot" aria-hidden="true" />
+          <strong>{t.lanReceiveBtn}</strong>
+        </div>
+        <span className="lan-receive-sub">{t.lanReceiveDesc}</span>
+      </div>
+      <button type="button" className="text-btn" disabled={lan.busy} onClick={() => void lan.toggleReceive()}>
+        {t.lanStopReceive}
+      </button>
+    </div>
+
+    <div className="lan-receive-body">
+      {offers.length > 0 ? <>
+        <div className="lan-offer-list" role="radiogroup" aria-label={t.lanFoundShares}>
+          {offers.map(offer => {
+            const active = selectedOffer?.id === offer.id
+            return <button
+              key={offer.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              className="lan-offer-card"
+              disabled={lan.busy}
+              onClick={() => { setPeer(offer.id); setPin('') }}
+            >
+              <span className="lan-offer-radio" aria-hidden="true" />
+              <span className="lan-offer-info">
+                <strong>{offer.name}</strong>
+                {offer.kind !== 'product' && <span className="lan-offer-ver">v{offer.version}</span>}
+              </span>
+              <span className="lan-offer-addr">{offer.address}</span>
+            </button>
+          })}
+        </div>
+
+        <div className="lan-pin-entry-row">
+          <label className="lan-field lan-pin-field">
+            <span className="lan-field-label">{t.lanPinLabel}</span>
+            <input
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={4}
+              placeholder={t.lanPinPlaceholder}
+              value={pin}
+              onChange={e => setPin(e.target.value.replace(/\D/g, ''))}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && selectedOffer && pin.length === 4 && !lan.busy) {
+                  void lan.receiveOffer(selectedOffer, pin, onInstalled, onReview).then(ok => { if (ok) setPin('') })
+                }
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            className="primary lan-action-btn"
+            disabled={lan.busy || !selectedOffer || pin.length !== 4}
+            onClick={() => {
+              if (!selectedOffer) return
+              void lan.receiveOffer(selectedOffer, pin, onInstalled, onReview).then(ok => { if (ok) setPin('') })
+            }}
+          >
+            {selectedOffer?.kind === 'product' ? t.packImportReview : t.lanReceiveInstall}
+          </button>
+        </div>
+      </> : <div className="lan-scanning" role="status">
+        <span className="lan-radar-dot" aria-hidden="true" />
+        <p>{t.lanScanning}</p>
+      </div>}
+
+      {lan.receiveNotice && <p className="lan-notice-msg" role="status">{lan.receiveNotice}</p>}
+      {(lan.receiveError || lan.state?.error) && <p className="drawer-issue lan-status-msg" role="status">
+        {lan.receiveError || lan.state?.error}
+      </p>}
+    </div>
+  </div>
+}
+
+export function PackShareExportCard({ packs, lan }: {
+  packs: PackSummary[]
+  lan: LanShareController
+}) {
+  const { t } = useI18n()
+  const [productId, setProductId] = useState('')
+  const [selections, setSelections] = useState(new Map<string, string[]>())
+
+  const products = collectPackProducts(packs)
+  const active = products.find(group => group.product.id === productId) ?? products[0]
+  const chosen = active ? (selections.get(active.product.id) ?? []) : []
+  const selected = active ? active.packs.filter(pack => chosen.includes(pack.id)).map(pack => pack.id) : []
+  const allSelected = active ? selected.length === active.packs.length : false
+  const setSelected = (packIds: string[]) => {
+    if (!active) return
+    lan.setShareNotice('')
+    setSelections(previous => new Map(previous).set(active.product.id, packIds))
+  }
+
+  const state = lan.state
   const sharedLabel = state?.packId
     ? (state.productPackIds?.length
-      ? (collectPackProducts(packs).find(group => group.product.id === state.packId)?.product.name ?? state.packId)
+      ? (products.find(group => group.product.id === state.packId)?.product.name ?? state.packId)
       : (packs.find(pack => pack.id === state.packId)?.name ?? state.packId))
     : ''
 
@@ -113,60 +259,109 @@ export function LanPackSharing({ packs, onInstalled, onReview }: {
         <span className="pack-meta-inline">{t.lanSharedCount(state?.count ?? 0)}</span>
       </span>
     </summary>
-    <div className="pack-transfer-body" data-method={method}>
-      <label className="lan-field transfer-method">
-        <span className="lan-field-label">{t.transferMethod}</span>
-        <select value={method} disabled={busy || !state} onChange={event => void changeMethod(event.target.value as Method)}>
-          <option value="export">{t.transferExport}</option>
-          <option value="send">{t.transferSend}</option>
-          <option value="receive">{t.transferReceive}</option>
-        </select>
-      </label>
-      <PackProductTransfer packs={packs} busy={busy} method={method} onTransfer={transfer} />
+
+    <div className="pack-transfer-body">
+      {active ? <>
+        <div className="pack-product-picker">
+          <span className="lan-field-label">{t.packProductLabel}</span>
+          <div className="pack-product-pills" role="radiogroup" aria-label={t.packProductLabel}>
+            {products.map(group => {
+              const isSelected = group.product.id === active.product.id
+              return <button
+                key={group.product.id}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                className="pack-product-pill"
+                disabled={lan.busy}
+                onClick={() => { setProductId(group.product.id); lan.setShareNotice('') }}
+              >
+                <span>{group.product.name}</span>
+                <span className="pack-product-pill-count">{group.packs.length}</span>
+              </button>
+            })}
+          </div>
+        </div>
+
+        <fieldset className="pack-product-choices" disabled={lan.busy}>
+          <div className="pack-choices-head">
+            <legend>{t.packProductSelection(selected.length, active.packs.length)}</legend>
+            <button type="button" className="text-btn pack-select-toggle" disabled={lan.busy} onClick={() => {
+              setSelected(allSelected ? [] : active.packs.map(pack => pack.id))
+            }}>{allSelected ? t.packClearSelection : t.packSelectAll}</button>
+          </div>
+          <div className="pack-choice-list">
+            {active.packs.map(pack => <label key={pack.id} className="pack-product-choice">
+              <input
+                type="checkbox"
+                checked={selected.includes(pack.id)}
+                onChange={event => {
+                  setSelected(event.target.checked ? [...selected, pack.id] : selected.filter(id => id !== pack.id))
+                }}
+              />
+              <span className="pref-info">
+                <strong>{pack.name}</strong>
+                <span className="pack-choice-sub">{pack.id}</span>
+              </span>
+              <span className="pack-choice-ver">v{pack.version}</span>
+            </label>)}
+          </div>
+        </fieldset>
+
+        <div className="pack-product-actions">
+          <button
+            type="button"
+            className="pack-export-btn"
+            disabled={lan.busy || !selected.length}
+            onClick={() => void lan.exportSelected(active.product.id, selected)}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+              <path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span>{t.packExportSelected}</span>
+          </button>
+          <button
+            type="button"
+            className="primary compact-primary pack-share-btn"
+            disabled={lan.busy || !selected.length}
+            onClick={() => {
+              if (selected.length === 1) void lan.startSharing(selected[0])
+              else void lan.startSharing(active.product.id, selected)
+            }}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+              <path d="M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 14 0M12 20h.01" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span>{state?.code ? t.lanShareUpdate : t.lanShareSelected}</span>
+          </button>
+        </div>
+      </> : <p className="lan-empty-hint">{t.lanNeedImport}</p>}
+
       {state?.code && <div className="lan-code">
+        <div className="lan-code-top">
           <div className="lan-code-meta">
             <span className="status-dot pack-transfer-badge" data-state="sharing">{t.lanSharingNow}</span>
             <span className="lan-code-pack">
               {sharedLabel}{state.productPackIds?.length ? ` · ${t.packProductCount(state.productPackIds.length)}` : ''}
             </span>
           </div>
-          <div className="lan-code-right">
-            <strong className="lan-pin-digits" title={t.lanCodeCaption}>{state.code}</strong>
-            <div className="lan-code-actions">
-              <button type="button" className="text-btn" disabled={busy} onClick={() => {
-                if (state.packId) void startSharing(state.packId, state.productPackIds)
-              }}>{t.lanRotateCode}</button>
-              <button type="button" className="text-btn text-btn-danger" disabled={busy} onClick={() => void stop()}>{t.transferStop}</button>
-            </div>
+          <div className="lan-code-actions">
+            <button type="button" className="text-btn" disabled={lan.busy} onClick={() => {
+              if (state.packId) void lan.startSharing(state.packId, state.productPackIds)
+            }}>{t.lanRotateCode}</button>
+            <button type="button" className="text-btn text-btn-danger" disabled={lan.busy} onClick={() => void lan.stopSharing()}>
+              {t.transferStop}
+            </button>
           </div>
-        </div>}
-
-      {method === 'receive' && <div className="lan-body">
-        {offers.length ? <div className="lan-receive-grid">
-          <label className="lan-field">
-            <span className="lan-field-label">{t.lanFoundShares}</span>
-            <select value={selectedOffer?.id} disabled={busy} onChange={e => { setPeer(e.target.value); setPin('') }}>
-              {offers.map(p => <option key={p.id} value={p.id}>
-                {p.kind === 'product' ? p.name : `${p.name} · v${p.version}`} · {p.address}
-              </option>)}
-            </select>
-          </label>
-          <div className="lan-pin-entry-row">
-            <label className="lan-field lan-pin-field">
-              <span className="lan-field-label">{t.lanPinLabel}</span>
-              <input inputMode="numeric" autoComplete="off" maxLength={4} placeholder={t.lanPinPlaceholder} value={pin}
-                onChange={e => setPin(e.target.value.replace(/\D/g, ''))} />
-            </label>
-            <button type="button" className="pack-btn primary lan-action-btn" disabled={busy || pin.length !== 4}
-              onClick={() => void receive()}>{selectedOffer?.kind === 'product' ? t.packImportReview : t.lanReceiveInstall}</button>
-          </div>
-        </div> : <div className="lan-scanning" role="status">
-          <span className="lan-radar-dot" aria-hidden="true" />
-          <p>{t.lanScanning}</p>
-        </div>}
+        </div>
+        <div className="lan-code-pin-box">
+          <strong className="lan-pin-digits" title={t.lanCodeCaption}>{state.code}</strong>
+          <span className="lan-pin-guidance">{t.lanPinGuidance}</span>
+        </div>
       </div>}
 
-      {(notice || state?.error) && <p className={state?.error ? 'drawer-issue lan-status-msg' : 'lan-notice-msg'} role="status">{notice || state?.error}</p>}
+      {lan.shareNotice && <p className="lan-notice-msg" role="status">{lan.shareNotice}</p>}
+      {!lan.isReceiving && state?.error && <p className="drawer-issue lan-status-msg" role="status">{state.error}</p>}
     </div>
   </details>
 }

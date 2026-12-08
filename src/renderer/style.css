@@ -513,6 +513,7 @@ button.icon-button:hover:not(:disabled) { color: var(--text); }
 
 .brand-mark { flex: none; display: block; transform: translateY(0.75px); }
 
+.windows .overview { overflow: visible; }
 .windows .overview .bar {
   display: flex;
   width: 100vw;
@@ -5187,7 +5188,153 @@ details[open] > summary .summary-chevron {
   padding: 13px 15px;
 }
 
-/* LAN Pack Sharing — Calm Unified Block */
+/* LAN Receive (Inbound) + Export & LAN Share (Outbound) */
+
+.pack-receive-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-subtle);
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 540;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.pack-receive-trigger:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.pack-receive-trigger[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+.lan-receive-panel {
+  border-color: var(--accent-border);
+}
+
+.lan-receive-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 15px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.lan-receive-title-group {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.lan-receive-title-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lan-receive-title-line strong {
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--text);
+}
+
+.lan-receive-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.lan-receive-body {
+  display: grid;
+  gap: 12px;
+  padding: 13px 15px 15px;
+}
+
+.lan-offer-list {
+  display: grid;
+  gap: 6px;
+}
+
+.lan-offer-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--hairline);
+  background: var(--surface-recessed);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 130ms ease, background-color 130ms ease;
+}
+
+.lan-offer-card:hover:not(:disabled) {
+  border-color: var(--hairline-strong);
+}
+
+.lan-offer-card[aria-checked="true"] {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.lan-offer-radio {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid var(--hairline-strong);
+  flex: none;
+  position: relative;
+}
+
+.lan-offer-card[aria-checked="true"] .lan-offer-radio {
+  border-color: var(--accent);
+}
+
+.lan-offer-card[aria-checked="true"] .lan-offer-radio::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.lan-offer-info {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.lan-offer-info strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lan-offer-ver,
+.lan-offer-addr {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
 
 .pack-transfer {
   margin-top: 8px;
@@ -5195,62 +5342,132 @@ details[open] > summary .summary-chevron {
 
 .pack-transfer-body {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: end;
-  gap: 12px 10px;
+  gap: 14px;
   padding: 14px 15px 15px;
 }
 
-.pack-transfer-body[data-method="receive"] {
-  grid-template-columns: minmax(0, 1fr);
+.pack-product-picker {
+  display: grid;
+  gap: 7px;
 }
 
-.pack-transfer-body > .pack-product {
-  display: contents;
+.pack-product-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.pack-transfer-body .pack-product-header {
-  padding: 0;
-  min-width: 0;
+.pack-product-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--hairline);
+  background: var(--surface-recessed);
+  color: var(--text-soft);
+  font-size: 12.5px;
+  font-weight: 540;
+  cursor: pointer;
+  transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
 }
 
-.pack-transfer-body :is(.pack-product-choices, .pack-product-actions, .lan-body, .lan-code, .lan-empty-hint, [role="status"]) {
-  grid-column: 1 / -1;
+.pack-product-pill:hover:not(:disabled) {
+  border-color: var(--hairline-strong);
+  color: var(--text);
+}
+
+.pack-product-pill[aria-checked="true"] {
+  border-color: var(--product-title);
+  background: color-mix(in srgb, var(--product-title) 13%, transparent);
+  color: var(--product-title);
+  font-weight: 620;
+}
+
+.pack-product-pill-count {
+  font-size: 11px;
+  opacity: 0.72;
+  font-variant-numeric: tabular-nums;
+}
+
+.pack-choices-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.pack-choices-head legend {
   margin: 0;
+  padding: 0;
+  font-size: 11.5px;
+  font-weight: 540;
+  color: var(--muted);
 }
 
-.pack-transfer-body .lan-body {
-  padding: 0;
-  border-top: 0;
+.pack-select-toggle.text-btn {
+  height: 24px;
+  padding: 0 7px;
+  font-size: 11.5px;
+}
+
+.pack-choice-list {
+  display: grid;
+  border-radius: 9px;
+  border: 1px solid var(--hairline);
+  background: var(--pack-nested-bg);
+  overflow: hidden;
+}
+
+.pack-choice-ver {
+  margin-inline-start: auto;
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
 }
 
 .pack-transfer-body .pack-product-actions {
-  padding: 10px 0 0;
-  border-top: 1px solid var(--hairline);
-}
-
-.pack-transfer-body .pack-product-actions > :first-child {
-  margin-left: -9px;
-}
-
-.pack-transfer-body .lan-status-msg {
-  margin-top: 0;
-}
-
-.lan-body {
   display: grid;
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0;
+}
+
+.pack-export-btn,
+.pack-share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.pack-export-btn {
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-weight: 560;
+}
+
+.pack-export-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
 }
 
 .lan-pin-entry-row {
   display: flex;
   align-items: flex-end;
   gap: 8px;
-}
-
-.lan-receive-grid {
-  display: grid;
-  gap: 10px;
 }
 
 .dialog label.lan-field {
@@ -5278,10 +5495,17 @@ details[open] > summary .summary-chevron {
 }
 
 .dialog .lan-pin-field input {
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.25em;
+  font-family: "Cascadia Mono", "Consolas", "SF Mono", Menlo, monospace;
+  font-size: 16px;
+  font-weight: 680;
+  letter-spacing: 0.28em;
+}
+
+.dialog .lan-pin-field input::placeholder {
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: normal;
 }
 
 .lan-action-btn {
@@ -5294,49 +5518,72 @@ details[open] > summary .summary-chevron {
 }
 
 .lan-code {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px 12px;
-  padding: 11px 13px;
-  border-radius: 9px;
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
   background: var(--surface-recessed);
   border: 1px solid var(--accent-border);
 }
 
+.lan-code-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .lan-code-meta {
-  display: grid;
-  justify-items: start;
-  gap: 4px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   min-width: 0;
 }
 
 .lan-code-pack {
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.lan-code-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.lan-pin-digits {
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 20px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.18em;
-  color: var(--text);
+  font-size: 12px;
+  font-weight: 540;
+  color: var(--text-soft);
 }
 
 .lan-code-actions {
   display: flex;
   align-items: center;
   gap: 2px;
+  flex: none;
+}
+
+.lan-code-actions .text-btn-danger {
+  color: var(--danger-text);
+}
+
+.lan-code-pin-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 11px 12px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+}
+
+.lan-pin-digits {
+  font-family: "Cascadia Mono", "Consolas", "SF Mono", Menlo, monospace;
+  font-size: 26px;
+  font-weight: 740;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.32em;
+  padding-left: 0.32em;
+  color: var(--text);
+}
+
+.lan-pin-guidance {
+  font-size: 11.5px;
+  color: var(--muted);
+  text-align: center;
 }
 
 .lan-scanning {
@@ -5372,6 +5619,7 @@ details[open] > summary .summary-chevron {
 }
 
 .lan-notice-msg {
+  margin: 0;
   padding: 8px 11px;
   border-radius: 8px;
   background: var(--ok-soft);
@@ -5393,13 +5641,13 @@ details[open] > summary .summary-chevron {
 }
 .pack-product-choices {
   display: grid;
-  gap: 2px;
+  gap: 0;
   min-inline-size: 0;
-  margin: 4px 15px 0;
+  margin: 0;
   padding: 0;
   border: 0;
 }
-.pack-product-choices legend, .pack-note-editor label > span {
+.pack-note-editor label > span {
   color: var(--muted);
   font-size: 11.5px;
   font-weight: 540;
@@ -5408,13 +5656,15 @@ details[open] > summary .summary-chevron {
 .dialog label.pack-product-choice {
   display: flex;
   flex-direction: row;
-  align-items: flex-start;
-  gap: 9px;
+  align-items: center;
+  gap: 10px;
   margin-bottom: 0;
-  padding: 7px 9px;
-  border-radius: 8px;
+  padding: 9px 11px;
   cursor: pointer;
   transition: background-color 120ms ease;
+}
+.pack-choice-list .pack-product-choice + .pack-product-choice {
+  border-top: 1px solid var(--hairline);
 }
 .dialog label.pack-product-choice:hover {
   background: var(--surface-subtle);
@@ -5423,7 +5673,7 @@ details[open] > summary .summary-chevron {
   flex: none;
   width: 14px;
   height: 14px;
-  margin: 2px 0 0;
+  margin: 0;
   accent-color: var(--accent);
 }
 .pack-product-choice .pref-info, .pack-import-row .pref-info {
@@ -5443,15 +5693,13 @@ details[open] > summary .summary-chevron {
   font-variant-numeric: tabular-nums;
 }
 .pack-product-note { padding: 6px 15px 0; }
-.pack-product-actions, .pack-note-actions, .pack-import-actions {
+.pack-note-actions, .pack-import-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
   justify-content: flex-end;
   align-items: center;
 }
-.pack-product-actions { padding: 6px 15px 12px; }
-.pack-product-actions > :first-child { margin-right: auto; }
 .pack-import-dialog, .pack-note-dialog {
   width: min(440px, calc(100vw - 28px));
   max-height: min(620px, calc(100dvh - 28px));
@@ -5501,10 +5749,11 @@ details[open] > summary .summary-chevron {
 
 @media (max-width: 420px) {
   .pref-heading { flex-wrap: wrap; gap: 6px 10px; }
+  .pack-head-actions { flex-wrap: wrap; }
   .pack-installed-group-summary { flex-wrap: wrap; row-gap: 2px; }
   .pack-installed-group .pack-card { padding: 12px 14px 12px 18px; }
   .pack-card-footer { flex-wrap: wrap; }
-  .pack-transfer-body { grid-template-columns: minmax(0, 1fr); }
+  .pack-transfer-body .pack-product-actions { grid-template-columns: minmax(0, 1fr); }
   .lan-pin-entry-row { flex-wrap: wrap; }
   .pack-import-row { flex-wrap: wrap; }
   .pack-tool-top, .pack-tool-title { gap: 4px; }

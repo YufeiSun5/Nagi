@@ -1628,6 +1628,8 @@ button.danger-button:hover:not(:disabled) {
 /* ── Seat Browser Window Shell (Exact 90px Total Height) ────────────────── */
 
 .browser-shell {
+  position: relative;
+  overflow: hidden;
   height: var(--browser-top);
   background: var(--shell-bg);
 }
@@ -1966,6 +1968,10 @@ button.danger-button:hover:not(:disabled) {
 
 /* Full-Perimeter Liquid Flame Ribbon on AI-automated tab ONLY (no interior tint) */
 .tab-ai-flame {
+  contain: strict;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--control-fade) ease-in-out, visibility 0s var(--control-fade);
   position: absolute;
   inset: -1px;
   border-radius: inherit;
@@ -1983,24 +1989,10 @@ button.danger-button:hover:not(:disabled) {
   mask-composite: exclude;
 }
 
-.tab-ai-flame-halo {
-  position: absolute;
-  inset: -2px;
-  border-radius: inherit;
-  padding: 2.5px;
-  pointer-events: none;
-  z-index: 3;
-  overflow: visible;
-  filter: blur(4px);
-  opacity: 0.42;
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
+.control-lighting[data-lit="true"] + .browser-shell .tab-ai-flame {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 100ms ease-out;
 }
 
 .flame-orb {
@@ -2012,8 +2004,10 @@ button.danger-button:hover:not(:disabled) {
   offset-rotate: 0deg;
   offset-anchor: center;
   animation: nagi-tab-flame-orbit 3s linear infinite;
-  will-change: offset-distance;
+  animation-play-state: paused;
 }
+
+.control-lighting[data-animating="true"] + .browser-shell .flame-orb { animation-play-state: running; }
 
 .flame-orb.o0 {
   width: 24px; height: 24px;
@@ -4811,14 +4805,30 @@ body:has(.popover-card) {
 }
 
 .pack-installed-group-summary {
-  padding: 10px 15px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 15px;
   color: var(--text-soft);
   font-size: 12px;
   cursor: pointer;
 }
+.pack-installed-group-summary::-webkit-details-marker { display: none; }
+.pack-installed-group-summary::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+details[open] > .pack-installed-group-summary::before { transform: rotate(135deg); }
+.pack-installed-group-summary > strong { color: var(--text); }
+.pack-installed-group .pack-installed-group-summary > strong { color: #7db4ff; }
+:root[data-theme="light"] .pack-installed-group .pack-installed-group-summary > strong { color: #1d4ed8; }
 
 .pack-installed-group-summary .pack-meta-inline {
-  margin-inline-start: 8px;
+  margin-inline-start: auto;
 }
 
 .pack-installed-group[open] > .pack-installed-group-summary {
@@ -5088,53 +5098,23 @@ body:has(.popover-card) {
 
 /* LAN Pack Sharing — Calm Unified Block */
 
-.lan-share {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.lan-controls {
+.pack-transfer[open] > summary { border-bottom: 1px solid var(--hairline); }
+.pack-transfer-body {
   display: grid;
-}
-
-.lan-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  align-items: end;
   gap: 12px;
-  padding: 13px 15px;
+  padding: 14px;
 }
-
-.lan-roles {
-  margin-bottom: 0;
-  width: 186px;
-  flex: none;
-  padding: 3px;
-  border-radius: 8px;
+.pack-transfer-body > .pack-product { display: contents; }
+.pack-transfer-body .pack-product-header { padding: 0; }
+.pack-transfer-body :is(.pack-product-choices, .pack-product-note, .pack-product-actions, .lan-body, .lan-code, [role="status"]) {
+  grid-column: 1 / -1;
+  margin: 0;
 }
-
-.lan-roles .pack-btn {
-  height: 26px;
-  padding: 0 6px;
-  font-size: 12px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-}
-
-.lan-roles .pack-btn[aria-pressed="true"] {
-  background: var(--surface-elevated);
-  color: var(--text);
-  font-weight: 580;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.14);
-}
-
-:root[data-theme="light"] .lan-roles .pack-btn[aria-pressed="true"] {
-  background: #ffffff;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.1);
-}
+.pack-transfer-body :is(.pack-product-actions, .pack-product-note, .lan-body) { padding: 0; }
+.pack-transfer-body .lan-code { flex-wrap: wrap; }
+.lan-code-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 
 .lan-body {
   display: grid;
@@ -5143,7 +5123,6 @@ body:has(.popover-card) {
   border-top: 1px solid var(--hairline);
 }
 
-.lan-field-row,
 .lan-pin-entry-row {
   display: flex;
   align-items: flex-end;
@@ -5273,7 +5252,6 @@ body:has(.popover-card) {
 }
 
 /* Product pack selection and merge review use the same surfaces as Settings. */
-.pack-product-section { display: grid; gap: 8px; }
 .pack-product { display: grid; }
 .pack-product-header {
   display: grid;
@@ -5370,8 +5348,7 @@ body:has(.popover-card) {
 .pack-note-load-issue { padding: 0 15px; }
 
 @media (max-width: 420px) {
-  .lan-header { flex-wrap: wrap; }
-  .lan-field-row, .lan-pin-entry-row { flex-wrap: wrap; }
+  .lan-pin-entry-row { flex-wrap: wrap; }
   .pack-import-row { flex-wrap: wrap; }
   .pack-tool-top, .pack-tool-title { gap: 4px; }
   .dialog .pack-rule-select { width: 96px; padding-inline: 6px 20px; }

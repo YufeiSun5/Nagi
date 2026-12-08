@@ -1745,6 +1745,19 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
   const [downloads, setDownloads] = useState<DownloadInfo[]>([])
   const takeoverBtnRef = useRef<HTMLButtonElement>(null)
   const tabStripRef = useRef<HTMLDivElement>(null)
+  const pageGeneration = useRef(0)
+  useEffect(() => {
+    setCopied(false)
+    setCapturing(false)
+    setCapturedOk(false)
+    setDismissedBlank(false)
+    return () => { pageGeneration.current++ }
+  }, [page.page_id])
+  const automationPage = slot.automation_active ? slot.automation_page_id : undefined
+  const [lastAutomationPage, setLastAutomationPage] = useState(automationPage)
+  useEffect(() => {
+    if (automationPage) setLastAutomationPage(automationPage)
+  }, [automationPage])
   const isBlank = !page.url || page.url === 'about:blank'
   const activeEditing = editing !== undefined ? editing : (active && isBlank && !dismissedBlank ? '' : undefined)
   useEffect(() => {
@@ -1783,8 +1796,9 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
     ? Math.min(99, Math.round((activeReceived / activeTotal) * 100)) : null
   const browserAction = (action: BrowserAction) => run(() => window.nagi.browserAction(slot.slot_id, page.page_id, action))
   const contextMenu = () => run(async () => {
+    const generation = pageGeneration.current
     const address = await window.nagi.addressMenu(slot.slot_id, page.page_id)
-    if (address === null) return
+    if (address === null || pageGeneration.current !== generation) return
     if (active) setEditing(address)
     else onTakeover(address, rectOf(takeoverBtnRef.current))
   })
@@ -1850,16 +1864,11 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
                 onCloseTab(item.page_id)
               }
             }}>
-            {aiActive && <>
-              <span className="tab-ai-flame-halo" aria-hidden="true">
-                <span className="flame-orb o5" /><span className="flame-orb o4" /><span className="flame-orb o3" />
-                <span className="flame-orb o2" /><span className="flame-orb o1" /><span className="flame-orb o0" />
-              </span>
+            {(automationPage ?? lastAutomationPage) === item.page_id &&
               <span className="tab-ai-flame" aria-hidden="true">
                 <span className="flame-orb o5" /><span className="flame-orb o4" /><span className="flame-orb o3" />
                 <span className="flame-orb o2" /><span className="flame-orb o1" /><span className="flame-orb o0" />
-              </span>
-            </>}
+              </span>}
             <button type="button" className="tab-label" aria-pressed={selected} disabled={!item.ready}
               title={aiActive ? `${title}（AI 自动化中）` : title} onClick={() => onChoose(item.page_id)}>
               {item.favicon ? <img className="tab-favicon" src={item.favicon} alt="" draggable={false} /> : <Icon name="globe" />}
@@ -1899,7 +1908,7 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
           setEditing()
         })
       }}>
-        <input aria-label="修改网址" type="text" name="address" defaultValue={activeEditing}
+        <input key={page.page_id} aria-label="修改网址" type="text" name="address" defaultValue={activeEditing}
           placeholder="输入网址并按回车访问，如 github.com" autoFocus required
           onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); cancelEditing() } }} />
         <button className="bare address-go" type="submit">前往</button>
@@ -1922,12 +1931,18 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
           disabled={!page.ready || capturing}
           onClick={() => {
             setCapturing(true)
-            void onScreenshot().then(() => setCapturedOk(true)).finally(() => setCapturing(false))
+            const generation = pageGeneration.current
+            void onScreenshot().then(() => {
+              if (pageGeneration.current === generation) setCapturedOk(true)
+            }, () => {}).finally(() => {
+              if (pageGeneration.current === generation) setCapturing(false)
+            })
           }}><Icon name={capturedOk ? 'check' : 'camera'} /></button>}
         <button className="icon-button" aria-label={copied ? '已复制网址' : '复制网址'} title={copied ? '已复制' : '复制网址'}
           disabled={!page.url || page.url === 'about:blank'} onClick={() => run(async () => {
+            const generation = pageGeneration.current
             await window.nagi.copyAddress(slot.slot_id, page.page_id)
-            setCopied(true)
+            if (pageGeneration.current === generation) setCopied(true)
           })}><Icon name={copied ? 'check' : 'copy'} /></button>
       </div>}
       {active && slot.personal && <div className="toolbar-ext-group" role="group" aria-label="扩展工具栏">
@@ -2728,7 +2743,7 @@ function App() {
     <div ref={surface} className={active ? 'browser-body page-surface visible' : 'browser-body page-surface'} />
     {slot && page && (seatContext || active) ? <>
       <ControlLighting key={slot.slot_id} busy={Boolean(slot.automation_active)} />
-      <BrowserToolbar key={page.page_id} slot={slot} page={page} active={active}
+      <BrowserToolbar key={'toolbar-' + slot.slot_id} slot={slot} page={page} active={active}
         actualSize={actualSize} onToggleSize={() => setActualSize((previous) => !previous)}
         editing={active && editing?.pageId === page.page_id ? editing.address : undefined}
         setEditing={(address) => setEditing(address !== undefined ? { pageId: page.page_id, address } : undefined)}

@@ -191,6 +191,15 @@ export async function startFixture() {
       return send(data, 200, file.endsWith('.css') ? 'text/css' : file.endsWith('.ttf') ? 'font/ttf' : 'text/javascript')
     }
     switch (url.pathname) {
+      case '/tab-paint-a':
+      case '/tab-paint-b': {
+        const first = url.pathname.endsWith('-a')
+        return send(`<!doctype html><title>Tab ${first ? 'A' : 'B'}</title>
+          <style>body{background:${first ? '#547896' : '#91643d'}} section{position:fixed;bottom:12px}</style>
+          <section><a target="_blank" href="/tab-paint-b">Open B</a>
+          <button onclick="setTimeout(() => document.querySelector('output').textContent='finished',2500)">Run</button>
+          <output>idle</output></section>`, 200, 'text/html')
+      }
       case '/state-frame-host':
         return send(`<!doctype html><meta charset="utf-8"><button id="replace-frame">Replace frame</button>
           <iframe id="dynamic" src="/state-frame-child?generation=1" width="600" height="240"></iframe>

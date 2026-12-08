@@ -18,39 +18,33 @@ export function collectPackProducts(packs: PackSummary[]) {
   return [...groups.values()]
 }
 
-export function PackProductTransfer({ packs, busy, onExport, onShare }: {
+export function PackProductTransfer({ packs, busy, method, onTransfer }: {
   packs: PackSummary[]
   busy: boolean
-  onExport(productId: string, packIds: string[]): void
-  onShare(productId: string, packIds: string[]): void
+  method: 'export' | 'send' | 'receive'
+  onTransfer(productId: string, packIds: string[], action: 'export' | 'send'): void
 }) {
   const { t } = useI18n()
-  const id = useId()
   const [productId, setProductId] = useState('')
   const [selections, setSelections] = useState(new Map<string, string[]>())
+  if (method === 'receive') return null
   const products = collectPackProducts(packs)
   const active = products.find(group => group.product.id === productId) ?? products[0]
-  if (!active) return null
+  if (!active) return <p className="lan-empty-hint">{t.lanNeedImport}</p>
   const { product } = active
   const chosen = selections.get(product.id) ?? []
   const selected = active.packs.filter(pack => chosen.includes(pack.id)).map(pack => pack.id)
   const allSelected = selected.length === active.packs.length
   const setSelected = (packIds: string[]) => setSelections(previous => new Map(previous).set(product.id, packIds))
 
-  return <section className="pack-product-section" aria-labelledby={id}>
-    <div className="pref-heading"><span id={id}>{t.packProducts}</span></div>
-    <div className="pref-group pack-product">
+  return <div className="pack-product">
       <div className="pack-product-header">
-        {products.length > 1 && <label className="lan-field">
+        <label className="lan-field">
           <span className="lan-field-label">{t.packProductLabel}</span>
-          <select value={product.id} disabled={busy} onChange={event => setProductId(event.target.value)}>
+          <select aria-label={t.packProductLabel} value={product.id} disabled={busy} onChange={event => setProductId(event.target.value)}>
             {products.map(group => <option key={group.product.id} value={group.product.id}>{group.product.name}</option>)}
           </select>
-        </label>}
-        <div className="pref-info">
-          <strong>{product.name}</strong>
-          {product.description && <span>{product.description}</span>}
-        </div>
+        </label>
       </div>
       <fieldset className="pack-product-choices" disabled={busy}>
         <legend>{t.packProductSelection(selected.length, active.packs.length)}</legend>
@@ -65,18 +59,15 @@ export function PackProductTransfer({ packs, busy, onExport, onShare }: {
           </span>
         </label>)}
       </fieldset>
-      <p className="pack-desc pack-product-note">{t.packExportNoteHint}</p>
+      {method === 'export' && <p className="pack-desc pack-product-note">{t.packExportNoteHint}</p>}
       <div className="pack-product-actions">
         <button type="button" className="text-btn" disabled={busy} onClick={() => {
           setSelected(allSelected ? [] : active.packs.map(pack => pack.id))
         }}>{allSelected ? t.packClearSelection : t.packSelectAll}</button>
-        <button type="button" className="text-btn" disabled={busy || !selected.length}
-          onClick={() => onExport(product.id, selected)}>{t.packExportSelected}</button>
         <button type="button" className="primary compact-primary" disabled={busy || !selected.length}
-          onClick={() => onShare(product.id, selected)}>{t.lanShareSelected}</button>
+          onClick={() => onTransfer(product.id, selected, method)}>{method === 'export' ? t.packExportSelected : t.lanShareSelected}</button>
       </div>
     </div>
-  </section>
 }
 
 export function PackImportReview({ preview, busy, issue, onCancel, onConfirm }: {

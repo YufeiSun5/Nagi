@@ -297,6 +297,58 @@ try {
     }
     assert.equal(front(), foreground)
     mark('隔离应用通过真实窗口交互，前台应用保持不变')
+  } else if (process.argv.includes('--tab-paint')) {
+    await launch()
+    const overview = await app.browserWindow(manager)
+    await overview.evaluate(win => win.showInactive())
+    const seat = await readySlot((await start('Tab paint', 'web', fixture.origin + '/tab-paint-a')).slot_id)
+    const a = target(seat)
+    await click(a, 'a')
+    await eventually(() => manager.evaluate(() => window.nagi.state()),
+      desk => desk.slots.find(s => s.slot_id === a.slot_id)?.pages.some(p => p.title === 'Tab B' && p.ready), 'second page')
+    const opened = app.waitForEvent('window')
+    await manager.evaluate(where => window.nagi.openSeat(where.slot_id, where.page_id, false), a)
+    const view = await opened
+    const host = await app.browserWindow(view)
+    await host.evaluate(win => { win.setContentSize(1000, 715); win.showInactive() })
+    const tabs = view.locator('.tab-label')
+    const toolbar = await view.locator('.browser-shell').elementHandle()
+    const ring = view.locator('.tab-ai-flame')
+    for (const index of [1, 0, 1, 0]) {
+      await tabs.nth(index).click()
+      assert.equal(await tabs.nth(index).getAttribute('aria-pressed'), 'true')
+      assert.ok(await toolbar.evaluate(el => el === document.querySelector('.browser-shell')))
+      await view.locator('.frame-viewport img').waitFor({timeout:12000})
+      const image = PNG.sync.read(await view.screenshot({scale:'css',path:join(evidence, 'seat-tab-' + index + '.png')}))
+      const color = index ? [145,100,61] : [84,120,150]
+      for (const y of [96, 110, 180, 192]) {
+        for (const fraction of [0.25, 0.5, 0.75]) {
+          const actual = rgb(image, Math.floor(image.width * fraction), y)
+          assert.ok(actual.every((channel, i) => Math.abs(channel-color[i]) < 8), JSON.stringify({index,y,actual,color}))
+        }
+      }
+    }
+    const action = call('click_and_observe', {...a,selector:'button',ui:{selector:'output',text:'finished'}})
+    await view.locator('.control-lighting[data-lit="true"] + .browser-shell .tab-ai-flame').waitFor()
+    await tabs.nth(1).click()
+    assert.ok(await ring.evaluate(el => el.closest('.browser-tab').querySelector('.tab-label').textContent === 'Tab A'))
+    assert.ok(await toolbar.evaluate(el => el.isConnected))
+    await view.screenshot({path:join(evidence,'seat-active-other-tab.png')})
+    assert.equal((await action).body.status,'ui_changed')
+    await ring.waitFor({state:'hidden'})
+    await view.locator('.control-lighting .light-top').waitFor({state:'hidden'})
+    await view.getByRole('button',{name:'接管',exact:true}).click()
+    await view.getByRole('dialog',{name:'确认接管'}).getByRole('button',{name:'确认接管',exact:true}).click()
+    for (const index of [0, 1]) {
+      await tabs.nth(index).click()
+      await eventually(() => view.evaluate(() => window.nagi.state()), desk => desk.takeover?.page_id ===
+        desk.slots.find(slot => slot.slot_id === a.slot_id)?.pages[index]?.page_id, 'mounted page')
+      assert.ok(await toolbar.evaluate(el => el.isConnected))
+      assert.equal(await host.evaluate(win => win.contentView.children.find(child => child.webContents !== win.webContents)?.webContents.getTitle()),
+        index ? 'Tab B' : 'Tab A')
+    }
+    await call('stop_slot',{slot_id:a.slot_id})
+    mark('真实席位双页签切换、内容区像素、自动化页签和整窗火焰同步')
   } else if (process.argv.includes('--tab-download')) {
     await launch()
     const confirmTabs = (responses) => app.evaluate(({ dialog }, answers) => {

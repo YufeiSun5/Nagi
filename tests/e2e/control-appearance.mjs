@@ -7,7 +7,8 @@ import { launchDesktopRenderer, desktopFixtureSlot } from './fixtures/desktop-re
 const evidence = resolve('test-results/control-appearance')
 await mkdir(evidence, { recursive: true })
 const first = desktopFixtureSlot(0), second = desktopFixtureSlot(1)
-const snapshot = (busy, controller = 'codex') => ({slots:[{...first, controller, automation_active:busy},second], profiles:[], takeover:null})
+const snapshot = (busy, controller = 'codex') => ({slots:[{...first, controller, automation_active:busy,
+  automation_page_id:busy ? first.pages[0].page_id : undefined},second], profiles:[], takeover:null})
 const manager = await launchDesktopRenderer({state:snapshot(false)})
 let view
 const checks = []
@@ -54,6 +55,7 @@ try {
     await view.page.locator('.seat-mode-label').filter({hasText:/^自动操作$/}).waitFor()
     await rails.first().waitFor()
     await windowRails.first().waitFor()
+    await view.page.locator('.tab-ai-flame').waitFor()
     const cardStyles = await rails.evaluateAll(styleOfRails)
     const windowStyles = await windowRails.evaluateAll(styleOfRails)
     assert.equal(cardStyles.length,1)
@@ -117,6 +119,7 @@ try {
     }, selector)
   }
   await Promise.all([rails.first().waitFor({state:'hidden'}),windowRails.first().waitFor({state:'hidden'})])
+  await view.page.locator('.tab-ai-flame').waitFor({state:'hidden'})
   const elapsed = Date.now() - started
   assert.ok(elapsed >= 2700,String(elapsed))
   await manager.page.screenshot({path:join(evidence,'human-takeover.png')})

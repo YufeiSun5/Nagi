@@ -86,6 +86,7 @@ export class Page {
   private readonly update: () => void
   private readonly remove: () => void
   private surfaceScale = 1
+  private popupMetricsRepair?: Promise<void>
   private viewportMode: 'fixed' | 'adaptive' = 'fixed'
   private fixedScale: number | 'fit' | 'fill' = 'fit'
   private adaptiveZoom = 1
@@ -1230,9 +1231,20 @@ export class Page {
 
   async verifiedViewport() {
     await this.listening
-    const geometry = await this.evaluate<{ width: number; height: number; dpr: number; scale: number }>(`({
+    const measure = () => this.evaluate<{ width: number; height: number; dpr: number; scale: number }>(`({
       width: innerWidth, height: innerHeight, dpr: devicePixelRatio, scale: visualViewport.scale
     })`)
+    let geometry = await measure()
+    // A parked Windows popup can inherit monitor DPI on its first navigation.
+    if (process.platform === 'win32' && this.openerId && !this.lastArea && !this.nativeViewport &&
+      Math.abs(geometry.dpr - 1) > 1e-6) {
+      this.popupMetricsRepair ??= (async () => {
+        await this.command('Emulation.clearDeviceMetricsOverride')
+        if (!this.nativeViewport && !(this.lastArea && this.viewportMode === 'adaptive')) await this.applyMetrics()
+      })().finally(() => { this.popupMetricsRepair = undefined })
+      await this.popupMetricsRepair
+      geometry = await measure()
+    }
     const expected = this.effectiveViewport()
     if (!this.nativeViewport && (geometry.width !== expected.width || geometry.height !== expected.height ||
       Math.abs(geometry.dpr - 1) > 1e-6 || geometry.scale !== 1)) {

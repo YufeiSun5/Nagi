@@ -52,13 +52,18 @@ async function launch(name) {
   await page.getByRole('button',{name:'设置',exact:true}).evaluate(button => button.click())
   const settings = page.getByRole('dialog',{name:'设置'})
   await settings.getByRole('button',{name:'能力包',exact:true}).click()
-  const lan = settings.getByRole('region',{name:'局域网分享'})
-  await lan.waitFor()
+  const lan = settings.locator('.pack-transfer')
+  if (name === 'sender') {
+    await settings.locator('[data-pack-product="kf36"] summary').waitFor()
+    await settings.screenshot({path:join(evidence,'pack-settings-collapsed.png')})
+  }
+  await lan.locator('summary').click()
+  await settings.locator('[data-pack-product="kf36"] summary').click()
   return {app,page,settings,lan,data}
 }
 const toolCard = (host,pack) => host.settings.locator('.pack-card').filter({hasText:pack.name})
 async function note(host,pack,value) {
-  await toolCard(host,pack).getByRole('button',{name:/浏览/u}).click()
+  await toolCard(host,pack).getByRole('button',{name:/查看工具/u}).click()
   await host.settings.getByRole('button',{name:'编辑 '+pack.tool+' 的注释名'}).click()
   const editor = host.page.getByRole('dialog',{name:'编辑注释名'})
   await editor.getByRole('textbox',{name:'注释名'}).fill(value)
@@ -110,22 +115,25 @@ try {
     await note(r,alpha,local)
   })
   await step('LAN 旧单包可直接发送与安装',async () => {
-    await r.lan.getByRole('button',{name:'接收方'}).click()
-    await s.lan.getByRole('button',{name:'分享方'}).click()
-    await s.lan.getByLabel('分享的能力包').selectOption(legacy.id)
-    await s.lan.getByRole('button',{name:'开始分享'}).click()
+    await r.lan.getByLabel('分享方式').selectOption('receive')
+    await s.lan.getByLabel('分享方式').selectOption('send')
+    await s.lan.getByLabel('产品',{exact:true}).selectOption(legacy.id)
+    await s.lan.getByRole('checkbox').check()
+    await s.lan.getByRole('button',{name:'分享所选能力包'}).click()
     await chooseOffer(r,legacy.name)
     await pin(s,r)
     await r.lan.getByRole('button',{name:'接收并安装'}).click()
     await r.lan.getByText('已安装 Legacy Fixture v1.0.0。').waitFor()
     assert.ok(await installed(r,legacy.id))
-    await s.lan.getByRole('button',{name:'关闭',exact:true}).click()
+    await s.lan.getByRole('button',{name:'停止分享',exact:true}).click()
   })
-  const products = s.settings.getByRole('region',{name:'按产品分享与导出'})
+  const products = s.lan
+  await products.getByLabel('分享方式').selectOption('export')
   await step('按产品全选导出归档',async () => {
     await products.getByRole('combobox',{name:'产品'}).selectOption('kf36')
     await products.getByRole('button',{name:'全选',exact:true}).click()
     assert.equal(await products.getByRole('checkbox',{checked:true}).count(),2)
+    await products.screenshot({path:join(evidence,'pack-transfer.png')})
     await s.app.evaluate(({dialog},path) => { dialog.showSaveDialog=async () => ({canceled:false,filePath:path}) },archive)
     await products.getByRole('button',{name:'导出所选'}).click()
     const notice = s.lan.locator('.lan-notice-msg,.lan-status-msg')
@@ -134,6 +142,7 @@ try {
     assert.ok((await stat(archive)).size > 0)
   })
   await step('LAN 产品预览确认合并，注释补空不覆盖',async () => {
+    await products.getByLabel('分享方式').selectOption('send')
     await products.getByRole('button',{name:'分享所选能力包'}).click()
     await chooseOffer(r,'KingFusion 3.6')
     await pin(s,r)
@@ -148,7 +157,7 @@ try {
     await review.waitFor({state:'hidden'})
     assert.ok(await installed(r,beta.id))
     assert.deepEqual(await r.page.evaluate(() => window.nagi.toolNotes()),{[alpha.tool]:local,[beta.tool]:beta.note})
-    await s.lan.getByRole('button',{name:'关闭',exact:true}).click()
+    await s.lan.getByRole('button',{name:'停止分享',exact:true}).click()
   })
   await step('本地归档预览可取消',async () => {
     await r.app.evaluate(({dialog},path) => { dialog.showOpenDialog=async () => ({canceled:false,filePaths:[path]}) },archive)
@@ -180,4 +189,3 @@ try {
   await mkdir(evidence,{recursive:true})
   await writeFile(join(evidence,'checks.json'),JSON.stringify({scope:'Isolated Windows Electron',version,checks},null,2)+'\n')
 }
-

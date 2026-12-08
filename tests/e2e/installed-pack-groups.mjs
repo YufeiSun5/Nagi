@@ -4,6 +4,7 @@ import { launchDesktopRenderer } from './fixtures/desktop-renderer.mjs'
 
 const tool = 'kf36_fixture_probe'
 const allow = {mode:'allow'}
+const tools = name => ({tools:[name],toolPolicies:[{name,rule:allow,defaultRule:allow,customized:false}]})
 const makePack = (id,name,platform,options = {}) => ({
   id,name,platform,kind:'site',description:'',version:'1.0.0',status:'ready',enabled:true,tools:[],toolPolicies:[],
   disabledGenericTools:[],urlMatchers:[],source:'local-file',directory:'fixture',...options
@@ -13,13 +14,13 @@ const kfWorkbench = makePack('kf36','KF 开发中心','kf36',{
 })
 const kfRuntime = makePack('kf36-runtime','KF 正式运行','kf36',{status:'disabled',enabled:false})
 const packs = [
-  makePack('wos45','WOS 工具','wos45'),
+  makePack('wos45','WOS 工具','wos45',tools('wos_probe')),
   makePack('fixture-app','自定义产品',null),
   makePack('kf36-legacy','Legacy KF archive',null),
   kfWorkbench,kfRuntime,
   makePack('kf36-frontend','KF 前端控件','kf36'),
   makePack('kf36-permissions','KF 权限', 'kf36-permissions',{status:'unavailable',error:'fixture unavailable'}),
-  makePack('core','Base tools',null,{kind:'core',source:'builtin'})
+  makePack('core','Base tools',null,{kind:'core',source:'builtin',...tools('core_probe')})
 ]
 const rendererDirectory = process.argv.includes('--renderer-out') ? fileURLToPath(new URL('../../out/renderer/',import.meta.url)) : undefined
 const {app,page,close} = await launchDesktopRenderer({rendererDirectory,replies:{
@@ -49,8 +50,20 @@ try {
   assert.equal(await heading('kf36').locator('strong').textContent(),'KingFusion 3.6')
   assert.equal(await heading('wos').locator('strong').textContent(),'WOS 4.5')
 
+  assert.equal(await groups.locator('summary + ul:visible').count(),0)
+  for (const id of ['core','wos','kf36']) {
+    await heading(id).click()
+    const card = group(id).locator('.pack-card').first()
+    await card.getByRole('button',{name:/查看工具/u}).click()
+    assert.equal(await card.locator('.pack-rule-select').inputValue(),'allow')
+    await card.getByRole('button',{name:'收起工具'}).click()
+    await card.locator('.pack-rule-select').waitFor({state:'hidden'})
+    await heading(id).click()
+  }
+  await heading('wos').click()
+  await heading('kf36').click()
   const detail = group('kf36').locator('.pack-card').filter({hasText:'KF 开发中心'})
-  await detail.getByRole('button',{name:/浏览/u}).click()
+  await detail.getByRole('button',{name:/查看工具/u}).click()
   await detail.locator('.pack-tool-name').filter({hasText:tool}).waitFor()
   await heading('kf36').focus()
   await page.keyboard.press('Space')

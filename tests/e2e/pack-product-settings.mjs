@@ -33,16 +33,20 @@ try {
   await page.getByRole('button',{name:'设置',exact:true}).click()
   const settings = page.getByRole('dialog',{name:'设置'})
   await settings.getByRole('button',{name:'能力包',exact:true}).click()
-  const products = settings.getByRole('region',{name:'按产品分享与导出'})
+  const products = settings.locator('.pack-transfer')
+  assert.equal(await products.evaluate(el => el.open),false)
+  await products.locator('summary').click()
   const checks = products.getByRole('checkbox')
   await checks.last().waitFor()
   assert.equal(await checks.count(),3)
   await checks.nth(0).check()
   await products.getByRole('button',{name:'导出所选'}).click()
+  await products.getByLabel('分享方式').selectOption('send')
   await checks.nth(1).check()
   await setReply('lan-share',{role:'sender',count:0,offers:[],code:'1234',packId:'kf36',productPackIds:[packs[0].id,packs[1].id]})
   await products.getByRole('button',{name:'分享所选能力包'}).click()
   await page.getByText('1234',{exact:true}).waitFor()
+  await products.getByLabel('分享方式').selectOption('export')
   await products.getByRole('button',{name:'全选',exact:true}).click()
   await products.getByRole('button',{name:'导出所选'}).click()
   await products.getByRole('combobox',{name:'产品'}).selectOption('wos')
@@ -55,7 +59,8 @@ try {
   assert.deepEqual((await calls()).find(item => item.name === 'share-product')?.args,
     ['kf36',['kf36','kf36-runtime']])
 
-  const browse = settings.locator('.pack-card').filter({hasText:'Runtime KF'}).getByRole('button',{name:/浏览/u})
+  await settings.locator('[data-pack-product="kf36"] summary').click()
+  const browse = settings.locator('.pack-card').filter({hasText:'Runtime KF'}).getByRole('button',{name:/查看工具/u})
   await browse.click()
   const search = settings.getByRole('searchbox')
   await search.fill('运行探针')
@@ -104,4 +109,3 @@ try {
 } finally {
   await close()
 }
-

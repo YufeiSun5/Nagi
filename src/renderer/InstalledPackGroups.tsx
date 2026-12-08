@@ -29,7 +29,7 @@ export function InstalledPackGroups({packs, renderPack}: {
   }
   const priority = (id: string) => groupPriority.includes(id) ? groupPriority.indexOf(id) : groupPriority.length
   return <>{[...groups].sort(([a],[b]) => priority(a) - priority(b)).map(([id,group]) =>
-    <details key={id} className="pack-installed-group" data-pack-product={id} open>
+    <details key={id} className="pack-installed-group" data-pack-product={id}>
       <summary className="pack-installed-group-summary">
         <strong>{group.name}</strong>
         <span className="pack-meta-inline">{t.packProductCount(group.packs.length)}</span>

@@ -611,12 +611,7 @@ async function run() {
     overviewOnly(host)
     const id = z.uuid().parse(rawId)
     const code = z.string().regex(/^\d{4}$/).parse(rawCode)
-    const offer = lan.state().offers.find(item => item.id === id)
-    if (!offer) throw new Error('该分享方已离线。')
-    const picked = await dialog.showSaveDialog(window, { title: '保存收到的能力包',
-      defaultPath: packArchiveFilename(offer.packId, offer.version), filters: [{ name: 'Nagi 能力包', extensions: ['nagi-pack'] }] })
-    if (picked.canceled || !picked.filePath) return null
-    return lan.receive(id, code, picked.filePath)
+    return lan.receive(id, code)
   })
   handle('reload-capability-packs', (host) => {
     if (host !== window) throw new Error('请从静航设置打开能力包。')

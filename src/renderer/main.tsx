@@ -655,7 +655,7 @@ function WorkflowSettings() {
       })}</ul>}
     </div>
 
-    {packState && <LanPackSharing packs={packState.packs} />}
+    {packState && <LanPackSharing packs={packState.packs} onInstalled={() => setRefresh(v => v + 1)} />}
     {!!packState?.transports.length && <>
       <div className="pref-heading" style={{ marginTop: 14 }}><span>联机共享与包源</span>
       </div>

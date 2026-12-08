@@ -383,7 +383,14 @@ export class PackRegistry {
     return this.reload()
   }
 
-  async importPackArchive(archivePath: string): Promise<PackSummary> {
+  importPackArchive(archivePath: string, expected?: Pick<PackManifest, 'id' | 'version' | 'name'>, signal?: AbortSignal): Promise<PackSummary> {
+    const next = this.reloadQueue.then(() => this.installArchive(archivePath, expected, signal))
+    this.reloadQueue = next.then(() => {}, () => {})
+    return next
+  }
+
+  private async installArchive(archivePath: string, expected?: Pick<PackManifest, 'id' | 'version' | 'name'>, signal?: AbortSignal): Promise<PackSummary> {
+    signal?.throwIfAborted()
     await mkdir(this.rootDirectory, { recursive: true, mode: 0o700 })
     // 在 packs/ 同级建临时目录解压，彻底避免跨文件系统 rename 触发 EXDEV。
     const stage = await mkdtemp(join(this.rootDirectory, '.import-'))
@@ -393,21 +400,52 @@ export class PackRegistry {
       } catch {
         throw new Error('无法解压能力包，请确认选择的是有效的 .nagi-pack 归档文件。')
       }
+      if (expected) {
+        const entries = await readdir(stage, { recursive: true, withFileTypes: true })
+        if (entries.some(entry => !entry.isFile() && !entry.isDirectory())) {
+          throw new Error('局域网能力包只能包含普通文件和目录。')
+        }
+      }
       const manifest = await verifyPackDirectory(stage)
+      if (manifest.id === 'core') throw new Error('无法替换预装的基础能力包。')
+      if (expected && (manifest.id !== expected.id || manifest.version !== expected.version || manifest.name !== expected.name)) {
+        throw new Error('收到的能力包与所选分享不一致。')
+      }
       const targetParent = join(this.rootDirectory, manifest.id)
       const targetDir = join(targetParent, manifest.version)
       await mkdir(targetParent, { recursive: true, mode: 0o700 })
-      const stagingInstall = join(targetParent, `.${manifest.version}.${randomUUID()}.stage`)
-      await rename(stage, stagingInstall)
-      await rm(targetDir, { recursive: true, force: true })
-      await rename(stagingInstall, targetDir)
-      this.state.activeVersion[manifest.id] = manifest.version
-      this.state.disabled = this.state.disabled.filter((id) => id !== manifest.id)
-      await this.saveState()
-      await this.reload()
-      const summary = this.list().find((item) => item.id === manifest.id)
-      if (!summary) throw new Error('能力包已解压但未能出现在列表中。')
-      return summary
+      signal?.throwIfAborted()
+      const backup = join(targetParent, '.' + randomUUID() + '.backup')
+      let backedUp = false
+      try {
+        await rename(targetDir, backup)
+        backedUp = true
+      } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e }
+      const previous = this.state.activeVersion[manifest.id]
+      const wasDisabled = this.state.disabled.includes(manifest.id)
+      let placed = false
+      try {
+        await rename(stage, targetDir)
+        placed = true
+        this.state.activeVersion[manifest.id] = manifest.version
+        this.state.disabled = this.state.disabled.filter(id => id !== manifest.id)
+        const summary = (await this.loadInstalledPacks()).find(item => item.id === manifest.id)
+        if (!summary) throw new Error('能力包未出现在列表中。')
+        if (expected && (summary.status !== 'ready' || summary.version !== expected.version)) {
+          throw new Error(summary.error ?? '收到的能力包未能加载。')
+        }
+        await this.saveState()
+        if (backedUp) await rm(backup, { recursive: true, force: true }).catch(() => {})
+        return summary
+      } catch (e) {
+        if (placed) await rm(targetDir, { recursive: true, force: true })
+        if (backedUp) await rename(backup, targetDir)
+        if (previous === undefined) delete this.state.activeVersion[manifest.id]
+        else this.state.activeVersion[manifest.id] = previous
+        if (wasDisabled && !this.state.disabled.includes(manifest.id)) this.state.disabled.push(manifest.id)
+        await this.loadInstalledPacks()
+        throw e
+      }
     } finally {
       await rm(stage, { recursive: true, force: true }).catch(() => undefined)
     }

@@ -77,6 +77,8 @@ test('PackRegistry supports .nagi-pack roundtrip, SHA-256 rollback, read_request
     try {
       const registry2 = new PackRegistry(dataDir2)
       await registry2.initialize()
+      await assert.rejects(registry2.importPackArchive(archive.path, { id: 'other', version: '1.0.0', name: 'Other' }), /所选分享不一致/)
+      assert.equal(registry2.list().some(p => p.id === 'wos45'), false)
       const imported = await registry2.importPackArchive(archive.path)
       assert.equal(imported.id, 'wos45')
       assert.equal(imported.status, 'ready')

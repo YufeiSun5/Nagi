@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { LanRole, LanShareState, PackSummary } from '../packs/types'
 
-export function LanPackSharing({ packs }: { packs: PackSummary[] }) {
+export function LanPackSharing({ packs, onInstalled }: { packs: PackSummary[]; onInstalled(): void }) {
   const [state, setState] = useState<LanShareState>()
   const [draftSender, setDraftSender] = useState(false)
   const [pack, setPack] = useState('')
@@ -43,10 +43,9 @@ export function LanPackSharing({ packs }: { packs: PackSummary[] }) {
     setBusy(true); setNotice('')
     try {
       const result = await window.nagi.receiveLanPack(selectedPeer, pin)
-      if (result?.saved) {
-        setPin('')
-        setNotice(result.counted ? '能力包已保存，可从「导入能力包」安装。' : '能力包已保存，分享方未确认计数。')
-      }
+      setPin('')
+      setNotice(`已安装 ${result.pack.name} v${result.pack.version}。` + (result.counted ? '' : '分享方未确认计数。'))
+      onInstalled()
     } catch (e) { setNotice((e as Error).message.replace(/^.*?Error: /, '')) }
     finally { setBusy(false) }
   }
@@ -75,7 +74,7 @@ export function LanPackSharing({ packs }: { packs: PackSummary[] }) {
           {offers.map(p => <option key={p.id} value={p.id}>{p.name} · {p.version} · {p.address}</option>)}</select></label>
         <label>分享方的四位验证码<input inputMode="numeric" autoComplete="off" maxLength={4} value={pin}
           onChange={e => setPin(e.target.value.replace(/\D/g, ''))} /></label>
-        <button type="button" className="pack-btn" disabled={busy || pin.length !== 4} onClick={() => void receive()}>接收并保存</button>
+        <button type="button" className="pack-btn" disabled={busy || pin.length !== 4} onClick={() => void receive()}>接收并安装</button>
       </> : <p role="status">正在扫描同一局域网中的分享方…</p>)}
       {(notice || state?.error) && <p role="status">{notice || state?.error}</p>}
     </div>

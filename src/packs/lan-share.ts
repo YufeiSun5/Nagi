@@ -238,7 +238,7 @@ export class LanPackShare {
     this.interval = setInterval(announce, 1500)
   }
 
-  async receive(id: string, code: string, destination: string) {
+  async receive(id: string, code: string) {
     const peer = this.peers.get(id)
     if (this.role !== 'receiver' || !peer || Date.now() - peer.seen > 8000) throw new Error('分享已结束，请重新选择。')
     if (this.receiving) throw new Error('正在接收另一个能力包。')
@@ -257,7 +257,7 @@ export class LanPackShare {
       req.end()
     })
     this.receiving = true
-    const tmp = destination + '.' + randomUUID() + '.tmp'
+    const tmp = join(this.directory, '.lan-receive-' + randomUUID() + '.nagi-pack')
     try {
       const response = await send().catch(() => { throw new Error('配对失败，请核对分享方当前的四位验证码和网络连接。') })
       const receipt = z.uuid().safeParse(response.headers['x-nagi-receipt'])
@@ -266,15 +266,15 @@ export class LanPackShare {
       if (data.length !== peer.bytes || createHash('sha256').update(data).digest('hex') !== peer.sha256) throw new Error('能力包完整性校验失败。')
       await writeFile(tmp, data, { flag: 'wx', mode: 0o600 })
       signal.throwIfAborted()
-      await rename(tmp, destination)
+      const pack = await this.registry.importPackArchive(tmp, { id: peer.packId, version: peer.version, name: peer.name }, signal)
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           const ack = await send(receipt.data)
           ack.resume()
-          if (ack.statusCode === 204) return { saved: true, counted: true }
+          if (ack.statusCode === 204) return { pack, counted: true }
         } catch { /* retry the same receipt without counting twice */ }
       }
-      return { saved: true, counted: false }
+      return { pack, counted: false }
     } finally {
       this.receiving = false
       await rm(tmp, { force: true }).catch(() => {})

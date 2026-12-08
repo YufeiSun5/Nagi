@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron } from 'playwright'
 
 const root = await mkdtemp(join(tmpdir(), 'nagi-windows-sharing-'))
-const executablePath = process.env.NAGI_TEST_EXECUTABLE
 const apps = []
 
 async function instance(name) {
+  const executablePath = (name === 'sender' && process.env.NAGI_TEST_SENDER_EXECUTABLE) || process.env.NAGI_TEST_EXECUTABLE
   const env = { ...process.env, NAGI_DATA_DIR: join(root, name), NAGI_MCP_PORT: '0' }
   delete env.NAGI_WOS_LOGIN_CONFIG
   const app = await _electron.launch({ executablePath, args: [...(executablePath ? [] : [resolve('.')]), '--show-inactive'], env })
@@ -54,22 +54,38 @@ try {
   const pin = await send.locator('.lan-code strong').innerText()
   assert.match(pin, /^\d{4}$/)
   await receive.getByLabel('已发现的分享').waitFor()
-  const destination = join(root, 'received.nagi-pack')
-  await receiver.app.evaluate(({ dialog }, filePath) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath }) }, destination)
+  const installed = join(root, 'receiver', 'packs', 'lan-example', '1.0.0', 'manifest.json')
+  const counter = join(root, 'sender', 'lan-share-count.json')
+  await receiver.app.evaluate(({ dialog }) => {
+    dialog.showSaveDialog = dialog.showOpenDialog = async () => { throw Error('Unexpected file dialog') }
+  })
   await receive.getByRole('textbox').fill(pin === '0000' ? '0001' : '0000')
-  await receive.getByRole('button', { name: '接收并保存' }).click()
+  await receive.getByRole('button', { name: '接收并安装' }).click()
   await receive.getByText(/配对失败/).waitFor()
-  await assert.rejects(readFile(destination), { code: 'ENOENT' })
+  await assert.rejects(readFile(installed), { code: 'ENOENT' })
+  await assert.rejects(readFile(counter), { code: 'ENOENT' })
   await receive.getByRole('textbox').fill(pin)
-  await receive.getByRole('button', { name: '接收并保存' }).click()
-  await receive.getByText(/能力包已保存，可从/).waitFor()
-  assert.equal(await readFile(join(root, 'sender', 'lan-share-count.json'), 'utf8'), '1')
-  await receiver.app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }) }, destination)
-  await receiver.page.evaluate(() => window.nagi.importCapabilityPack())
-  assert.ok(await receiver.page.evaluate(async () => (await window.nagi.capabilityPacks()).packs.some(p => p.id === 'lan-example' && p.status !== 'unavailable')))
+  await receive.getByRole('button', { name: '接收并安装' }).click()
+  await receive.getByText('已安装 LAN test fixture v1.0.0。').waitFor()
+  await receiver.page.locator('.pack-list').getByText('LAN test fixture', { exact: true }).waitFor()
+  assert.equal(await readFile(counter, 'utf8'), '1')
+  const originalManifest = await readFile(installed, 'utf8')
+  assert.ok(await receiver.page.evaluate(async () => (await window.nagi.capabilityPacks()).packs.some(p => p.id === 'lan-example' && p.status === 'ready')))
   await send.getByRole('button', { name: '关闭', exact: true }).click()
   await receive.getByText(/正在扫描/).waitFor()
-  console.log('PASS multicast discovery, wrong and correct PIN, single count, package import and peer expiry')
+  // Same-version installation must restore the working copy if the replacement cannot load.
+  await writeFile(join(pack, 'manifest.json'), JSON.stringify({ ...JSON.parse(originalManifest), entry: 'missing.mjs' }))
+  await send.getByRole('button', { name: '分享方' }).click()
+  await send.getByRole('button', { name: '开始分享' }).click()
+  await receive.getByLabel('已发现的分享').waitFor()
+  await receive.getByRole('textbox').fill(await send.locator('.lan-code strong').innerText())
+  await receive.getByRole('button', { name: '接收并安装' }).click()
+  await receive.getByRole('status').filter({ hasText: /missing\.mjs/ }).waitFor()
+  assert.equal(await readFile(installed, 'utf8'), originalManifest)
+  assert.equal(await readFile(counter, 'utf8'), '1')
+  assert.ok(!(await readdir(join(root, 'receiver'))).some(name => name.startsWith('.lan-receive-')))
+  await send.getByRole('button', { name: '关闭', exact: true }).click()
+  console.log('PASS direct install, live list refresh, wrong PIN, failed replacement rollback, receipt count and cleanup')
 
   await sender.page.getByRole('button', { name: '关闭设置' }).click()
   await sender.page.getByRole('button', { name: '最小化窗口' }).click()

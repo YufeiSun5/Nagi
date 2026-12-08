@@ -121,7 +121,7 @@ export interface Desktop {
   installUpdate(version: string): Promise<void>
   subscribeUpdate(listener: (state: UpdateState) => void): () => void
   setLanShare(role: LanRole, packId?: string): Promise<LanShareState>
-  receiveLanPack(offerId: string, code: string): Promise<{ saved: boolean; counted: boolean } | null>
+  receiveLanPack(offerId: string, code: string): Promise<{ pack: PackSummary; counted: boolean }>
   reloadCapabilityPacks(): Promise<PackSummary[]>
   toggleCapabilityPack(id: string, enabled: boolean): Promise<PackSummary[]>
   setCapabilityToolRule(toolName: string, rule: ToolDisableRule | null): Promise<PackSummary[]>

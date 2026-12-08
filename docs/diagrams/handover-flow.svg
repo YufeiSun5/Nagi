@@ -74,7 +74,7 @@
     <text x="594" y="140" class="font-sans card-title">Same-Page Takeover</text>
     <text x="594" y="162" class="font-sans card-body">WriteGate drains in-flight ops</text>
     <text x="594" y="179" class="font-sans card-body">and reparents the exact view.</text>
-    <text x="594" y="201" class="font-sans card-body">• Handle CAPTCHA / 2FA / login</text>
+    <text x="594" y="201" class="font-sans card-body">• You and AI share the live page</text>
     <text x="594" y="218" class="font-sans card-body">• Unsaved forms &amp; DOM intact</text>
     <rect x="594" y="232" width="160" height="22" rx="6" fill="#ECFDF5" stroke="#6EE7B7" />
     <text x="674" y="247" text-anchor="middle" class="font-mono badge" fill="#059669">state: human_takeover</text>
@@ -88,11 +88,11 @@
     <rect x="854" y="82" width="234" height="186" rx="12" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.5" />
     <rect x="868" y="96" width="66" height="22" rx="11" fill="#FEF3C7" />
     <text x="901" y="111" text-anchor="middle" class="font-mono step-num" fill="#B45309">STEP 4</text>
-    <text x="868" y="140" class="font-sans card-title">Hand Back &amp; Resume</text>
+    <text x="868" y="140" class="font-sans card-title">Return to Background</text>
     <text x="868" y="162" class="font-sans card-body">Click "Hand Back" or close the</text>
     <text x="868" y="179" class="font-sans card-body">window to return view off-screen.</text>
     <text x="868" y="201" class="font-sans card-body">• Auto-verifies logged-in account</text>
-    <text x="868" y="218" class="font-sans card-body">• AI resumes or hands off lease</text>
+    <text x="868" y="218" class="font-sans card-body">• AI continues on the same page</text>
     <rect x="868" y="232" width="168" height="22" rx="6" fill="#FFFBEB" stroke="#FCD34D" />
     <text x="952" y="247" text-anchor="middle" class="font-mono badge" fill="#D97706">WriteGate: released</text>
   </g>

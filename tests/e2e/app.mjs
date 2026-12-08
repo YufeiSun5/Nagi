@@ -17,17 +17,20 @@ import { exercisePageState } from './page-state.mjs'
 const desktopRefinements = process.argv.includes('--desktop-refinements')
 const vertical = desktopRefinements || process.argv.includes('--vertical')
 const pageStateOnly = process.argv.includes('--page-state')
+const sharedControlOnly = process.argv.includes('--shared-control')
 const hdViewOnly = process.argv.includes('--hd-view')
 const legacy = process.argv.includes('--legacy-diagnostic')
 const packaged = process.env.NAGI_TEST_EXECUTABLE
 const userData = await mkdtemp(join(tmpdir(), 'nagi-e2e-'))
 const loginConfig = join(userData, 'wos-login.json')
 const evidence = resolve(process.env.NAGI_TEST_EVIDENCE || (legacy ? 'test-results/wos-diagnostic-legacy' :
-  vertical ? 'test-results/vertical' : hdViewOnly ? 'test-results/hd-view-release' : 'test-results/app'))
+  vertical ? 'test-results/vertical' : hdViewOnly ? 'test-results/hd-view-release' :
+    sharedControlOnly ? 'test-results/shared-control' : 'test-results/app'))
 await mkdir(evidence, { recursive: true })
 await rm(join(evidence, 'failure.png'), { force: true })
 await rm(join(evidence, 'nagi-errors.log'), { force: true })
-const builtCode = packaged ? resolve(packaged, '../../Resources/app.asar') : resolve('out/main/index.js')
+const packagedResources = process.platform === 'darwin' ? '../../Resources' : '../resources'
+const builtCode = packaged ? resolve(packaged, packagedResources, 'app.asar') : resolve('out/main/index.js')
 const buildSha256 = createHash('sha256').update(await readFile(builtCode)).digest('hex')
 const fixture = await startFixture()
 let app, appProcess, manager, mcp
@@ -522,6 +525,108 @@ try {
     await eventually(active, value => !value, 'hidden frame no longer blocks')
     assert.equal(front(), foreground)
     mark('Background top-level notice, guarded writes, isolated seats, deduplicated journal and clear', { detected_ms: detectedMs, elapsed_ms: Date.now()-startTime })
+  } else if (sharedControlOnly) {
+    await launch()
+    await manager.getByRole('heading', { name: '暂无运行中的席位' }).waitFor()
+    const durations = {}
+    const step = async (name, action) => {
+      const started = performance.now()
+      try {
+        return await action()
+      } finally {
+        durations[name] = Math.round(performance.now() - started)
+      }
+    }
+    const suffix = '/?shared=active'
+    const active = await step('open_active_page', async () =>
+      target(await readySlot((await start('Shared control', 'web', fixture.origin + suffix)).slot_id)))
+    const other = await step('open_other_seat', async () =>
+      target(await readySlot((await start('Background seat', 'web', fixture.origin + '/?shared=other')).slot_id)))
+    const readActive = () => readPage("({ active: document.activeElement.id, draft: document.querySelector('#draft').value, " +
+      "inputs: window.realInputs, marker: window.memoryMarker, hasFocus: document.hasFocus() })", suffix)
+    const before = await readActive()
+    const desktop = await step('takeover_from_overview', async () => {
+      const result = await takeOverFromOverview(manager.locator('[data-slot="Shared control"]'))
+      await result.getByText('协同操作', { exact: true }).waitFor()
+      return result
+    })
+    const host = await app.browserWindow(desktop)
+    const mountedId = () => host.evaluate(window =>
+      window.contentView.children.find(view => view.webContents && view.webContents !== window.webContents)?.webContents.id)
+    const mountedPage = async () => (await desktop.evaluate(() => window.nagi.state())).takeover?.page_id
+    assert.equal(await mountedId(), before.id)
+    assert.equal(await mountedPage(), active.page_id)
+    await step('desktop_input_during_mcp_observation', async () => {
+      await host.evaluate(window => {
+        window.show()
+        window.focus()
+      })
+      await eventually(() => host.evaluate(window => window.isFocused()), Boolean, 'selected desktop seat')
+      const observation = call('click_and_observe', {
+        ...active, selector: '#delay', receipt: { url: fixture.origin + '/delayed', method: 'GET', response_fields: { ok: true }, timeout_ms: 3500 }
+      })
+      try {
+        await desktop.locator('.seat-mode-label[data-busy="true"]').filter({ hasText: /^协同操作$/ }).waitFor()
+        await host.evaluate(async (window, id) => {
+          const view = window.contentView.children.find(view => view.webContents?.id === id)
+          const contents = view.webContents
+          contents.focus()
+          const point = await contents.executeJavaScript("(() => {" +
+            "const bounds = document.getElementById('draft').getBoundingClientRect();" +
+            "return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 }" +
+            "})()")
+          const zoom = contents.getZoomFactor()
+          const position = { x: Math.round(point.x * zoom), y: Math.round(point.y * zoom) }
+          for (const type of ['mouseDown', 'mouseUp']) {
+            contents.sendInputEvent({ type, ...position, button: 'left', clickCount: 1 })
+          }
+          contents.sendInputEvent({ type: 'char', keyCode: 'H' })
+        }, before.id)
+        await eventually(readActive, page => page?.value.draft === 'H' && page.value.inputs === 1, 'trusted desktop input')
+      } finally {
+        assert.equal((await observation).body.dispatched, true)
+      }
+    })
+    await step('mcp_same_page', async () => {
+      await type(active, 'AI')
+      assert.equal((await readActive()).value.draft, 'HAI')
+      assert.equal(await mountedPage(), active.page_id)
+    })
+    await step('mcp_background_tab', async () => {
+      await click(active, '#preview')
+      const tabs = () => state().then(result => result.slots.find(slot => slot.slot_id === active.slot_id).pages)
+      const pages = await eventually(tabs, value => value.some(page => page.opener_id === active.page_id && page.ready),
+        'same-seat background tab')
+      assert.match(await inspectText({ ...active, page_id: pages.find(page => page.opener_id === active.page_id).page_id }, 'p'),
+        /^Preview for/)
+      assert.equal(await mountedPage(), active.page_id)
+    })
+    await step('mcp_other_seat', async () => {
+      await click(active, '#draft')
+      await click(other, '#increment')
+      assert.equal(await inspectText(other, '#count'), '1')
+      assert.equal(await inspectText(active, '#count'), '0')
+      const page = await readActive()
+      assert.equal(await mountedId(), before.id)
+      assert.equal(await mountedPage(), active.page_id)
+      assert.equal(page.value.active, 'draft')
+      assert.equal(page.value.hasFocus, true)
+      assert.equal(await host.evaluate(window => window.isFocused()), true)
+    })
+    await step('release_same_page', async () => {
+      await desktop.getByRole('button', { name: '交还', exact: true }).click()
+      await eventually(async () => (await state()).slots.find(slot => slot.slot_id === active.slot_id)?.controller,
+        value => value === 'codex', 'background control restored')
+      assert.equal(await mountedId(), undefined)
+      const after = await readActive()
+      assert.equal(after.id, before.id)
+      assert.equal(after.value.marker, before.value.marker)
+      assert.equal(after.value.draft, 'HAI')
+      await click(active, '#increment')
+      assert.equal(await inspectText(active, '#count'), '1')
+    })
+    mark('桌面接管、可信键鼠与同页 MCP 共享，后台标签与其他席位不抢焦点，交还后同页继续操作',
+      { webContentsId: before.id, elapsed_ms: durations })
   } else if (pageStateOnly) {
     await launch()
     await manager.getByRole('heading', { name: '暂无运行中的席位' }).waitFor()
@@ -1572,7 +1677,7 @@ sys.exit(0 if passed else 1)
   mark('后台输入、模态框、滚动和原尺寸 PNG，前台应用保持不变', { build: build.version })
   const takeover = await takeOverFromOverview(manager.locator('[data-slot="Account A"]'))
   await takeover.getByRole('button', { name: legacy ? '交还给 Codex' : '交还' }).waitFor()
-  if (!legacy) await takeover.getByText('人工控制', { exact: true }).waitFor()
+  if (!legacy) await takeover.getByText('协同操作', { exact: true }).waitFor()
   assert.deepEqual(await readPage(`({ draft: document.querySelector('#draft').value, open: document.querySelector('dialog').open,
     scroll: scrollY, marker: window.memoryMarker })`), original)
   assert.equal((await takeover.evaluate(() => window.nagi.state())).takeover.page_id, a.page_id)
@@ -2091,7 +2196,7 @@ sys.exit(0 if passed else 1)
   }
   }
   await manager.screenshot({ path: join(evidence, 'desk.png') })
-  if (!legacy && !pageStateOnly) {
+  if (!legacy && !pageStateOnly && !sharedControlOnly) {
     const recoverySeat = target(await readySlot((await start('Desktop Recovery', 'web')).slot_id))
     await click(recoverySeat, '#increment')
     const host = await app.browserWindow(manager)
@@ -2110,7 +2215,7 @@ sys.exit(0 if passed else 1)
   }
   const faults = await readFile(join(userData, 'nagi-errors.log'), 'utf8').catch((error) => error.code === 'ENOENT' ? '' : String(error))
   assert.equal(faults, '', 'No uncaught main process error in valid journeys')
-  mark('隐藏桌面无人值守验收，无主进程异常')
+  mark(sharedControlOnly ? '独立实例协作验收，无主进程异常' : '隐藏桌面无人值守验收，无主进程异常')
 } catch (error) {
   await manager?.screenshot({ path: join(evidence, 'failure.png'), timeout: 1500 }).catch(() => undefined)
   console.error(error)

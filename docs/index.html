@@ -1,54 +1,44 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#10191a">
-<title>Nagi — A local browser for AI agents</title><meta name="description" content="Give Codex its own Chromium workspace. Watch a live tab, take over to finish a step, then hand the very same page back."><link rel="icon" href="assets/nagi.png"><link rel="stylesheet" href="assets/site.css">
+<title>Nagi — A local browser for AI agents</title><meta name="description" content="Give Codex a local Chromium workspace. Follow a live tab or take it over to work on the same page together."><link rel="icon" href="assets/nagi.png"><link rel="stylesheet" href="assets/site.css?v=scroll-2">
 <link rel="alternate" hreflang="en" href="https://yufeisun5.github.io/Nagi/index.html">
 <link rel="alternate" hreflang="ja" href="https://yufeisun5.github.io/Nagi/ja.html">
 <link rel="alternate" hreflang="zh-CN" href="https://yufeisun5.github.io/Nagi/zh.html">
 </head><body><a class="skip" href="#main">Skip to content</a>
 <header><nav class="wrap"><a class="wordmark" href="./index.html"><img src="assets/nagi.png" width="35" height="35" alt="">Nagi</a>
-<div class="sections"><a href="#features">Features</a><a href="#demo">Handover demo</a><a href="#connect">Setup</a></div>
+<div class="sections"><a href="#features">Features</a><a href="#connect">Setup</a></div>
 <div class="languages" role="group" aria-label="Language"><a lang="en" hreflang="en" href="index.html" aria-current="page">EN</a><a lang="ja" hreflang="ja" href="ja.html" >日本語</a><a lang="zh-CN" hreflang="zh-CN" href="zh.html" >中文</a></div></nav></header>
-<main id="main"><section class="hero wrap"><div class="intro"><p class="eyebrow"><i></i>Desktop browser for Codex</p><h1>Browse in the<br><em>background.</em></h1><p class="description">Give Codex its own Chromium workspace. Watch a live tab, take over to finish a step, then hand the very same page back.</p>
-<div class="actions"><a class="download" href="https://github.com/YufeiSun5/Nagi/releases/download/v0.1.4/Nagi-Setup-0.1.4-x64.exe"><span aria-hidden="true" class="win"></span>Download for Windows</a><a class="notes" href="https://github.com/YufeiSun5/Nagi/releases/tag/v0.1.4">Release notes</a></div><p class="meta">v0.1.4 <span> / </span>Windows x64 · Unsigned installer</p></div>
+<main id="main"><section class="hero wrap"><div class="intro"><p class="eyebrow"><i></i>Desktop browser for Codex</p><h1>Browse in the<br><em>background.</em></h1><p class="description">Give Codex a local Chromium workspace. Follow a live tab or take it over to work on the same page together.</p>
+<div class="actions"><a class="download" href="https://github.com/YufeiSun5/Nagi/releases/download/v0.1.5/Nagi-Setup-0.1.5-x64.exe"><span aria-hidden="true" class="win"></span>Download for Windows</a><a class="notes" href="https://github.com/YufeiSun5/Nagi/releases/tag/v0.1.5">Release notes</a></div><p class="meta">v0.1.5 <span> / </span>Windows x64 · Unsigned installer</p></div>
 <figure class="product film" id="activity"><div class="film-heading"><span>Background browsing</span><small>Recorded in Nagi 0.1.4</small></div><div class="film-stage"><video controls playsinline muted preload="metadata" poster="assets/automation-poster.jpg" aria-label="Background browsing"><source src="assets/automation.webm" type="video/webm"></video></div></figure></section>
 <section class="gallery wrap" id="features" aria-labelledby="features-title">
 <h2 id="features-title">Features</h2>
-<nav class="feature-index" aria-label="Features"><a href="#handover">Live view & handover</a>
-<a href="#seats">Browser seats</a>
-<a href="#personal">Personal browsing</a>
-<a href="#extensions">Extensions</a>
-<a href="#capture">Screenshots & recording</a>
-<a href="#automation">Page actions</a>
-<a href="#diagnostics">Page diagnostics</a>
-<a href="#leases">Seat delegation</a>
-<a href="#packs">Capability packs</a>
-<a href="#workflows">Workflows & WOS</a>
-<a href="#preferences">Workspace settings</a>
-<a href="#mcp">MCP connection</a></nav>
+<div class="feature-stream">
 <article class="feature-panel" id="handover" aria-labelledby="handover-title">
-  <div class="feature-copy"><h3 id="handover-title">Live view & handover</h3><p>Follow the live tab while Codex works. Take control to sign in or edit a form, then hand the same tab back with its draft intact.</p><a class="demo-link" href="#demo">Handover demo <span aria-hidden="true">↓</span></a></div>
-  <div class="feature-visual media-handover"><a href="assets/features/view.jpg"><img loading="lazy" src="assets/features/view.jpg" alt="Live tab in read-only mode"></a></div>
+  <div class="feature-copy"><h3 id="handover-title">Live view and shared control</h3><p>View opens a read-only window. Take over to type or click on the same page alongside Codex while other seats work in the background. Hand the tab back with its draft and scroll position intact.</p>
+  </div>
+  <div class="feature-visual media-handover"><a href="assets/features/view.jpg"><img loading="lazy" src="assets/features/view.jpg" width="1480" height="1032" alt="Live tab in read-only mode"></a></div>
 </article>
 <article class="feature-panel" id="seats" aria-labelledby="seats-title">
-  <div class="feature-copy"><h3 id="seats-title">Browser seats</h3><p>Each seat has its own browser storage. Reopen a saved profile for the next task or start a temporary session. The overview shows the page and status of each seat.</p><details><summary>MCP tools</summary><ul class="command-list"><li><code>list_slots</code></li><li><code>start_slot</code></li><li><code>stop_slot</code></li><li><code>recover_page</code></li></ul></details></div>
-  <div class="feature-visual media-seats"><a href="assets/features/seats.jpg"><img loading="lazy" src="assets/features/seats.jpg" alt="Two seats in the desktop overview"></a></div>
+  <div class="feature-copy"><h3 id="seats-title">Browser seats</h3><p>Each seat has its own browser storage. Reopen a saved profile for the next task or start a temporary session. The overview shows the page and status of each seat.</p></div>
+  <div class="feature-visual media-seats"><a href="assets/features/seats.jpg"><img loading="lazy" src="assets/features/seats.jpg" width="440" height="664" alt="Two seats in the desktop overview"></a></div>
 </article>
 <article class="feature-panel" id="personal" aria-labelledby="personal-title">
   <div class="feature-copy"><h3 id="personal-title">Personal browsing</h3><p>Open your own tabs, switch between fixed and adaptive viewports, adjust zoom and open completed downloads from the toolbar.</p></div>
-  <div class="feature-visual media-personal"><a href="assets/features/personal.jpg"><img loading="lazy" src="assets/features/personal.jpg" alt="Personal window with two tabs"></a>
-<a href="assets/features/viewport.jpg"><img loading="lazy" src="assets/features/viewport.jpg" alt="Viewport and zoom menu"></a>
-<a href="assets/features/downloads.jpg"><img loading="lazy" src="assets/features/downloads.jpg" alt="Download progress for tide-log.txt"></a></div>
+  <div class="feature-visual media-personal"><a href="assets/features/personal.jpg"><img loading="lazy" src="assets/features/personal.jpg" width="1280" height="90" alt="Personal window with two tabs"></a>
+<a href="assets/features/viewport.jpg"><img loading="lazy" src="assets/features/viewport.jpg" width="236" height="124" alt="Viewport and zoom menu"></a>
+<a href="assets/features/downloads.jpg"><img loading="lazy" src="assets/features/downloads.jpg" width="356" height="123" alt="Download progress for tide-log.txt"></a></div>
 </article>
 <article class="feature-panel" id="extensions" aria-labelledby="extensions-title">
-  <div class="feature-copy"><h3 id="extensions-title">Extensions</h3><p>Import an installed Chrome extension or choose a local package. Enable it for personal browsing, pin it to the toolbar or set it as the new tab page.</p><details><summary>MCP tools</summary><ul class="command-list"><li><code>list_chrome_extensions</code></li><li><code>install_browser_extension</code></li><li><code>update_browser_extension</code></li><li><code>remove_browser_extension</code></li><li><code>list_seat_browser_extensions</code></li></ul></details></div>
-  <div class="feature-visual media-extensions"><a href="assets/features/extensions.jpg"><img loading="lazy" src="assets/features/extensions.jpg" alt="Chrome extension import settings"></a></div>
+  <div class="feature-copy"><h3 id="extensions-title">Extensions</h3><p>Import an installed Chrome extension or choose a local package. Enable it for personal browsing, pin it to the toolbar or set it as the new tab page.</p></div>
+  <div class="feature-visual media-extensions"><a href="assets/features/extensions.jpg"><img loading="lazy" src="assets/features/extensions.jpg" width="487" height="480" alt="Chrome extension import settings"></a></div>
 </article>
 <article class="feature-panel" id="capture" aria-labelledby="capture-title">
-  <div class="feature-copy"><h3 id="capture-title">Screenshots & recording</h3><p>Capture a page or a selected region. For video, choose the overview, an open seat window or a background page.</p><details><summary>MCP tools</summary><ul class="command-list"><li><code>screenshot</code></li><li><code>hit_test_page</code></li><li><code>start_recording</code></li><li><code>stop_recording</code></li><li><code>list_recordings</code></li></ul></details></div>
-  <div class="feature-visual media-capture"><a href="assets/features/recording.jpg"><img loading="lazy" src="assets/features/recording.jpg" alt="Recording target menu"></a></div>
+  <div class="feature-copy"><h3 id="capture-title">Screenshots & recording</h3><p>Capture a page or a selected region. For video, choose the overview, an open seat window or a background page.</p></div>
+  <div class="feature-visual media-capture"><a href="assets/features/recording.jpg"><img loading="lazy" src="assets/features/recording.jpg" width="244" height="240" alt="Recording target menu"></a></div>
 </article>
 <article class="feature-panel" id="automation" aria-labelledby="automation-title">
-  <div class="feature-copy"><h3 id="automation-title">Page actions</h3><p>Read controls in a page or frame, enter text, click and scroll. A flow can wait for a visible change after each action.</p><details><summary>MCP tools</summary><ul class="command-list"><li><code>navigate_page</code></li><li><code>list_frames</code></li><li><code>inspect_page</code></li><li><code>query_page_state</code></li><li><code>act_on_page_state</code></li><li><code>observe_page_action</code></li><li><code>run_page_flow</code></li><li><code>page_state_metrics</code></li><li><code>click</code></li><li><code>click_point</code></li><li><code>click_and_observe</code></li><li><code>type_text</code></li><li><code>press_key</code></li><li><code>scroll_page</code></li><li><code>close_page</code></li></ul></details></div>
+  <div class="feature-copy"><h3 id="automation-title">Page actions</h3><p>Read controls in a page or frame, enter text, click and scroll. A flow can wait for a visible change after each action.</p></div>
   <div class="feature-visual media-automation"><div class="readout"><div><code>page_state_metrics</code></div><pre>{
   "installation": "document_start",
   "index_regions": 1,
@@ -56,7 +46,7 @@
 }</pre></div></div>
 </article>
 <article class="feature-panel" id="diagnostics" aria-labelledby="diagnostics-title">
-  <div class="feature-copy"><h3 id="diagnostics-title">Page diagnostics</h3><p>Inspect console events, network requests and responses for the selected page. Read and respond to JavaScript dialogs in the same session.</p><details><summary>MCP tools</summary><ul class="command-list"><li><code>observe_pages</code></li><li><code>read_diagnostics</code></li><li><code>read_request</code></li><li><code>read_response</code></li><li><code>read_dialog</code></li><li><code>resolve_dialog</code></li><li><code>harness_status</code></li><li><code>harness_inspect</code></li><li><code>harness_click</code></li></ul></details></div>
+  <div class="feature-copy"><h3 id="diagnostics-title">Page diagnostics</h3><p>Inspect console events, network requests and responses for the selected page. Read and respond to JavaScript dialogs in the same session.</p></div>
   <div class="feature-visual media-diagnostics"><div class="readout"><div><code>read_diagnostics</code></div><pre>{
   "kind": "response",
   "status": 200,
@@ -64,7 +54,7 @@
 }</pre></div></div>
 </article>
 <article class="feature-panel" id="leases" aria-labelledby="leases-title">
-  <div class="feature-copy"><h3 id="leases-title">Seat delegation</h3><p>Give another agent control of one seat, transfer it to a new holder or revoke it while keeping the page open.</p><details><summary>MCP tools</summary><ul class="command-list"><li><code>issue_slot_lease</code></li><li><code>handover_slot_lease</code></li><li><code>revoke_slot_lease</code></li><li><code>list_slot_leases</code></li></ul></details></div>
+  <div class="feature-copy"><h3 id="leases-title">Seat delegation</h3><p>Give another agent control of one seat, transfer it to a new holder or revoke it while keeping the page open.</p></div>
   <div class="feature-visual media-leases"><div class="readout"><div><code>list_slot_leases</code></div><pre>[
   {
     "holder": "chart-reader",
@@ -73,36 +63,34 @@
 ]</pre></div></div>
 </article>
 <article class="feature-panel" id="packs" aria-labelledby="packs-title">
-  <div class="feature-copy"><h3 id="packs-title">Capability packs</h3><p>Import or export .nagi-pack files, switch versions and reload tools. Set which tools are available on each platform.</p><details><summary>MCP tools</summary><ul class="command-list"><li><code>list_capability_packs</code></li><li><code>reload_capability_packs</code></li></ul></details></div>
-  <div class="feature-visual media-packs"><a href="assets/features/packs.jpg"><img loading="lazy" src="assets/features/packs.jpg" alt="Installed packs and tool rules"></a></div>
+  <div class="feature-copy"><h3 id="packs-title">Capability packs</h3><p>Import or export .nagi-pack files, switch versions and reload tools. Set which tools are available on each platform.</p></div>
+  <div class="feature-visual media-packs"><a href="assets/features/packs.jpg"><img loading="lazy" src="assets/features/packs.jpg" width="487" height="480" alt="Installed packs and tool rules"></a></div>
 </article>
 <article class="feature-panel" id="workflows" aria-labelledby="workflows-title">
-  <div class="feature-copy"><h3 id="workflows-title">Workflows & WOS</h3><p>Reload a workflow module or resume an operation from its saved steps. With a configured WOS 4.5 workspace, modules cover frontend pages, backend methods, model deployment and client verification.</p><details><summary>MCP tools</summary><ul class="command-list"><li><code>list_workflow_tools</code></li><li><code>list_nagi_workflow_plugins</code></li><li><code>run_nagi_operation</code></li><li><code>get_nagi_operation</code></li></ul></details><details><summary>WOS 4.5 tools</summary><ul class="command-list"><li><code>inspect_wos_seat</code></li><li><code>wos_frontend_editor_inspect</code></li><li><code>wos_frontend_editor_stage</code></li><li><code>wos_published_call_capture</code></li><li><code>wos_blue_published_call_capture</code></li><li><code>wos_blue_client_open</code></li><li><code>wos_model_directory_capture</code></li><li><code>wos_backend_editor_persist</code></li><li><code>wos_backend_editor_state</code></li><li><code>wos_business_define_method</code></li><li><code>wos_workorder_runtime</code></li><li><code>wos_backend_debug</code></li><li><code>wos_backend_compile</code></li><li><code>wos_calculation_submit</code></li><li><code>wos_page_assemble</code></li><li><code>wos_table_experiment</code></li><li><code>wos_page_create</code></li><li><code>wos_layout</code></li><li><code>wos_calculation_property_roundtrip</code></li><li><code>wos_worker_save</code></li><li><code>wos_page_state</code></li><li><code>wos_start_leased_slot</code></li><li><code>wos_login</code></li><li><code>wos_observe_login</code></li><li><code>wos_verify_identity</code></li><li><code>wos_guide_desktop</code></li><li><code>wos_navigate_modeling_group</code></li><li><code>wos_project_directory_identity</code></li><li><code>wos_client_screen_selection</code></li><li><code>wos_client_screen_confirm</code></li><li><code>wos_blue_client_runtime</code></li><li><code>wos_inspect_security_pool</code></li><li><code>wos_sign_in_security_role</code></li><li><code>wos_inspect_editor</code></li><li><code>wos_probe_editor_undo</code></li><li><code>wos_open_object</code></li><li><code>wos_read_monaco</code></li><li><code>wos_replace_monaco</code></li><li><code>wos_save_verify</code></li></ul></details></div>
+  <div class="feature-copy"><h3 id="workflows-title">Workflows & WOS</h3><p>Reload a workflow module or resume an operation from its saved steps. With a configured WOS 4.5 workspace, modules cover frontend pages, backend methods, model deployment and client verification.</p></div>
   <div class="feature-visual media-workflows"><div class="readout"><div><code>workflow-plugins/</code></div><ul><li><code>experiment_timer.mjs</code></li><li><code>table_members.mjs</code></li><li><code>wos_frontend_editor.mjs</code></li><li><code>wos_backend_editor.mjs</code></li><li><code>wos_model_deployment.mjs</code></li><li><code>wos_private_blue_client.mjs</code></li></ul></div></div>
 </article>
 <article class="feature-panel" id="preferences" aria-labelledby="preferences-title">
-  <div class="feature-copy"><h3 id="preferences-title">Workspace settings</h3><p>Choose a theme and a startup page for personal browsing. The workspace summary shows seat and account counts.</p><details><summary>MCP tools</summary><ul class="command-list"><li><code>get_nagi_settings</code></li><li><code>set_nagi_preferences</code></li></ul></details></div>
-  <div class="feature-visual media-preferences"><a href="assets/features/preferences.jpg"><img loading="lazy" src="assets/features/preferences.jpg" alt="Theme and startup page settings"></a></div>
+  <div class="feature-copy"><h3 id="preferences-title">Workspace settings</h3><p>Choose a theme and a startup page for personal browsing. The workspace summary shows seat and account counts.</p></div>
+  <div class="feature-visual media-preferences"><a href="assets/features/preferences.jpg"><img loading="lazy" src="assets/features/preferences.jpg" width="487" height="480" alt="Theme and startup page settings"></a></div>
 </article>
 <article class="feature-panel" id="mcp" aria-labelledby="mcp-title">
   <div class="feature-copy"><h3 id="mcp-title">MCP connection</h3><p>Copy the local connection settings into your MCP client. Nagi shows the listener address and connection status in Settings.</p></div>
-  <div class="feature-visual media-mcp"><a href="assets/features/mcp.jpg"><img loading="lazy" src="assets/features/mcp.jpg" alt="Local MCP endpoint with masked credentials"></a></div>
+  <div class="feature-visual media-mcp"><a href="assets/features/mcp.jpg"><img loading="lazy" src="assets/features/mcp.jpg" width="487" height="330" alt="Local MCP endpoint with masked credentials"></a></div>
 </article>
-</section>
-<section class="lab wrap" id="demo" aria-labelledby="demo-title">
-  <div class="lab-intro"><p class="eyebrow"><i></i>Interactive demo</p><h2 id="demo-title">Edit a draft and <em>hand it back.</em></h2><p>Take over to edit the field note. Each seat keeps its own draft when you hand it back.</p></div>
-  <div class="notebook" data-demo>
-    <div class="seat-picker" role="group" aria-label="Choose a seat">
-      <button type="button" data-seat aria-pressed="true" data-title="North inlet" data-note="Chart the sheltered water along the north shore.">Seat A</button>
-      <button type="button" data-seat aria-pressed="false" data-title="South inlet" data-note="Check the tide at the south pier.">Seat B</button>
-      <span class="ownership" data-view="Read-only view" data-control="You have control">Read-only view</span>
-    </div>
-    <div class="sheet"><p class="book-name">Field notebook</p><h3>North inlet</h3>
-      <label for="draft">Field note</label><textarea id="draft" rows="2" maxlength="400" readonly>Chart the sheltered water along the north shore.</textarea>
-      <button class="handoff" type="button" data-take="Take over" data-back="Hand back">Take over</button>
-    </div>
-    <p class="demo-feedback" role="status" data-default="In this demo, edits stay in this browser tab." data-proof="Your draft is still here. You can take over again.">In this demo, edits stay in this browser tab.</p>
-  </div>
+</div>
+<details class="tool-reference"><summary>Tool reference</summary><div class="reference-grid">
+<div><h4>Browser seats</h4><ul class="command-list"><li><code>list_slots</code></li><li><code>start_slot</code></li><li><code>stop_slot</code></li><li><code>recover_page</code></li></ul></div>
+<div><h4>Extensions</h4><ul class="command-list"><li><code>list_chrome_extensions</code></li><li><code>install_browser_extension</code></li><li><code>update_browser_extension</code></li><li><code>remove_browser_extension</code></li><li><code>list_seat_browser_extensions</code></li></ul></div>
+<div><h4>Screenshots & recording</h4><ul class="command-list"><li><code>screenshot</code></li><li><code>hit_test_page</code></li><li><code>start_recording</code></li><li><code>stop_recording</code></li><li><code>list_recordings</code></li></ul></div>
+<div><h4>Page actions</h4><ul class="command-list"><li><code>navigate_page</code></li><li><code>list_frames</code></li><li><code>inspect_page</code></li><li><code>query_page_state</code></li><li><code>act_on_page_state</code></li><li><code>observe_page_action</code></li><li><code>run_page_flow</code></li><li><code>page_state_metrics</code></li><li><code>click</code></li><li><code>click_point</code></li><li><code>click_and_observe</code></li><li><code>type_text</code></li><li><code>press_key</code></li><li><code>scroll_page</code></li><li><code>close_page</code></li></ul></div>
+<div><h4>Page diagnostics</h4><ul class="command-list"><li><code>observe_pages</code></li><li><code>read_diagnostics</code></li><li><code>read_request</code></li><li><code>read_response</code></li><li><code>read_dialog</code></li><li><code>resolve_dialog</code></li><li><code>harness_status</code></li><li><code>harness_inspect</code></li><li><code>harness_click</code></li></ul></div>
+<div><h4>Seat delegation</h4><ul class="command-list"><li><code>issue_slot_lease</code></li><li><code>handover_slot_lease</code></li><li><code>revoke_slot_lease</code></li><li><code>list_slot_leases</code></li></ul></div>
+<div><h4>Capability packs</h4><ul class="command-list"><li><code>list_capability_packs</code></li><li><code>reload_capability_packs</code></li></ul></div>
+<div><h4>Workflows & WOS</h4><ul class="command-list"><li><code>list_workflow_tools</code></li><li><code>list_nagi_workflow_plugins</code></li><li><code>run_nagi_operation</code></li><li><code>get_nagi_operation</code></li></ul></div>
+<div><h4>Workflows & WOS · WOS 4.5</h4><ul class="command-list"><li><code>inspect_wos_seat</code></li><li><code>wos_frontend_editor_inspect</code></li><li><code>wos_frontend_editor_stage</code></li><li><code>wos_published_call_capture</code></li><li><code>wos_blue_published_call_capture</code></li><li><code>wos_blue_client_open</code></li><li><code>wos_model_directory_capture</code></li><li><code>wos_backend_editor_persist</code></li><li><code>wos_backend_editor_state</code></li><li><code>wos_business_define_method</code></li><li><code>wos_workorder_runtime</code></li><li><code>wos_backend_debug</code></li><li><code>wos_backend_compile</code></li><li><code>wos_calculation_submit</code></li><li><code>wos_page_assemble</code></li><li><code>wos_table_experiment</code></li><li><code>wos_page_create</code></li><li><code>wos_layout</code></li><li><code>wos_calculation_property_roundtrip</code></li><li><code>wos_worker_save</code></li><li><code>wos_page_state</code></li><li><code>wos_start_leased_slot</code></li><li><code>wos_login</code></li><li><code>wos_observe_login</code></li><li><code>wos_verify_identity</code></li><li><code>wos_guide_desktop</code></li><li><code>wos_navigate_modeling_group</code></li><li><code>wos_project_directory_identity</code></li><li><code>wos_client_screen_selection</code></li><li><code>wos_client_screen_confirm</code></li><li><code>wos_blue_client_runtime</code></li><li><code>wos_inspect_security_pool</code></li><li><code>wos_sign_in_security_role</code></li><li><code>wos_inspect_editor</code></li><li><code>wos_probe_editor_undo</code></li><li><code>wos_open_object</code></li><li><code>wos_read_monaco</code></li><li><code>wos_replace_monaco</code></li><li><code>wos_save_verify</code></li></ul></div>
+<div><h4>Workspace settings</h4><ul class="command-list"><li><code>get_nagi_settings</code></li><li><code>set_nagi_preferences</code></li></ul></div>
+</div></details>
 </section>
 <section class="connect wrap" id="connect"><div><h2>Connect your workspace</h2><p>Install Nagi and open Settings → MCP access. Copy the connection configuration into your local Codex config.toml. The connection stays on this machine.</p></div><a class="guide" href="https://github.com/YufeiSun5/Nagi#connecting-codex--mcp-clients">Read the setup guide</a></section></main>
-<footer class="wrap"><span>Nagi <b>静航</b></span><a href="https://github.com/YufeiSun5/Nagi">GitHub · Source code</a></footer><script defer src="assets/demo.js"></script></body></html>
+<footer class="wrap"><span>Nagi <b>静航</b></span><a href="https://github.com/YufeiSun5/Nagi">GitHub · Source code</a></footer><script defer src="assets/playback.js"></script></body></html>

@@ -40,7 +40,7 @@ JSON 元数据用排队提交和原子文件替换，故障保留前次有效记
 | 建席与恢复 | `list_slots` → `start_slot` → 同站登录模型 → `stop_slot` → 重启恢复资料；桌面可选已保存资料 | 桌面空状态、固定格位、两账号的 HttpOnly Cookie 与同源存储、A 停止后 B 仍有效。运行 `test:app`。 |
 | 后台操作与诊断 | 指定目标调用点按、键盘、导航、`list_frames`、`read_diagnostics`、`read_response`、`screenshot`；需要时用 `harness_inspect` 或 `harness_click` | 指定尺寸原始 PNG、预览归属、CDP 网络和控制台、WebSocket 事件、请求正文、真实 harness 命令。运行 `test:app` 和 `test:codex`。 |
 | 页面状态与按需操作 | `query_page_state` → `act_on_page_state` / `run_page_flow`，超时可用 `observe_page_action` 续查 | 同一打包版中 jsGrid 与 Tabulator 的双席、候选解析、区域 PNG、四路径对照。运行 `test:app -- --page-state`。 |
-| 查看与接管 | 总览并排提供「查看」和「接管」，独立席位窗口保留浏览器工具栏。「接管」经二次确认挂载原页面。网址默认可复制，右键进入编辑。 | `test:app` 验证帧更新、键鼠隔离、页面和未保存值连续、双窗口独立控制以及关闭后归还。 |
+| 查看与接管 | 总览并排提供「查看」和「接管」，独立席位窗口保留浏览器工具栏。「接管」经二次确认挂载原页面。网址默认可复制，右键进入编辑。 | `test:app` 验证帧更新与只读窗口的键鼠隔离。`test:app -- --shared-control` 验证同页桌面键鼠与 MCP 操作、其他页不抢焦点和交还后未保存值连续。 |
 | 标签页与下载扩展 | 个人浏览随窗口重排，AI 标签关闭先确认。下载列表识别扩展包并可安装。 | `npm run test:app -- --tab-download` 验证两类窗口视口、关页确认和相邻页、普通 ZIP 识别，以及安装失败、重试和 Chromium 载入。 |
 | WOS 对象操作 | 已核验账号后打开对象，读取唯一 Monaco 模型，替换、保存并重开。 | `test:app` 核验嵌套 frame、基线、响应回执和服务器读回。 |
 | WOS 编辑器发现与撤销 | 已打开受批准的脚本弹窗后，使用 `wos_inspect_editor` 冷读，再以原租约调用 `wos_probe_editor_undo`。 | `NAGI_TEST_EDITOR_PROBE=1` 隔离验证原生 Monaco 和 Ace、授权基线及 Undo 后全文读回。 |

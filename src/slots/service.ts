@@ -465,7 +465,7 @@ export class Slots {
       (parent, contents) => {
         const child = this.makePage(slot, parent, contents)
         const human = this.humanPageFor(parent.contents)
-        if (human && slot.personal) {
+        if (human && slot.personal && !slot.automationActive) {
           const { width, height } = human.host.getContentBounds()
           if (width > 0 && height > browserToolbarHeight) {
             void this.selectHumanPage(slot.id, child.id, browserPageBounds(width, height), human.host)
@@ -530,7 +530,7 @@ export class Slots {
       const [host] = presentation
       if (!host.isDestroyed() && !page.contents.isDestroyed()) host.contentView.removeChildView(page.view)
       this.presented.delete(host)
-      slot.gate.controller = 'codex'
+      if (slot.gate.controller !== 'handover') slot.gate.controller = 'codex'
     }
     if (page === slot.root) {
       this.clearAccountProof(slot, page)
@@ -875,11 +875,26 @@ export class Slots {
     const current = this.humanPresentation(host, slotId)
     const page = this.page(slotId, pageId)
     if (page === current.page) return
-    return this.duringDeskTransition(host, () => this.mountHumanPage(host, current, page, area))
+    return this.duringHumanPageTransition(host, current, () => this.mountHumanPage(host, current, page, area))
+  }
+
+  private duringHumanPageTransition<T>(host: BaseWindow, current: { slot: Slot; page: Page }, action: () => Promise<T>) {
+    const { slot } = current
+    slot.gate.controller = 'handover'
+    return this.duringDeskTransition(host, async () => {
+      try {
+        await slot.gate.drain()
+        if (host.isDestroyed() || this.presented.get(host) !== current) {
+          throw new SlotError('page_unavailable', 'The current page or window ended.')
+        }
+        return await action()
+      } finally {
+        slot.gate.controller = this.presented.get(host)?.slot === slot ? 'human' : 'codex'
+      }
+    })
   }
 
   private async mountHumanPage(host: BaseWindow, current: { slot: Slot; page: Page }, page: Page, area: Area) {
-    await current.slot.gate.drain()
     await page.layout(area)
     if (this.presented.get(host) !== current || page.contents.isDestroyed() || host.isDestroyed()) {
       throw new SlotError('page_unavailable', 'The target or current page ended.')
@@ -918,7 +933,7 @@ export class Slots {
     }
     if (current) {
       this.humanPresentation(host, slotId)
-      return this.duringDeskTransition(host, close)
+      return this.duringHumanPageTransition(host, current, close)
     }
     if (this.deskTransitions.has(host)) throw new SlotError('desk_busy', '浏览窗口正在切换页面，请稍后再试。')
     return slot.gate.write(close)

@@ -1,54 +1,44 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#10191a">
-<title>Nagi（静航）— AI エージェント用ローカルブラウザ</title><meta name="description" content="Codex 専用の Chromium ワークスペース。作業中のタブを見ながら、必要なところだけ自分で操作し、同じページをそのまま Codex に返せます。"><link rel="icon" href="assets/nagi.png"><link rel="stylesheet" href="assets/site.css">
+<title>Nagi（静航）— AI エージェント用ローカルブラウザ</title><meta name="description" content="Codex 用の Chromium ワークスペースをローカルで開きます。作業中のタブを表示したり、操作を引き継いで Codex と同じページで作業したりできます。"><link rel="icon" href="assets/nagi.png"><link rel="stylesheet" href="assets/site.css?v=scroll-2">
 <link rel="alternate" hreflang="en" href="https://yufeisun5.github.io/Nagi/index.html">
 <link rel="alternate" hreflang="ja" href="https://yufeisun5.github.io/Nagi/ja.html">
 <link rel="alternate" hreflang="zh-CN" href="https://yufeisun5.github.io/Nagi/zh.html">
 </head><body><a class="skip" href="#main">本文へ</a>
 <header><nav class="wrap"><a class="wordmark" href="./ja.html"><img src="assets/nagi.png" width="35" height="35" alt="">Nagi</a>
-<div class="sections"><a href="#features">機能一覧</a><a href="#demo">引き継ぎデモ</a><a href="#connect">接続設定</a></div>
+<div class="sections"><a href="#features">機能一覧</a><a href="#connect">接続設定</a></div>
 <div class="languages" role="group" aria-label="言語"><a lang="en" hreflang="en" href="index.html" >EN</a><a lang="ja" hreflang="ja" href="ja.html" aria-current="page">日本語</a><a lang="zh-CN" hreflang="zh-CN" href="zh.html" >中文</a></div></nav></header>
-<main id="main"><section class="hero wrap"><div class="intro"><p class="eyebrow"><i></i>Codex 用デスクトップブラウザ</p><h1>操作はバックグラウンドで。<br><em>必要なときは手元で。</em></h1><p class="description">Codex 専用の Chromium ワークスペース。作業中のタブを見ながら、必要なところだけ自分で操作し、同じページをそのまま Codex に返せます。</p>
-<div class="actions"><a class="download" href="https://github.com/YufeiSun5/Nagi/releases/download/v0.1.4/Nagi-Setup-0.1.4-x64.exe"><span aria-hidden="true" class="win"></span>Windows 版をダウンロード</a><a class="notes" href="https://github.com/YufeiSun5/Nagi/releases/tag/v0.1.4">リリースノート</a></div><p class="meta">v0.1.4 <span> / </span>Windows x64 · 署名なしインストーラー</p></div>
+<main id="main"><section class="hero wrap"><div class="intro"><p class="eyebrow"><i></i>Codex 用デスクトップブラウザ</p><h1>操作はバックグラウンドで。<br><em>必要なときは手元で。</em></h1><p class="description">Codex 用の Chromium ワークスペースをローカルで開きます。作業中のタブを表示したり、操作を引き継いで Codex と同じページで作業したりできます。</p>
+<div class="actions"><a class="download" href="https://github.com/YufeiSun5/Nagi/releases/download/v0.1.5/Nagi-Setup-0.1.5-x64.exe"><span aria-hidden="true" class="win"></span>Windows 版をダウンロード</a><a class="notes" href="https://github.com/YufeiSun5/Nagi/releases/tag/v0.1.5">リリースノート</a></div><p class="meta">v0.1.5 <span> / </span>Windows x64 · 署名なしインストーラー</p></div>
 <figure class="product film" id="activity"><div class="film-heading"><span>バックグラウンド操作</span><small>Nagi 0.1.4 の実機録画</small></div><div class="film-stage"><video controls playsinline muted preload="metadata" poster="assets/automation-poster.jpg" aria-label="バックグラウンド操作"><source src="assets/automation.webm" type="video/webm"></video></div></figure></section>
 <section class="gallery wrap" id="features" aria-labelledby="features-title">
 <h2 id="features-title">機能一覧</h2>
-<nav class="feature-index" aria-label="機能一覧"><a href="#handover">ライブ表示と引き継ぎ</a>
-<a href="#seats">ブラウザー席</a>
-<a href="#personal">個人ブラウズ</a>
-<a href="#extensions">拡張機能</a>
-<a href="#capture">スクリーンショットと録画</a>
-<a href="#automation">ページ操作</a>
-<a href="#diagnostics">ページ診断</a>
-<a href="#leases">席の委任</a>
-<a href="#packs">機能パック</a>
-<a href="#workflows">ワークフローと WOS</a>
-<a href="#preferences">ワークスペース設定</a>
-<a href="#mcp">MCP 接続</a></nav>
+<div class="feature-stream">
 <article class="feature-panel" id="handover" aria-labelledby="handover-title">
-  <div class="feature-copy"><h3 id="handover-title">ライブ表示と引き継ぎ</h3><p>Codex の操作中もタブの内容を確認できます。ログインやフォーム入力を引き継ぎ、下書きを残したまま同じタブを返せます。</p><a class="demo-link" href="#demo">引き継ぎデモ <span aria-hidden="true">↓</span></a></div>
-  <div class="feature-visual media-handover"><a href="assets/features/view.jpg"><img loading="lazy" src="assets/features/view.jpg" alt="読み取り専用で開いたタブ"></a></div>
+  <div class="feature-copy"><h3 id="handover-title">ライブ表示と共同操作</h3><p>「表示」で作業中のページを読み取り専用で確認できます。操作を引き継ぐと、Codex と同じタブで入力やクリックができます。他の席はバックグラウンドで動き、操作を返しても入力内容とスクロール位置はそのままです。</p>
+  </div>
+  <div class="feature-visual media-handover"><a href="assets/features/view.jpg"><img loading="lazy" src="assets/features/view.jpg" width="1480" height="1032" alt="読み取り専用で開いたタブ"></a></div>
 </article>
 <article class="feature-panel" id="seats" aria-labelledby="seats-title">
-  <div class="feature-copy"><h3 id="seats-title">ブラウザー席</h3><p>席ごとにブラウザーデータを分けて管理します。保存したプロファイルを再利用することも、一時セッションを開くこともできます。一覧には各席のページと状態が表示されます。</p><details><summary>MCP ツール</summary><ul class="command-list"><li><code>list_slots</code></li><li><code>start_slot</code></li><li><code>stop_slot</code></li><li><code>recover_page</code></li></ul></details></div>
-  <div class="feature-visual media-seats"><a href="assets/features/seats.jpg"><img loading="lazy" src="assets/features/seats.jpg" alt="一覧に並ぶ二つの席"></a></div>
+  <div class="feature-copy"><h3 id="seats-title">ブラウザー席</h3><p>席ごとにブラウザーデータを分けて管理します。保存したプロファイルを再利用することも、一時セッションを開くこともできます。一覧には各席のページと状態が表示されます。</p></div>
+  <div class="feature-visual media-seats"><a href="assets/features/seats.jpg"><img loading="lazy" src="assets/features/seats.jpg" width="440" height="664" alt="一覧に並ぶ二つの席"></a></div>
 </article>
 <article class="feature-panel" id="personal" aria-labelledby="personal-title">
   <div class="feature-copy"><h3 id="personal-title">個人ブラウズ</h3><p>自分のタブを開き、ビューポートの固定・自動調整や表示倍率を切り替えられます。ダウンロードしたファイルはツールバーから開けます。</p></div>
-  <div class="feature-visual media-personal"><a href="assets/features/personal.jpg"><img loading="lazy" src="assets/features/personal.jpg" alt="二つのタブを開いた個人ウィンドウ"></a>
-<a href="assets/features/viewport.jpg"><img loading="lazy" src="assets/features/viewport.jpg" alt="ビューポートと倍率のメニュー"></a>
-<a href="assets/features/downloads.jpg"><img loading="lazy" src="assets/features/downloads.jpg" alt="tide-log.txt のダウンロード状況"></a></div>
+  <div class="feature-visual media-personal"><a href="assets/features/personal.jpg"><img loading="lazy" src="assets/features/personal.jpg" width="1280" height="90" alt="二つのタブを開いた個人ウィンドウ"></a>
+<a href="assets/features/viewport.jpg"><img loading="lazy" src="assets/features/viewport.jpg" width="236" height="124" alt="ビューポートと倍率のメニュー"></a>
+<a href="assets/features/downloads.jpg"><img loading="lazy" src="assets/features/downloads.jpg" width="356" height="123" alt="tide-log.txt のダウンロード状況"></a></div>
 </article>
 <article class="feature-panel" id="extensions" aria-labelledby="extensions-title">
-  <div class="feature-copy"><h3 id="extensions-title">拡張機能</h3><p>Chrome にインストール済みの拡張機能やローカルのパッケージを取り込めます。個人ブラウズで有効にし、ツールバーへの固定や新しいタブへの割り当てができます。</p><details><summary>MCP ツール</summary><ul class="command-list"><li><code>list_chrome_extensions</code></li><li><code>install_browser_extension</code></li><li><code>update_browser_extension</code></li><li><code>remove_browser_extension</code></li><li><code>list_seat_browser_extensions</code></li></ul></details></div>
-  <div class="feature-visual media-extensions"><a href="assets/features/extensions.jpg"><img loading="lazy" src="assets/features/extensions.jpg" alt="Chrome 拡張機能の取り込み画面"></a></div>
+  <div class="feature-copy"><h3 id="extensions-title">拡張機能</h3><p>Chrome にインストール済みの拡張機能やローカルのパッケージを取り込めます。個人ブラウズで有効にし、ツールバーへの固定や新しいタブへの割り当てができます。</p></div>
+  <div class="feature-visual media-extensions"><a href="assets/features/extensions.jpg"><img loading="lazy" src="assets/features/extensions.jpg" width="487" height="480" alt="Chrome 拡張機能の取り込み画面"></a></div>
 </article>
 <article class="feature-panel" id="capture" aria-labelledby="capture-title">
-  <div class="feature-copy"><h3 id="capture-title">スクリーンショットと録画</h3><p>ページ全体や指定範囲のスクリーンショットを保存できます。録画対象には一覧、開いている席のウィンドウ、バックグラウンドのページを選べます。</p><details><summary>MCP ツール</summary><ul class="command-list"><li><code>screenshot</code></li><li><code>hit_test_page</code></li><li><code>start_recording</code></li><li><code>stop_recording</code></li><li><code>list_recordings</code></li></ul></details></div>
-  <div class="feature-visual media-capture"><a href="assets/features/recording.jpg"><img loading="lazy" src="assets/features/recording.jpg" alt="録画対象の選択メニュー"></a></div>
+  <div class="feature-copy"><h3 id="capture-title">スクリーンショットと録画</h3><p>ページ全体や指定範囲のスクリーンショットを保存できます。録画対象には一覧、開いている席のウィンドウ、バックグラウンドのページを選べます。</p></div>
+  <div class="feature-visual media-capture"><a href="assets/features/recording.jpg"><img loading="lazy" src="assets/features/recording.jpg" width="244" height="240" alt="録画対象の選択メニュー"></a></div>
 </article>
 <article class="feature-panel" id="automation" aria-labelledby="automation-title">
-  <div class="feature-copy"><h3 id="automation-title">ページ操作</h3><p>ページやフレーム内の操作項目を読み取り、入力、クリック、スクロールを実行します。フローでは各操作の後に画面の変化を確認できます。</p><details><summary>MCP ツール</summary><ul class="command-list"><li><code>navigate_page</code></li><li><code>list_frames</code></li><li><code>inspect_page</code></li><li><code>query_page_state</code></li><li><code>act_on_page_state</code></li><li><code>observe_page_action</code></li><li><code>run_page_flow</code></li><li><code>page_state_metrics</code></li><li><code>click</code></li><li><code>click_point</code></li><li><code>click_and_observe</code></li><li><code>type_text</code></li><li><code>press_key</code></li><li><code>scroll_page</code></li><li><code>close_page</code></li></ul></details></div>
+  <div class="feature-copy"><h3 id="automation-title">ページ操作</h3><p>ページやフレーム内の操作項目を読み取り、入力、クリック、スクロールを実行します。フローでは各操作の後に画面の変化を確認できます。</p></div>
   <div class="feature-visual media-automation"><div class="readout"><div><code>page_state_metrics</code></div><pre>{
   "installation": "document_start",
   "index_regions": 1,
@@ -56,7 +46,7 @@
 }</pre></div></div>
 </article>
 <article class="feature-panel" id="diagnostics" aria-labelledby="diagnostics-title">
-  <div class="feature-copy"><h3 id="diagnostics-title">ページ診断</h3><p>対象ページのコンソールや通信のリクエストとレスポンスを確認できます。同じセッションで JavaScript ダイアログを読み取り、応答できます。</p><details><summary>MCP ツール</summary><ul class="command-list"><li><code>observe_pages</code></li><li><code>read_diagnostics</code></li><li><code>read_request</code></li><li><code>read_response</code></li><li><code>read_dialog</code></li><li><code>resolve_dialog</code></li><li><code>harness_status</code></li><li><code>harness_inspect</code></li><li><code>harness_click</code></li></ul></details></div>
+  <div class="feature-copy"><h3 id="diagnostics-title">ページ診断</h3><p>対象ページのコンソールや通信のリクエストとレスポンスを確認できます。同じセッションで JavaScript ダイアログを読み取り、応答できます。</p></div>
   <div class="feature-visual media-diagnostics"><div class="readout"><div><code>read_diagnostics</code></div><pre>{
   "kind": "response",
   "status": 200,
@@ -64,7 +54,7 @@
 }</pre></div></div>
 </article>
 <article class="feature-panel" id="leases" aria-labelledby="leases-title">
-  <div class="feature-copy"><h3 id="leases-title">席の委任</h3><p>開いたページを保ったまま、特定の席を別のエージェントに委任し、担当を交代したりアクセスを取り消したりできます。</p><details><summary>MCP ツール</summary><ul class="command-list"><li><code>issue_slot_lease</code></li><li><code>handover_slot_lease</code></li><li><code>revoke_slot_lease</code></li><li><code>list_slot_leases</code></li></ul></details></div>
+  <div class="feature-copy"><h3 id="leases-title">席の委任</h3><p>開いたページを保ったまま、特定の席を別のエージェントに委任し、担当を交代したりアクセスを取り消したりできます。</p></div>
   <div class="feature-visual media-leases"><div class="readout"><div><code>list_slot_leases</code></div><pre>[
   {
     "holder": "chart-reader",
@@ -73,36 +63,34 @@
 ]</pre></div></div>
 </article>
 <article class="feature-panel" id="packs" aria-labelledby="packs-title">
-  <div class="feature-copy"><h3 id="packs-title">機能パック</h3><p>.nagi-pack をインポート・エクスポートし、バージョンを切り替えてツールを再読み込みできます。プラットフォームごとに利用できるツールを設定します。</p><details><summary>MCP ツール</summary><ul class="command-list"><li><code>list_capability_packs</code></li><li><code>reload_capability_packs</code></li></ul></details></div>
-  <div class="feature-visual media-packs"><a href="assets/features/packs.jpg"><img loading="lazy" src="assets/features/packs.jpg" alt="インストール済みのパックとツールの設定"></a></div>
+  <div class="feature-copy"><h3 id="packs-title">機能パック</h3><p>.nagi-pack をインポート・エクスポートし、バージョンを切り替えてツールを再読み込みできます。プラットフォームごとに利用できるツールを設定します。</p></div>
+  <div class="feature-visual media-packs"><a href="assets/features/packs.jpg"><img loading="lazy" src="assets/features/packs.jpg" width="487" height="480" alt="インストール済みのパックとツールの設定"></a></div>
 </article>
 <article class="feature-panel" id="workflows" aria-labelledby="workflows-title">
-  <div class="feature-copy"><h3 id="workflows-title">ワークフローと WOS</h3><p>モジュールを再読み込みし、保存した手順から作業を再開できます。設定済みの WOS 4.5 環境では、画面編集、バックエンドのメソッド編集、モデルの配備、クライアントの確認に対応します。</p><details><summary>MCP ツール</summary><ul class="command-list"><li><code>list_workflow_tools</code></li><li><code>list_nagi_workflow_plugins</code></li><li><code>run_nagi_operation</code></li><li><code>get_nagi_operation</code></li></ul></details><details><summary>WOS 4.5 ツール</summary><ul class="command-list"><li><code>inspect_wos_seat</code></li><li><code>wos_frontend_editor_inspect</code></li><li><code>wos_frontend_editor_stage</code></li><li><code>wos_published_call_capture</code></li><li><code>wos_blue_published_call_capture</code></li><li><code>wos_blue_client_open</code></li><li><code>wos_model_directory_capture</code></li><li><code>wos_backend_editor_persist</code></li><li><code>wos_backend_editor_state</code></li><li><code>wos_business_define_method</code></li><li><code>wos_workorder_runtime</code></li><li><code>wos_backend_debug</code></li><li><code>wos_backend_compile</code></li><li><code>wos_calculation_submit</code></li><li><code>wos_page_assemble</code></li><li><code>wos_table_experiment</code></li><li><code>wos_page_create</code></li><li><code>wos_layout</code></li><li><code>wos_calculation_property_roundtrip</code></li><li><code>wos_worker_save</code></li><li><code>wos_page_state</code></li><li><code>wos_start_leased_slot</code></li><li><code>wos_login</code></li><li><code>wos_observe_login</code></li><li><code>wos_verify_identity</code></li><li><code>wos_guide_desktop</code></li><li><code>wos_navigate_modeling_group</code></li><li><code>wos_project_directory_identity</code></li><li><code>wos_client_screen_selection</code></li><li><code>wos_client_screen_confirm</code></li><li><code>wos_blue_client_runtime</code></li><li><code>wos_inspect_security_pool</code></li><li><code>wos_sign_in_security_role</code></li><li><code>wos_inspect_editor</code></li><li><code>wos_probe_editor_undo</code></li><li><code>wos_open_object</code></li><li><code>wos_read_monaco</code></li><li><code>wos_replace_monaco</code></li><li><code>wos_save_verify</code></li></ul></details></div>
+  <div class="feature-copy"><h3 id="workflows-title">ワークフローと WOS</h3><p>モジュールを再読み込みし、保存した手順から作業を再開できます。設定済みの WOS 4.5 環境では、画面編集、バックエンドのメソッド編集、モデルの配備、クライアントの確認に対応します。</p></div>
   <div class="feature-visual media-workflows"><div class="readout"><div><code>workflow-plugins/</code></div><ul><li><code>experiment_timer.mjs</code></li><li><code>table_members.mjs</code></li><li><code>wos_frontend_editor.mjs</code></li><li><code>wos_backend_editor.mjs</code></li><li><code>wos_model_deployment.mjs</code></li><li><code>wos_private_blue_client.mjs</code></li></ul></div></div>
 </article>
 <article class="feature-panel" id="preferences" aria-labelledby="preferences-title">
-  <div class="feature-copy"><h3 id="preferences-title">ワークスペース設定</h3><p>テーマと個人ブラウズの開始ページを設定できます。ワークスペースの概要には席とアカウントの件数が表示されます。</p><details><summary>MCP ツール</summary><ul class="command-list"><li><code>get_nagi_settings</code></li><li><code>set_nagi_preferences</code></li></ul></details></div>
-  <div class="feature-visual media-preferences"><a href="assets/features/preferences.jpg"><img loading="lazy" src="assets/features/preferences.jpg" alt="テーマと開始ページの設定"></a></div>
+  <div class="feature-copy"><h3 id="preferences-title">ワークスペース設定</h3><p>テーマと個人ブラウズの開始ページを設定できます。ワークスペースの概要には席とアカウントの件数が表示されます。</p></div>
+  <div class="feature-visual media-preferences"><a href="assets/features/preferences.jpg"><img loading="lazy" src="assets/features/preferences.jpg" width="487" height="480" alt="テーマと開始ページの設定"></a></div>
 </article>
 <article class="feature-panel" id="mcp" aria-labelledby="mcp-title">
   <div class="feature-copy"><h3 id="mcp-title">MCP 接続</h3><p>設定画面で待ち受けアドレスと接続状態を確認し、ローカル接続用の設定を MCP クライアントにコピーできます。</p></div>
-  <div class="feature-visual media-mcp"><a href="assets/features/mcp.jpg"><img loading="lazy" src="assets/features/mcp.jpg" alt="認証情報がマスクされたローカル MCP 接続設定"></a></div>
+  <div class="feature-visual media-mcp"><a href="assets/features/mcp.jpg"><img loading="lazy" src="assets/features/mcp.jpg" width="487" height="330" alt="認証情報がマスクされたローカル MCP 接続設定"></a></div>
 </article>
-</section>
-<section class="lab wrap" id="demo" aria-labelledby="demo-title">
-  <div class="lab-intro"><p class="eyebrow"><i></i>操作デモ</p><h2 id="demo-title">下書きの<em>引き継ぎ</em></h2><p>席を引き継ぐとメモを編集できます。操作を返した後も、下書きは席ごとに残ります。</p></div>
-  <div class="notebook" data-demo>
-    <div class="seat-picker" role="group" aria-label="席を選択">
-      <button type="button" data-seat aria-pressed="true" data-title="北の入り江" data-note="北岸の波が穏やかな水域を記録する。">席 A</button>
-      <button type="button" data-seat aria-pressed="false" data-title="南の入り江" data-note="南の桟橋で潮位を確認する。">席 B</button>
-      <span class="ownership" data-view="閲覧中" data-control="操作中">閲覧中</span>
-    </div>
-    <div class="sheet"><p class="book-name">観測ノート</p><h3>北の入り江</h3>
-      <label for="draft">観測メモ</label><textarea id="draft" rows="2" maxlength="400" readonly>北岸の波が穏やかな水域を記録する。</textarea>
-      <button class="handoff" type="button" data-take="操作を引き継ぐ" data-back="操作を返す">操作を引き継ぐ</button>
-    </div>
-    <p class="demo-feedback" role="status" data-default="デモの編集内容は、このタブ内にだけ保存されます。" data-proof="編集したメモが残っています。もう一度引き継いで編集できます。">デモの編集内容は、このタブ内にだけ保存されます。</p>
-  </div>
+</div>
+<details class="tool-reference"><summary>ツール一覧</summary><div class="reference-grid">
+<div><h4>ブラウザー席</h4><ul class="command-list"><li><code>list_slots</code></li><li><code>start_slot</code></li><li><code>stop_slot</code></li><li><code>recover_page</code></li></ul></div>
+<div><h4>拡張機能</h4><ul class="command-list"><li><code>list_chrome_extensions</code></li><li><code>install_browser_extension</code></li><li><code>update_browser_extension</code></li><li><code>remove_browser_extension</code></li><li><code>list_seat_browser_extensions</code></li></ul></div>
+<div><h4>スクリーンショットと録画</h4><ul class="command-list"><li><code>screenshot</code></li><li><code>hit_test_page</code></li><li><code>start_recording</code></li><li><code>stop_recording</code></li><li><code>list_recordings</code></li></ul></div>
+<div><h4>ページ操作</h4><ul class="command-list"><li><code>navigate_page</code></li><li><code>list_frames</code></li><li><code>inspect_page</code></li><li><code>query_page_state</code></li><li><code>act_on_page_state</code></li><li><code>observe_page_action</code></li><li><code>run_page_flow</code></li><li><code>page_state_metrics</code></li><li><code>click</code></li><li><code>click_point</code></li><li><code>click_and_observe</code></li><li><code>type_text</code></li><li><code>press_key</code></li><li><code>scroll_page</code></li><li><code>close_page</code></li></ul></div>
+<div><h4>ページ診断</h4><ul class="command-list"><li><code>observe_pages</code></li><li><code>read_diagnostics</code></li><li><code>read_request</code></li><li><code>read_response</code></li><li><code>read_dialog</code></li><li><code>resolve_dialog</code></li><li><code>harness_status</code></li><li><code>harness_inspect</code></li><li><code>harness_click</code></li></ul></div>
+<div><h4>席の委任</h4><ul class="command-list"><li><code>issue_slot_lease</code></li><li><code>handover_slot_lease</code></li><li><code>revoke_slot_lease</code></li><li><code>list_slot_leases</code></li></ul></div>
+<div><h4>機能パック</h4><ul class="command-list"><li><code>list_capability_packs</code></li><li><code>reload_capability_packs</code></li></ul></div>
+<div><h4>ワークフローと WOS</h4><ul class="command-list"><li><code>list_workflow_tools</code></li><li><code>list_nagi_workflow_plugins</code></li><li><code>run_nagi_operation</code></li><li><code>get_nagi_operation</code></li></ul></div>
+<div><h4>ワークフローと WOS · WOS 4.5</h4><ul class="command-list"><li><code>inspect_wos_seat</code></li><li><code>wos_frontend_editor_inspect</code></li><li><code>wos_frontend_editor_stage</code></li><li><code>wos_published_call_capture</code></li><li><code>wos_blue_published_call_capture</code></li><li><code>wos_blue_client_open</code></li><li><code>wos_model_directory_capture</code></li><li><code>wos_backend_editor_persist</code></li><li><code>wos_backend_editor_state</code></li><li><code>wos_business_define_method</code></li><li><code>wos_workorder_runtime</code></li><li><code>wos_backend_debug</code></li><li><code>wos_backend_compile</code></li><li><code>wos_calculation_submit</code></li><li><code>wos_page_assemble</code></li><li><code>wos_table_experiment</code></li><li><code>wos_page_create</code></li><li><code>wos_layout</code></li><li><code>wos_calculation_property_roundtrip</code></li><li><code>wos_worker_save</code></li><li><code>wos_page_state</code></li><li><code>wos_start_leased_slot</code></li><li><code>wos_login</code></li><li><code>wos_observe_login</code></li><li><code>wos_verify_identity</code></li><li><code>wos_guide_desktop</code></li><li><code>wos_navigate_modeling_group</code></li><li><code>wos_project_directory_identity</code></li><li><code>wos_client_screen_selection</code></li><li><code>wos_client_screen_confirm</code></li><li><code>wos_blue_client_runtime</code></li><li><code>wos_inspect_security_pool</code></li><li><code>wos_sign_in_security_role</code></li><li><code>wos_inspect_editor</code></li><li><code>wos_probe_editor_undo</code></li><li><code>wos_open_object</code></li><li><code>wos_read_monaco</code></li><li><code>wos_replace_monaco</code></li><li><code>wos_save_verify</code></li></ul></div>
+<div><h4>ワークスペース設定</h4><ul class="command-list"><li><code>get_nagi_settings</code></li><li><code>set_nagi_preferences</code></li></ul></div>
+</div></details>
 </section>
 <section class="connect wrap" id="connect"><div><h2>Codex に接続する</h2><p>Nagi をインストールし、設定の「MCP 接入」を開きます。接続設定をコピーして、ローカルの Codex の config.toml に追加します。接続はこの端末内で完結します。</p></div><a class="guide" href="https://github.com/YufeiSun5/Nagi#connecting-codex--mcp-clients">セットアップガイド</a></section></main>
-<footer class="wrap"><span>Nagi <b>静航</b></span><a href="https://github.com/YufeiSun5/Nagi">GitHub · ソースコード</a></footer><script defer src="assets/demo.js"></script></body></html>
+<footer class="wrap"><span>Nagi <b>静航</b></span><a href="https://github.com/YufeiSun5/Nagi">GitHub · ソースコード</a></footer><script defer src="assets/playback.js"></script></body></html>

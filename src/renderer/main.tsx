@@ -62,7 +62,7 @@ const authenticationIssueLabels = {
 
 function activityLabel(slot: SlotState, ready?: boolean) {
   if (slot.automation_active) return '自动操作'
-  if (slot.controller === 'human') return '人工控制'
+  if (slot.controller === 'human') return slot.personal ? '个人浏览' : '协同操作'
   if (slot.controller === 'handover') return '正在交接'
   if (!ready) return '未就绪'
   return '待命'
@@ -420,7 +420,7 @@ function TakeoverConfirm({ anchor, title, error, confirming, canConfirm, onCance
         </button>
       </div>
       <p className="confirm-popover-note">
-        {title ? '上手操作期间，AI 仍可协同运行' : '席位已结束'}
+        {title ? '你和 AI 可以继续操作同一个页面' : '席位已结束'}
       </p>
       {error && <p className="drawer-issue" role="alert">{error}</p>}
     </div>
@@ -1131,7 +1131,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
               </div>
               <div className="stat-card">
                 <span className="stat-num" data-accent={humanCount > 0 ? 'human' : undefined}>{humanCount}</span>
-                <span className="stat-label">人工接管中</span>
+                <span className="stat-label">接管中</span>
               </div>
             </div>
             <div className="pref-heading">
@@ -1667,13 +1667,14 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
       </button>}
       <div className="browser-controls">{active ? slot.personal ? <>
         {viewportPill}
-        <button className="toolbar-cta toolbar-personal-return" title="交还窗口控制权" onClick={() => run(window.nagi.release)}>
+        <button className="toolbar-cta toolbar-personal-return" title="收起交互窗口" onClick={() => run(window.nagi.release)}>
           <Icon name="return" />交还
         </button>
         <button className="icon-button toolbar-close" aria-label="关闭窗口" title="关闭窗口" onClick={onClose}><Icon name="close" /></button>
       </> : <>
-        <span className="seat-mode-label" data-busy={slot.automation_active || undefined} role="status"><Icon name={slot.automation_active ? 'spark' : 'user'} />
-          {slot.automation_active ? '自动操作' : '人工控制'}</span>
+        <span className="seat-mode-label" data-busy={slot.automation_active || undefined} role="status"
+          title={slot.automation_active ? 'AI 正在操作' : undefined}><Icon name={slot.automation_active ? 'spark' : 'user'} />
+          协同操作</span>
         {viewportPill}
         <button className="toolbar-cta toolbar-return" title="收起交互窗口" onClick={() => run(window.nagi.release)}><Icon name="return" />交还</button>
         <button className="icon-button toolbar-close" aria-label="关闭窗口" title="关闭窗口" onClick={onClose}><Icon name="close" /></button>

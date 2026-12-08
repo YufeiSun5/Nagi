@@ -4,9 +4,9 @@
 
 [English](https://yufeisun5.github.io/Nagi/) · [日本語](https://yufeisun5.github.io/Nagi/ja.html) · [中文](https://yufeisun5.github.io/Nagi/zh.html)
 
-**Calm background navigation for AI agents, with instant zero-loss human takeover.**
+**Background navigation for AI agents, with shared control of the same live page.**
 
-A local macOS and Windows multi-slot Chromium browser built for Codex and MCP agents — designed so AI works quietly in the background while humans supervise, intervene on the exact live page, and hand control right back.
+A local macOS and Windows multi-slot Chromium browser built for Codex and MCP agents — designed so AI works quietly in the background while you watch or operate the same live page alongside the agent.
 
 ![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-0F172A?style=flat-square&logo=apple&logoColor=white)
 ![Electron](https://img.shields.io/badge/Electron-Chromium-0284C7?style=flat-square&logo=electron&logoColor=white)
@@ -47,7 +47,7 @@ Running real-world browser automation with AI agents (headless Playwright, drivi
 | Pain Point | Traditional Browser Automation | How Nagi Solves It |
 | --- | --- | --- |
 | **1. Focus stealing interrupts your work** | Headed browsers pop windows to the foreground and hijack your mouse/keyboard; pure headless browsers are opaque black boxes when things go wrong. | **Quiet background execution + low-distraction overview**: AI slots run off-screen with dedicated Chromium surfaces and fixed viewports without ever stealing macOS focus. Monitor all slots via frosted thumbnails or open a read-only **View** window while AI keeps working. |
-| **2. Fragile human handoff on CAPTCHA / 2FA / login** | Headless runs stall or fail on logins, QR codes, CAPTCHAs, or unexpected modals; switching to a manual browser usually means reloading and losing form state. | **Same-Page Handover**: Clicking **Takeover** reparents the *exact* live `WebContentsView` into a desktop window — preserving unsaved inputs, modals, scroll positions, and JS memory. Click **Hand Back** (or close the window) and AI resumes seamlessly. |
+| **2. Fragile human handoff on CAPTCHA / 2FA / login** | Headless runs stall or fail on logins, QR codes, CAPTCHAs, or unexpected modals; switching to a manual browser usually means reloading and losing form state. | **Same-Page Handover**: Clicking **Takeover** reparents the *exact* live `WebContentsView` into a desktop window — preserving unsaved inputs, modals, scroll positions, and JS memory. The agent can keep using MCP on the same page while you interact with it. Click **Hand Back** or close the window to return the page to its background host. |
 | **3. Cross-account collisions & state pollution** | Sharing one browser profile across concurrent tasks or subagents causes cookies, IndexedDB, LocalStorage, and active tabs to collide. | **Strict per-slot isolation + scoped Slot Leases**: Every slot runs in its own persistent or ephemeral Electron Session partition. Master agents can mint single-slot Bearer tokens (`issue_slot_lease`) for subagents and atomically hand over or reclaim them. |
 | **4. Brittle selectors & high token burn on complex UIs** | Pure screenshot loops are slow and token-heavy; raw CSS selectors misclick in nested iframes, virtualized grids (jsGrid / Tabulator), or tables with repeated "Edit" buttons. | **Same-origin Page State Index + merged outcome verification**: Lightweight isolated-world indexing (`query_page_state`, `act_on_page_state`, `run_page_flow`), row/fence targeting, region screenshots, and pixel-level `hit_test_page` cut tool payload tokens by **68%** (`2593 → 816`) with **72/72** zero-misclick accuracy. |
 | **5. No verifiable business receipts or safety guardrails** | Clicking a button and sleeping N seconds cannot prove persistence; exposing unrestricted page eval and network reads on enterprise systems risks accidental writes or credential leaks. | **WriteGate + Network Receipts + Capability Packs**: Actions correlate directly with same-turn HTTP receipts and UI end-states. **Capability Packs** enforce per-platform tool policies; managed platforms add credential isolation, single-use tickets, and cold-read verification. MCP binds strictly to `127.0.0.1` with Host, Origin, and Bearer validation. |
@@ -87,7 +87,7 @@ Instead of tearing down pages or duplicating sessions when a human needs to step
 
 ## Key Capabilities
 
-- **Multi-Slot Frosted Overview**: Single-column frosted thumbnails displaying platform, verified account status, and live control state (`Idle`, `AI Automating`, `Human Takeover`).
+- **Multi-Slot Frosted Overview**: Single-column frosted thumbnails displaying platform, verified account status, and live control state (`Idle`, `AI Automating`, `Shared Control`).
 - **Batch Read-Only Observation**: `observe_pages` concurrently reads DOM summaries and matching network requests across multiple slots with cursor-based pagination and automatic stale-navigation protection.
 - **Capability Packs (`.nagi-pack`)**: Built-in `Core` pack plus installable site packs with manifest schema validation, SHA-256 file integrity checks, automatic rollback to the last healthy version, and per-platform tool disable rules.
 - **Subagent Slot Leases**: Delegate a single live authenticated slot to a subagent without exposing the master token, then atomically hand over or reclaim control.

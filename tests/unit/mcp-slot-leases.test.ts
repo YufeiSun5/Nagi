@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdtemp, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { rolldown } from 'rolldown'
@@ -14,7 +14,7 @@ async function loadListenMcp() {
   const bundle = await rolldown({
     input: fileURLToPath(new URL('../../src/mcp/server.ts', import.meta.url)),
     platform: 'node',
-    external: (id) => !id.startsWith('.') && !id.startsWith('/') && !id.startsWith('\0')
+    external: (id) => !id.startsWith('.') && !isAbsolute(id) && !id.startsWith('\0')
   })
   const file = join(dir, 'server.mjs')
   await symlink(fileURLToPath(new URL('../../node_modules', import.meta.url)), join(dir, 'node_modules'), 'dir')
@@ -71,7 +71,7 @@ test('slot-scoped leases isolate subagents to one slot and support atomic handov
   const activeSlots = new Map<string, Record<string, unknown>>([
     [slotA, {
       slot_id: slotA, cell: 0, profile_id: 'seat-a', platform: 'wos', automatic_title: true,
-      actual_account: 'sun_yufei', viewport: { width: 1920, height: 1080 }, controller: 'codex',
+      actual_account: 'sun_yufei', viewport: { width: 1920, height: 1080 }, controller: 'human',
       pages: [{ page_id: pageA, opener_id: null, url: 'http://20.20.10.1:8686/', title: 'A', ready: true }]
     }],
     [slotB, {
@@ -132,7 +132,9 @@ test('slot-scoped leases isolate subagents to one slot and support atomic handov
     const scopedSlots = await mcpCall(listener.url, tokenA, 'list_slots')
     assert.equal(scopedSlots.isError, false)
     assert.equal((scopedSlots.data?.slots as unknown[]).length, 1)
-    assert.equal((scopedSlots.data?.slots as Array<{ slot_id: string }>)[0].slot_id, slotA)
+    const [sharedSeat] = scopedSlots.data?.slots as Array<{ slot_id: string; controller: string }>
+    assert.equal(sharedSeat.slot_id, slotA)
+    assert.equal(sharedSeat.controller, 'human')
     assert.deepEqual(scopedSlots.data?.profiles, [])
 
     const framesA = await mcpCall(listener.url, tokenA, 'list_frames', { slot_id: slotA, page_id: pageA })

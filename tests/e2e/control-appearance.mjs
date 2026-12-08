@@ -37,7 +37,7 @@ try {
     speed: getComputedStyle(el, '::before').animationDuration,
     motes: el.querySelectorAll('.light-mote').length
   }))
-  for (const [controller, label] of [['human','人工控制'],['handover','正在交接'],['codex','待命']]) {
+  for (const [controller, label] of [['human','协同操作'],['handover','正在交接'],['codex','待命']]) {
     await setBoth(false, controller)
     await card.getByText(label, {exact:true}).waitFor()
     assert.equal(await rails.count(),1)
@@ -102,7 +102,7 @@ try {
   await card.screenshot({path:join(evidence,'day-automatic-card.png')})
   await view.page.screenshot({path:join(evidence,'day-automatic-window.png')})
   await setBoth(false,'human')
-  await card.getByText('人工控制', {exact:true}).waitFor()
+  await card.getByText('协同操作', {exact:true}).waitFor()
   const started = Date.now()
   const fadingRail = '.control-lighting[data-lit="false"] .light-top'
   for (const [surface,selector] of [[manager,'.slot:first-of-type ' + fadingRail],[view,fadingRail]]) {

@@ -9,12 +9,14 @@ import { ProductionSettings } from './ProductionSettings'
 import { dictionaries, htmlLang, LanguageContext, useI18n } from './i18n'
 import { productForPack } from '../packs/product'
 import { LanReceivePanel, PackShareExportCard, useLanShare } from './LanPackSharing'
+import { P2PReceivePanel, useDirectP2P } from './DirectP2PSharing'
 import { PackImportReview, type PendingPackImport } from './PackProductTransfer'
 import { ToolNoteEditor } from './ToolNoteEditor'
 import { InstalledPackGroups } from './InstalledPackGroups'
 import { SoftwareUpdate, UpdateCheck, useSoftwareUpdate } from './SoftwareUpdate'
 import { activityForSlot, ProjectTaskDrawer, ProjectTaskList, useProjectTasks, type SlotTaskActivity } from './ProjectTasks'
 import { overviewProjectTasks } from '../shared/project-tasks'
+import workspaceArt from './assets/workspace-art.svg'
 
 const blank: DeskState = { slots: [], profiles: [], takeover: null }
 const windowsDesktop = window.nagi.windows
@@ -413,6 +415,87 @@ function ConfirmDialog({ title, message, detail, tone = 'danger', cancelLabel, c
   </dialog>
 }
 
+function SeatRecordControl({ slot, page, splitMode, recorder }: {
+  slot: SlotState
+  page: PageState
+  splitMode?: boolean
+  recorder: {
+    recording: boolean
+    busy: boolean
+    elapsed: string
+    start(target: RecordingTarget): Promise<unknown>
+    stop(id?: string): Promise<unknown>
+  }
+}) {
+  const { t } = useI18n()
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [mode, setMode] = useState<'window' | 'page'>('window')
+  const wrapRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (recorder.recording) setConfirmOpen(false)
+  }, [recorder.recording])
+
+  useEffect(() => {
+    setConfirmOpen(false)
+  }, [slot.slot_id])
+
+  if (recorder.recording) {
+    return <button type="button" className="record-pill record-pill-toolbar" disabled={recorder.busy}
+      aria-label={t.stopRecording} title={t.stopRecording} onClick={() => void recorder.stop()}>
+      <i className="record-dot" aria-hidden="true" /><span>{recorder.elapsed}</span>
+    </button>
+  }
+
+  if (!confirmOpen) {
+    return <button type="button" className="icon-button" disabled={recorder.busy}
+      title={t.recordMenuTitle}
+      aria-label={t.recordMenuTitle}
+      aria-expanded={false}
+      onClick={() => setConfirmOpen(true)}>
+      <Icon name="record" />
+    </button>
+  }
+
+  return <div ref={wrapRef} className="seat-record-confirm" role="group" aria-label={t.recordConfirmTitle}
+    onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setConfirmOpen(false)
+    }}
+    onKeyDown={(event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setConfirmOpen(false)
+      }
+    }}>
+    <div className="seat-record-modes" role="radiogroup" aria-label={t.recordConfirmTitle}>
+      <button type="button" role="radio" aria-checked={mode === 'window'}
+        className={mode === 'window' ? 'seat-record-mode active' : 'seat-record-mode'}
+        title={splitMode ? '录制整个 Nagi 窗口（左侧总览 + 右侧网页）' : t.recordSeatHint} onClick={() => setMode('window')}>
+        {splitMode ? '整个 Nagi' : t.recordModeWindowShort}
+      </button>
+      <button type="button" role="radio" aria-checked={mode === 'page'}
+        className={mode === 'page' ? 'seat-record-mode active' : 'seat-record-mode'}
+        disabled={!page.ready}
+        title={`${slot.viewport.width} × ${slot.viewport.height}`} onClick={() => setMode('page')}>
+        {t.recordModePageShort}
+      </button>
+    </div>
+    <button type="button" className="seat-record-go" autoFocus disabled={recorder.busy}
+      onClick={() => {
+        setConfirmOpen(false)
+        if (mode === 'window') void recorder.start({ kind: 'window', label: slotTitle(slot) })
+        else void recorder.start({ kind: 'page', slotId: slot.slot_id, pageId: page.page_id, label: slotTitle(slot) })
+      }}>
+      <i className="record-dot" aria-hidden="true" />
+      <span>{t.recordStartBtn}</span>
+    </button>
+    <button type="button" className="icon-button seat-record-cancel" aria-label={t.cancel} title={t.cancel}
+      onClick={() => setConfirmOpen(false)}>
+      <Icon name="close" />
+    </button>
+  </div>
+}
+
 function TakeoverConfirm({ anchor, title, error, confirming, canConfirm, onCancel, onConfirm }: {
   anchor?: AnchorRect; title?: string; error: string; confirming: boolean; canConfirm: boolean;
   onCancel(): void; onConfirm(): void
@@ -639,6 +722,7 @@ function WorkflowSettings() {
 
   const platforms = packState?.platforms ?? ['web', 'wos']
   const lan = useLanShare()
+  const p2p = useDirectP2P()
 
   return <section className="settings-section" aria-labelledby="plugin-settings">
     <div className="pref-heading pack-heading">
@@ -654,6 +738,16 @@ function WorkflowSettings() {
         <button
           type="button"
           className="pack-receive-trigger"
+          aria-pressed={p2p.isReceiving}
+          disabled={p2p.busy}
+          onClick={() => p2p.toggleReceive()}
+        >
+          {p2p.isReceiving && <span className="p2p-dot" aria-hidden="true" />}
+          <span>{t.p2pReceiveBtn}</span>
+        </button>
+        <button
+          type="button"
+          className="pack-receive-trigger"
           aria-pressed={lan.isReceiving}
           disabled={lan.busy}
           onClick={() => void lan.toggleReceive()}
@@ -661,13 +755,14 @@ function WorkflowSettings() {
           {lan.isReceiving && <span className="lan-radar-dot" aria-hidden="true" />}
           <span>{t.lanReceiveBtn}</span>
         </button>
-        <button type="button" className="primary compact-primary" disabled={busy} onClick={() => void onImportPack()}>
+        <button type="button" className="text-btn" disabled={busy} onClick={() => void onImportPack()}>
           {t.importPack}
         </button>
       </div>
     </div>
     {notice && <p className="pack-action-notice"><span className="status-dot" data-state="ready" role="status">{notice}</span></p>}
     <LanReceivePanel lan={lan} onInstalled={() => setRefresh(v => v + 1)} onReview={reviewImport} />
+    <P2PReceivePanel p2p={p2p} onInstalled={() => setRefresh(v => v + 1)} onReview={reviewImport} />
     <div className="pref-group">
       {notesIssue && <p className="drawer-issue pack-note-load-issue" role="alert">{notesIssue}</p>}
       {packState && <InstalledPackGroups packs={packState.packs} renderPack={pack => {
@@ -790,7 +885,7 @@ function WorkflowSettings() {
       }} />}
     </div>
 
-    {packState && <PackShareExportCard packs={packState.packs} lan={lan} />}
+    {packState && <PackShareExportCard packs={packState.packs} lan={lan} p2p={p2p} />}
     {review && <PackImportReview preview={review.preview} busy={reviewBusy} issue={reviewIssue}
       onCancel={() => void closeReview(false)} onConfirm={ids => void closeReview(true, ids)} />}
     {confirmUninstallPack && <ConfirmDialog
@@ -1195,9 +1290,8 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
         <div className="settings-sidebar-foot" aria-hidden="true">
           <BrandMark size={14} />
           <strong>NAGI</strong>
-          {window.nagi.mac && <span>macOS</span>}
         </div>
-        {windowsDesktop && <div className="settings-update"><UpdateCheck onAvailable={openUpdates} /></div>}
+        <div className="settings-update"><UpdateCheck onAvailable={openUpdates} /></div>
       </aside>
       <div className="settings-main">
         <header className="settings-topbar">
@@ -1476,8 +1570,8 @@ function rootPage(slot: SlotState) {
 }
 const previewKey = (page: PageState) => page.page_id
 
-function SlotCard({ slot, preview, recordingSlotId, taskActivity, taskLinked, taskFocused, onOpenTask, onView, onTakeover, onToggleRecord, onInspectExtensions, onStop }: {
-  slot: SlotState; preview?: string; recordingSlotId?: string; taskActivity?: SlotTaskActivity; taskLinked?: boolean; taskFocused?: boolean; onOpenTask?(taskId: string): void;
+function SlotCard({ slot, preview, recordingSlotId, recordingElapsed, taskActivity, taskLinked, taskFocused, onOpenTask, onView, onTakeover, onToggleRecord, onInspectExtensions, onStop }: {
+  slot: SlotState; preview?: string; recordingSlotId?: string; recordingElapsed?: string; taskActivity?: SlotTaskActivity; taskLinked?: boolean; taskFocused?: boolean; onOpenTask?(taskId: string): void;
   onView(page: PageState): void; onTakeover(page: PageState, anchor?: AnchorRect): void; onToggleRecord(page: PageState): void; onInspectExtensions(): void; onStop(): void
 }) {
   const { t } = useI18n()
@@ -1548,6 +1642,10 @@ function SlotCard({ slot, preview, recordingSlotId, taskActivity, taskLinked, ta
         </span>
       </div>
       <div className="slot-tools">
+        {recordingSlotId === slot.slot_id && recordingElapsed && root && <button type="button" className="record-pill record-pill-toolbar"
+          title={t.stopRecordSlot} aria-label={t.stopRecordSlot} onClick={() => onToggleRecord(root)}>
+          <i className="record-dot" aria-hidden="true" /><span>{recordingElapsed}</span>
+        </button>}
         {alertText && <span className="slot-alert" role="status" tabIndex={0} aria-label={alertText}>
           <Icon name="warning" /><span className="slot-alert-text">{alertText}</span>
         </span>}
@@ -1570,7 +1668,7 @@ function SlotCard({ slot, preview, recordingSlotId, taskActivity, taskLinked, ta
               disabled={!root?.ready || (Boolean(recordingSlotId) && recordingSlotId !== slot.slot_id)}
               onClick={() => { if (menu.current) menu.current.open = false; if (root) onToggleRecord(root) }}>
               <Icon name={recordingSlotId === slot.slot_id ? 'stop' : 'record'} />
-              {recordingSlotId === slot.slot_id ? t.stopRecordSlot : t.recordSlot}
+              {recordingSlotId === slot.slot_id ? `${t.stopRecordSlot}${recordingElapsed ? ` (${recordingElapsed})` : ''}` : t.recordSlot}
             </button>
             <button type="button" className="menu-item"
               onClick={() => { if (menu.current) menu.current.open = false; onInspectExtensions() }}>
@@ -1588,9 +1686,9 @@ function SlotCard({ slot, preview, recordingSlotId, taskActivity, taskLinked, ta
   </article>
 }
 
-function Gallery({ slots, projectTasks, taskActivityForSlot, linkedSlotIds, focusedSlotId, onOpenTask, launchingTemp, recordingSlotId, recordingActive, onLaunchTemp, onOpenProfile, onOpen, onTakeover, onToggleRecordSlot, onInspectExtensions, onStop }: {
+function Gallery({ slots, projectTasks, taskActivityForSlot, linkedSlotIds, focusedSlotId, onOpenTask, launchingTemp, recordingSlotId, recordingElapsed, recordingActive, onLaunchTemp, onOpenProfile, onOpen, onTakeover, onToggleRecordSlot, onInspectExtensions, onStop }: {
   slots: SlotState[]; projectTasks: ReactNode; taskActivityForSlot(slotId: string): SlotTaskActivity | undefined; linkedSlotIds: Set<string>; focusedSlotId?: string; onOpenTask(taskId: string): void;
-  launchingTemp: boolean; recordingSlotId?: string; recordingActive?: boolean;
+  launchingTemp: boolean; recordingSlotId?: string; recordingElapsed?: string; recordingActive?: boolean;
   onLaunchTemp(): void; onOpenProfile(): void;
   onOpen(slot: SlotState, page: PageState): void; onTakeover(slot: SlotState, page: PageState, anchor?: AnchorRect): void;
   onToggleRecordSlot(slot: SlotState, page: PageState): void;
@@ -1641,6 +1739,7 @@ function Gallery({ slots, projectTasks, taskActivityForSlot, linkedSlotIds, focu
         const page = rootPage(slot)
         return <SlotCard key={slot.slot_id} slot={slot} preview={page && previews[previewKey(page)]}
           recordingSlotId={recordingSlotId}
+          recordingElapsed={recordingElapsed}
           taskActivity={taskActivityForSlot(slot.slot_id)}
           taskLinked={linkedSlotIds.has(slot.slot_id)}
           taskFocused={focusedSlotId === slot.slot_id}
@@ -1826,6 +1925,19 @@ function ControlLighting({ busy, surface = 'window' }: { busy: boolean; surface?
   </div>
 }
 
+const slotTabOrders = new Map<string, string[]>()
+
+function mergeTabOrder(slotId: string, pages: PageState[]): PageState[] {
+  const existing = slotTabOrders.get(slotId) ?? []
+  const byId = new Map(pages.map((p) => [p.page_id, p]))
+  const orderedIds = existing.filter((id) => byId.has(id))
+  for (const p of pages) {
+    if (!orderedIds.includes(p.page_id)) orderedIds.push(p.page_id)
+  }
+  slotTabOrders.set(slotId, orderedIds)
+  return orderedIds.map((id) => byId.get(id)!).filter(Boolean)
+}
+
 function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing, setEditing, run, onTakeover, onChoose, onNewTab, onCloseTab, onScreenshot, recordingControl, onClose }: {
   slot: SlotState; page: PageState; active: DeskState['takeover']; editing?: string; setEditing(value?: string): void;
   actualSize: boolean; onToggleSize(): void;
@@ -1931,6 +2043,100 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
     })
   }
 
+  const [tabOrderTick, setTabOrderTick] = useState(0)
+  const suppressTabClickRef = useRef(false)
+  const orderedPages = mergeTabOrder(slot.slot_id, slot.pages)
+  void tabOrderTick
+
+  const commitTabMove = (fromIndex: number, toIndex: number) => {
+    if (fromIndex === toIndex) return
+    const current = [...(slotTabOrders.get(slot.slot_id) ?? slot.pages.map((p) => p.page_id))]
+    if (fromIndex < 0 || toIndex < 0 || fromIndex >= current.length || toIndex >= current.length) return
+    const [moved] = current.splice(fromIndex, 1)
+    current.splice(toIndex, 0, moved)
+    slotTabOrders.set(slot.slot_id, current)
+    setTabOrderTick((v) => v + 1)
+  }
+
+  const startTabPointer = (event: React.PointerEvent<HTMLDivElement>, index: number) => {
+    if (event.button !== 0 || orderedPages.length <= 1) return
+    if ((event.target as HTMLElement).closest('.tab-close')) return
+    const strip = tabStripRef.current
+    if (!strip) return
+    const tabEls = [...strip.querySelectorAll<HTMLElement>('.browser-tab[data-tab-id]')]
+    if (tabEls.length !== orderedPages.length) return
+    const rects = tabEls.map((el) => {
+      const r = el.getBoundingClientRect()
+      return { el, left: r.left, width: r.width, center: r.left + r.width / 2 }
+    })
+    const selfRect = rects[index]
+    const firstRect = rects[0]
+    const lastRect = rects[rects.length - 1]
+    const gap = rects.length > 1 ? Math.max(4, rects[1].left - (rects[0].left + rects[0].width)) : 6
+    const stride = selfRect.width + gap
+    const minDx = firstRect.left - selfRect.left
+    const maxDx = (lastRect.left + lastRect.width) - (selfRect.left + selfRect.width)
+    const startX = event.clientX
+    const pointerId = event.pointerId
+    let active = false
+    let toIndex = index
+
+    const applyNeighborShifts = (targetIdx: number) => {
+      for (let i = 0; i < rects.length; i++) {
+        if (i === index) continue
+        let shift = 0
+        if (index < targetIdx && i > index && i <= targetIdx) shift = -stride
+        else if (index > targetIdx && i >= targetIdx && i < index) shift = stride
+        rects[i].el.style.transform = shift ? `translate3d(${shift}px, 0, 0)` : ''
+      }
+    }
+
+    const onMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return
+      const rawDx = moveEvent.clientX - startX
+      if (!active) {
+        if (Math.abs(rawDx) < 4) return
+        active = true
+        suppressTabClickRef.current = true
+        strip.dataset.reordering = 'true'
+        selfRect.el.dataset.dragging = 'true'
+      }
+      const dx = Math.max(minDx, Math.min(maxDx, rawDx))
+      selfRect.el.style.transform = `translate3d(${dx}px, 0, 0)`
+      const draggedCenter = selfRect.center + dx
+      let nextIndex = index
+      for (let i = 0; i < rects.length; i++) {
+        if (i === index) continue
+        if (i < index && draggedCenter < rects[i].center) {
+          nextIndex = Math.min(nextIndex, i)
+        } else if (i > index && draggedCenter > rects[i].center) {
+          nextIndex = Math.max(nextIndex, i)
+        }
+      }
+      if (nextIndex !== toIndex) {
+        toIndex = nextIndex
+        applyNeighborShifts(toIndex)
+      }
+    }
+
+    const onEnd = (endEvent: PointerEvent) => {
+      if (endEvent.pointerId !== pointerId) return
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onEnd)
+      window.removeEventListener('pointercancel', onEnd)
+      if (!active) return
+      delete strip.dataset.reordering
+      delete selfRect.el.dataset.dragging
+      for (const item of rects) item.el.style.transform = ''
+      commitTabMove(index, toIndex)
+      setTimeout(() => { suppressTabClickRef.current = false }, 0)
+    }
+
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onEnd)
+    window.addEventListener('pointercancel', onEnd)
+  }
+
   return <header className="browser-shell" data-mode={active ? 'human' : 'view'} data-owner={slot.personal ? 'personal' : 'ai'}>
     <div className="page-tabs drag-region" aria-label={active ? '接管标签' : '查看标签'}>
       <button type="button" className="tab-count-btn" aria-label={`已打开 ${slot.pages.length} 个标签页`}
@@ -1940,21 +2146,24 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
           <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
-      <div className="tab-strip" ref={tabStripRef} onWheel={(event) => {
-        const el = tabStripRef.current
-        if (!el || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
-        if (el.scrollWidth > el.clientWidth) {
-          el.scrollLeft += event.deltaY
-          event.preventDefault()
-        }
-      }}>
-        {slot.pages.map((item, index) => {
+      <div className="tab-strip" ref={tabStripRef}
+        onWheel={(event) => {
+          const el = tabStripRef.current
+          if (!el || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+          if (el.scrollWidth > el.clientWidth) {
+            el.scrollLeft += event.deltaY
+            event.preventDefault()
+          }
+        }}>
+        {orderedPages.map((item, index) => {
           const selected = item.page_id === page.page_id
           const aiActive = Boolean(slot.automation_active && slot.automation_page_id === item.page_id)
           const title = item.url === 'about:blank' ? '空白页' : item.title || (!item.url ? '空白页' : index ? '预览' : '主页面')
           return <div key={item.page_id} className="browser-tab"
+            data-tab-id={item.page_id}
             data-selected={selected || undefined}
             data-ai={aiActive || undefined}
+            onPointerDown={(event) => startTabPointer(event, index)}
             onAuxClick={(event) => {
               if (event.button === 1) {
                 event.preventDefault()
@@ -1967,7 +2176,10 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
                 <span className="flame-orb o2" /><span className="flame-orb o1" /><span className="flame-orb o0" />
               </span>}
             <button type="button" className="tab-label" aria-pressed={selected} disabled={!item.ready}
-              title={aiActive ? `${title}（AI 自动化中）` : title} onClick={() => onChoose(item.page_id)}>
+              title={aiActive ? `${title}（AI 自动化中）` : title} onClick={() => {
+                if (suppressTabClickRef.current) return
+                onChoose(item.page_id)
+              }}>
               {item.favicon ? <img className="tab-favicon" src={item.favicon} alt="" draggable={false} /> : <Icon name="globe" />}
               <span>{title}</span>
             </button>
@@ -2086,17 +2298,30 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
         <button className="toolbar-cta toolbar-personal-return" title="收起交互窗口" onClick={() => run(window.nagi.release)}>
           <Icon name="return" />交还
         </button>
-        <button className="icon-button toolbar-close" aria-label="关闭窗口" title="关闭窗口" onClick={onClose}><Icon name="close" /></button>
+        <button className="icon-button toolbar-close" aria-label="收起窗口（席位继续后台运行）" title="收起窗口（席位继续后台运行）" onClick={onClose}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M6.5 12h11" />
+          </svg>
+        </button>
       </> : <>
-        <span className="seat-mode-label" data-busy={slot.automation_active || undefined} role="status"
-          title={slot.automation_active ? 'AI 正在操作' : undefined}><Icon name={slot.automation_active ? 'spark' : 'user'} />
-          协同操作</span>
+        <span className="seat-mode-label seat-mode-icon-only" data-busy={slot.automation_active || undefined} role="status"
+          aria-label={slot.automation_active ? 'AI 正在操作' : '协同操作'}
+          title={slot.automation_active ? 'AI 正在操作 · 协同控制' : '协同操作'}>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4.5 19.5c0-3.3 3.36-5.5 7.5-5.5s7.5 2.2 7.5 5.5a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1Z" /></svg>
+        </span>
         {viewportPill}
         <button className="toolbar-cta toolbar-return" title="收起交互窗口" onClick={() => run(window.nagi.release)}><Icon name="return" />交还</button>
-        <button className="icon-button toolbar-close" aria-label="关闭窗口" title="关闭窗口" onClick={onClose}><Icon name="close" /></button>
+        <button className="icon-button toolbar-close" aria-label="收起窗口（席位继续后台运行）" title="收起窗口（席位继续后台运行）" onClick={onClose}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M6.5 12h11" />
+          </svg>
+        </button>
       </> : <>
-        <span className="seat-mode-label" data-busy={slot.automation_active || undefined} role="status"><Icon name={slot.automation_active ? 'spark' : 'eye'} />
-          {slot.automation_active || !page.ready || slot.controller !== 'codex' ? activityLabel(slot, page.ready) : '只读查看'}</span>
+        <span className="seat-mode-label seat-mode-icon-only" data-busy={slot.automation_active || undefined} role="status"
+          aria-label={slot.automation_active || !page.ready || slot.controller !== 'codex' ? activityLabel(slot, page.ready) : '只读查看'}
+          title={slot.automation_active || !page.ready || slot.controller !== 'codex' ? activityLabel(slot, page.ready) : '只读查看'}>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" clipRule="evenodd" d="M12 5C6.8 5 2.7 8.4 1.4 12c1.3 3.6 5.4 7 10.6 7s9.3-3.4 10.6-7C21.3 8.4 17.2 5 12 5Zm0 10.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" /></svg>
+        </span>
         <button type="button" className="viewport-circle" aria-pressed={actualSize} disabled={!page.ready}
           aria-label={actualSize ? '适配窗口' : '按 100% 原尺寸显示'}
           title={actualSize ? '适配窗口' : '按 100% 原尺寸显示'} onClick={onToggleSize}>
@@ -2104,7 +2329,11 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
         </button>
         <button ref={takeoverBtnRef} className="toolbar-cta toolbar-return toolbar-takeover" disabled={!page.ready || slot.controller !== 'codex'}
           onClick={(event) => onTakeover(undefined, rectOf(event.currentTarget))}><Icon name="expand" />接管</button>
-        <button className="icon-button toolbar-close" aria-label="关闭查看" title="关闭查看" onClick={onClose}><Icon name="close" /></button>
+        <button className="icon-button toolbar-close" aria-label="收起窗口（席位继续后台运行）" title="收起窗口（席位继续后台运行）" onClick={onClose}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M6.5 12h11" />
+          </svg>
+        </button>
       </>}</div>
     </div>
   </header>
@@ -2714,7 +2943,7 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
 function App() {
   const [desk, setDesk] = useState<DeskState>(blank)
   const [context, setContext] = useState<DesktopContext | undefined>(undefined)
-  const update = useSoftwareUpdate(windowsDesktop && context === null)
+  const update = useSoftwareUpdate(context === null)
   const projectTasks = useProjectTasks(context === null)
   const overviewTasks = overviewProjectTasks(projectTasks, Date.now())
   const [projectRunId, setProjectRunId] = useState<string>()
@@ -2741,6 +2970,9 @@ function App() {
   const [confirming, setConfirming] = useState(false)
   const [stopId, setStopId] = useState<string>()
   const [stopping, setStopping] = useState(false)
+  const [pendingRecord, setPendingRecord] = useState<{ slot: SlotState; page: PageState; mode: 'seat_window' | 'page' } | null>(null)
+  const [splitSlotId, setSplitSlotId] = useState('')
+  const [sidebarWidth, setSidebarWidth] = useState(380)
   const [error, setError] = useState('')
   const [viewPageId, setViewPageId] = useState('')
   const [actualSize, setActualSize] = useState(false)
@@ -2750,15 +2982,22 @@ function App() {
   const recordMenu = useRef<HTMLDetailsElement>(null)
   const seatContext = context && !('popover' in context) ? context : null
   const active = desk.takeover
-  const settingsOpen = context === null && dialog === 'settings' && !active
-  const projectTaskOpen = context === null && dialog === 'project-task' && !active
+  const splitMode = context === null && (preferences.layout_mode ?? 'multi') === 'split'
+  const splitSlot = splitMode ? desk.slots.find((item) => item.slot_id === (active?.slot_id || splitSlotId)) : undefined
+  const splitPage = splitSlot ? (splitSlot.pages.find((item) => item.page_id === (active?.page_id || viewPageId)) ?? rootPage(splitSlot)) : undefined
+  const splitActive = splitMode && active && splitSlot && active.slot_id === splitSlot.slot_id ? active : null
+  const settingsOpen = context === null && dialog === 'settings' && (!active || splitMode)
+  const projectTaskOpen = context === null && dialog === 'project-task' && (!active || splitMode)
   const drawerOpen = settingsOpen || projectTaskOpen
   const drawerSpace = settingsOverviewWidth === undefined ? 0 : viewportWidth - settingsOverviewWidth
-  const settingsBeside = drawerOpen && settingsReady && drawerSpace >= overviewSettingsMinBesideWidth
-  const drawerWidth = settingsBeside ? Math.min(overviewSettingsWidth, drawerSpace) : overviewSettingsWidth
-  const overviewWidthExpr = settingsOverviewWidth === undefined ? undefined : `min(100%, ${settingsOverviewWidth}px)`
+  const settingsBeside = !splitMode && drawerOpen && settingsReady && drawerSpace >= overviewSettingsMinBesideWidth
+  const drawerWidth = splitMode
+    ? Math.min(820, Math.max(540, viewportWidth - 80))
+    : settingsBeside ? Math.min(overviewSettingsWidth, drawerSpace) : (settingsOverviewWidth ?? Math.min(540, Math.max(420, viewportWidth - 40)))
+  const overviewWidthExpr = !splitMode && settingsOverviewWidth !== undefined ? `min(100%, ${settingsOverviewWidth}px)` : undefined
   const openDrawer = (kind: 'settings' | 'project-task') => {
     setError('')
+    if (splitMode && active) void window.nagi.release().catch(() => undefined)
     const width = window.innerWidth
     setSettingsOverviewWidth(previous => previous ?? width)
     setDialog(kind)
@@ -2905,7 +3144,12 @@ function App() {
     setConfirming(true)
     run(async () => {
       try {
-        if (seatContext) {
+        if (seatContext || splitMode) {
+          if (splitMode) {
+            if (active && active.slot_id !== pending.slotId) await window.nagi.release()
+            setSplitSlotId(pending.slotId)
+            setViewPageId(pending.pageId)
+          }
           await window.nagi.takeover(pending.slotId, pending.pageId, area())
           if (pending.address) setEditing({ pageId: pending.pageId, address: pending.address })
         } else await window.nagi.openSeat(pending.slotId, pending.pageId, true)
@@ -2925,7 +3169,16 @@ function App() {
       const first = rootPage(started)
       if (first) {
         const ready = first.ready || await waitForReadyPage(started.slot_id, first.page_id)
-        if (ready) await window.nagi.openSeat(started.slot_id, first.page_id, true)
+        if (ready) {
+          if (splitMode) {
+            if (active) await window.nagi.release()
+            setSplitSlotId(started.slot_id)
+            setViewPageId(first.page_id)
+            await window.nagi.takeover(started.slot_id, first.page_id, area())
+          } else {
+            await window.nagi.openSeat(started.slot_id, first.page_id, true)
+          }
+        }
       }
     } catch (problem) {
       fail(problem)
@@ -2945,16 +3198,11 @@ function App() {
     return <DownloadsPopover />
   }
   return <LanguageContext.Provider value={language}>
-    <div ref={surface} className={active ? 'browser-body page-surface visible' : 'browser-body page-surface'} />
-    {slot && page && (seatContext || active) ? <>
+    {!splitMode && <div ref={surface} className={active ? 'browser-body page-surface visible' : 'browser-body page-surface'} />}
+    {!splitMode && slot && page && (seatContext || active) ? <>
       <ControlLighting key={slot.slot_id} busy={Boolean(slot.automation_active)} />
       <BrowserToolbar key={'toolbar-' + slot.slot_id} slot={slot} page={page} active={active}
-        recordingControl={<button className="icon-button" disabled={recorder.busy}
-          title={recorder.recording ? t.stopRecording : t.recordSeatHint}
-          aria-label={recorder.recording ? t.stopRecording : t.recordSeatWindow}
-          aria-pressed={recorder.recording}
-          onClick={() => recorder.recording ? void recorder.stop() : void recorder.start({kind: 'window', label: slotTitle(slot)})}>
-          <Icon name={recorder.recording ? 'stop' : 'record'} /></button>}
+        recordingControl={<SeatRecordControl slot={slot} page={page} recorder={recorder} />}
         actualSize={actualSize} onToggleSize={() => setActualSize((previous) => !previous)}
         editing={active && editing?.pageId === page.page_id ? editing.address : undefined}
         setEditing={(address) => setEditing(address !== undefined ? { pageId: page.page_id, address } : undefined)}
@@ -2984,7 +3232,8 @@ function App() {
       <div className="empty-orb empty-orb-sm"><div className="empty-icon"><Icon name="windows" /></div></div>
       <p>席位已结束</p>
       <button onClick={() => run(window.nagi.closeSeat)}>关闭窗口</button>
-    </div> : <div className="overview" style={overviewWidthExpr ? { width: overviewWidthExpr } : undefined}>
+    </div> : <div className={splitMode ? 'workspace-split' : undefined} style={splitMode ? { gridTemplateColumns: `${sidebarWidth}px 4px minmax(0, 1fr)` } : undefined}>
+      <div className={splitMode ? 'overview workspace-sidebar' : 'overview'} style={overviewWidthExpr ? { width: overviewWidthExpr } : undefined}>
       <header className="bar drag-region">
         <div className="brand">
           <BrandMark />
@@ -3050,19 +3299,20 @@ function App() {
             <div className="bar-new-popover" role="menu">
               <button type="button" className="bar-new-item" role="menuitem" disabled={recorder.busy} onClick={() => {
                 if (recordMenu.current) recordMenu.current.open = false
-                void recorder.start({ kind: 'window', label: '总览' })
+                void recorder.start({ kind: 'window', label: splitMode ? 'Nagi' : '总览' })
               }}>
                 <span className="bar-new-icon record-menu-icon"><Icon name="record" /></span>
                 <span className="bar-new-copy">
-                  <strong>开始录制总览窗口</strong>
-                  <span>录制多席位排布、光轨与缩放</span>
+                  <strong>{splitMode ? '录制整个 Nagi 窗口' : '开始录制总览窗口'}</strong>
+                  <span>{splitMode ? '同时录制左侧席位总览与右侧网页' : '录制多席位排布、光轨与缩放'}</span>
                 </span>
               </button>
               {desk.slots.toSorted((a, b) => a.cell - b.cell).map((item) => {
                 const itemRoot = rootPage(item)
                 if (!itemRoot?.ready) return null
+                const kinds = splitMode ? (['page'] as const) : (['seat_window', 'page'] as const)
                 return <div key={item.slot_id} role="group" aria-label={slotTitle(item)}>
-                  {(['seat_window', 'page'] as const).map(kind => <button key={kind} type="button" className="bar-new-item" role="menuitem" disabled={recorder.busy}
+                  {kinds.map(kind => <button key={kind} type="button" className="bar-new-item" role="menuitem" disabled={recorder.busy}
                     onClick={() => {
                       if (recordMenu.current) recordMenu.current.open = false
                       void recorder.start({kind, slotId: item.slot_id, pageId: itemRoot.page_id, label: slotTitle(item)})
@@ -3093,6 +3343,19 @@ function App() {
               <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>}
+          <button className="icon-button bar-settings" aria-label={splitMode ? '切换到多窗口模式' : '切换到单窗分栏模式'}
+            aria-pressed={splitMode}
+            title={splitMode ? '切换到多窗口模式' : '切换到单窗分栏模式（左侧总览 + 右侧页面）'}
+            onClick={() => run(async () => {
+              const saved = await window.nagi.savePreferences({ layout_mode: splitMode ? 'multi' : 'split' })
+              setPreferences(saved)
+            })}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="3" />
+              <path d="M9.5 4v16" />
+              {splitMode && <rect x="4.5" y="5.5" width="3.8" height="13" rx="1" fill="currentColor" stroke="none" opacity="0.45" />}
+            </svg>
+          </button>
           <button className="icon-button bar-settings" aria-label={isDark ? t.switchToLight : t.switchToDark}
             title={isDark ? t.switchToLight : t.switchToDark}
             onClick={() => run(async () => {
@@ -3132,10 +3395,21 @@ function App() {
           }} />}
         launchingTemp={launchingTemp}
         recordingSlotId={recorder.recordingSlotId}
+        recordingElapsed={recorder.elapsed}
         recordingActive={recorder.recording}
         onLaunchTemp={() => void launchTemporary()}
         onOpenProfile={() => { setError(''); setDialog('create') }}
-        onOpen={(slot, page) => run(() => window.nagi.openSeat(slot.slot_id, page.page_id, false))}
+        onOpen={(targetSlot, targetPage) => {
+          if (splitMode) {
+            run(async () => {
+              if (active) await window.nagi.release()
+              setSplitSlotId(targetSlot.slot_id)
+              setViewPageId(targetPage.page_id)
+            })
+            return
+          }
+          run(() => window.nagi.openSeat(targetSlot.slot_id, targetPage.page_id, false))
+        }}
         onTakeover={(slot, page, anchor) => setPending({ slotId: slot.slot_id, pageId: page.page_id, anchor })}
         onToggleRecordSlot={(targetSlot, targetPage) => {
           const existing = recorder.activeSlotRecording(targetSlot.slot_id)
@@ -3143,14 +3417,85 @@ function App() {
             void recorder.stop(existing.id)
             return
           }
-          void recorder.start({ kind: 'page', slotId: targetSlot.slot_id, pageId: targetPage.page_id, label: slotTitle(targetSlot) })
+          setPendingRecord({ slot: targetSlot, page: targetPage, mode: 'seat_window' })
         }}
         onInspectExtensions={(slot) => {
           openSettings('extensions', slot.slot_id)
         }}
         onStop={(slot) => { setError(''); setStopId(slot.slot_id) }} />
+      </div>
+      {splitMode && <>
+        <div className="workspace-splitter" role="separator" aria-orientation="vertical" aria-label="调整侧边栏宽度"
+          onPointerDown={(event) => {
+            event.preventDefault()
+            const startX = event.clientX
+            const startW = sidebarWidth
+            const onMove = (moveEvent: PointerEvent) => {
+              const next = Math.max(290, Math.min(540, startW + (moveEvent.clientX - startX)))
+              setSidebarWidth(next)
+            }
+            const onUp = () => {
+              window.removeEventListener('pointermove', onMove)
+              window.removeEventListener('pointerup', onUp)
+            }
+            window.addEventListener('pointermove', onMove)
+            window.addEventListener('pointerup', onUp)
+          }} />
+        <section className="workspace-stage" aria-label="席位工作区">
+          <div ref={surface} className={splitActive ? 'browser-body page-surface visible' : 'browser-body page-surface'} />
+          {splitSlot && splitPage ? <>
+            <ControlLighting key={splitSlot.slot_id} busy={Boolean(splitSlot.automation_active)} />
+            <BrowserToolbar key={'split-toolbar-' + splitSlot.slot_id} slot={splitSlot} page={splitPage} active={splitActive}
+              recordingControl={<SeatRecordControl slot={splitSlot} page={splitPage} splitMode recorder={recorder} />}
+              actualSize={actualSize} onToggleSize={() => setActualSize((previous) => !previous)}
+              editing={splitActive && editing?.pageId === splitPage.page_id ? editing.address : undefined}
+              setEditing={(address) => setEditing(address !== undefined ? { pageId: splitPage.page_id, address } : undefined)}
+              run={run} onTakeover={(address, anchor) => setPending({ slotId: splitSlot.slot_id, pageId: splitPage.page_id, address, anchor })}
+              onChoose={(pageId) => {
+                setEditing(undefined)
+                if (splitActive) run(() => window.nagi.choosePage(splitSlot.slot_id, pageId, area()))
+                else setViewPageId(pageId)
+              }}
+              onNewTab={() => run(() => window.nagi.openBlankTab(splitSlot.slot_id, splitPage.page_id, area()))}
+              onCloseTab={(pageId) => run(async () => {
+                const next = await window.nagi.closeTab(splitSlot.slot_id, pageId, area())
+                if (!next) {
+                  setSplitSlotId('')
+                  setViewPageId('')
+                } else if (!splitActive && pageId === splitPage.page_id) {
+                  setViewPageId(next)
+                }
+              })}
+              onScreenshot={async () => {
+                try {
+                  const saved = await window.nagi.captureScreenshot(splitSlot.slot_id, splitPage.page_id)
+                  setSavedShot(saved)
+                } catch (problem) {
+                  fail(problem)
+                  throw problem
+                }
+              }}
+              onClose={() => run(async () => {
+                if (splitActive) await window.nagi.release()
+                setSplitSlotId('')
+                setViewPageId('')
+              })} />
+            {!splitActive && <ReadOnlyFrame key={previewKey(splitPage)} slotId={splitSlot.slot_id} page={splitPage} actualSize={actualSize} recording={recorder.recording} />}
+          </> : <div className="workspace-stage-empty">
+            <img className="workspace-stage-wallpaper" src={workspaceArt} alt="" draggable={false} />
+            <div className="workspace-stage-drag drag-region" aria-hidden="true" />
+            <div className="workspace-stage-glass">
+              <BrandMark size={18} />
+              <div className="workspace-stage-copy">
+                <strong>静航工作区</strong>
+                <span>从左侧选择席位点击「查看」或「接管」</span>
+              </div>
+            </div>
+          </div>}
+        </section>
+      </>}
     </div>}
-    {pending && !active && <TakeoverConfirm
+    {pending && (!active || splitMode) && <TakeoverConfirm
       anchor={pending.anchor}
       title={pendingSlot ? slotTitle(pendingSlot) : undefined}
       error={error}
@@ -3174,6 +3519,55 @@ function App() {
         setPreferences(saved)
       }}
       close={() => setDialog(null)} />}
+    {pendingRecord && <Modal title={`${t.recordConfirmTitle} · ${slotTitle(pendingRecord.slot)}`} close={() => setPendingRecord(null)}>
+      <p className="record-confirm-sub">{t.recordConfirmSubtitle}</p>
+      <div className="record-mode-grid" role="radiogroup" aria-label={t.recordConfirmTitle}>
+        <button type="button" role="radio" aria-checked={pendingRecord.mode === 'seat_window'}
+          className={pendingRecord.mode === 'seat_window' ? 'record-mode-card active' : 'record-mode-card'}
+          onClick={() => setPendingRecord(prev => prev ? { ...prev, mode: 'seat_window' } : null)}>
+          <span className="record-mode-icon"><Icon name="windows" /></span>
+          <span className="record-mode-copy">
+            <strong>{splitMode ? '录制整个 Nagi 窗口' : t.recordSeatWindow}</strong>
+            <span>{splitMode ? '同时录制左侧总览、标签栏与右侧网页' : t.recordSeatHint}</span>
+          </span>
+        </button>
+        <button type="button" role="radio" aria-checked={pendingRecord.mode === 'page'}
+          className={pendingRecord.mode === 'page' ? 'record-mode-card active' : 'record-mode-card'}
+          onClick={() => setPendingRecord(prev => prev ? { ...prev, mode: 'page' } : null)}>
+          <span className="record-mode-icon"><Icon name="fixedFrame" /></span>
+          <span className="record-mode-copy">
+            <strong>{t.recordPageOnly}</strong>
+            <span>{pendingRecord.slot.viewport.width} × {pendingRecord.slot.viewport.height} · MP4</span>
+          </span>
+        </button>
+      </div>
+      <div className="record-confirm-footer">
+        <button type="button" className="text-btn" onClick={() => {
+          setPendingRecord(null)
+          run(() => window.nagi.recordingAction('folder'))
+        }}>{t.recordOpenFolder}</button>
+        <div className="actions">
+          <button type="button" className="btn-ghost" autoFocus onClick={() => setPendingRecord(null)}>{t.cancel}</button>
+          <button type="button" className="danger-button record-confirm-go" disabled={recorder.busy} onClick={() => {
+            const target = pendingRecord
+            setPendingRecord(null)
+            if (splitMode && target.mode === 'seat_window') {
+              void recorder.start({ kind: 'window', label: 'Nagi' })
+            } else {
+              void recorder.start({
+                kind: target.mode,
+                slotId: target.slot.slot_id,
+                pageId: target.page.page_id,
+                label: slotTitle(target.slot)
+              })
+            }
+          }}>
+            <Icon name="record" />
+            <span>{t.recordStartBtn}</span>
+          </button>
+        </div>
+      </div>
+    </Modal>}
     {stopId && <Modal title="停止席位" close={() => { if (!stopping) setStopId(undefined) }}>
       <p>{stopSlot ? `停止「${slotTitle(stopSlot)}」会关闭它的所有网页。网页中未保存的内容可能丢失。` : '席位已结束。'}</p>
       {error && <p className="drawer-issue" role="alert">{error}</p>}

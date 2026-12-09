@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { LanOffer, LanShareState, PackSummary } from '../packs/types'
 import { useI18n } from './i18n'
 import { collectPackProducts, type PendingPackImport } from './PackProductTransfer'
+import { P2PSharePanel, type DirectP2PController } from './DirectP2PSharing'
 
 export type LanShareController = ReturnType<typeof useLanShare>
 
@@ -220,9 +221,10 @@ export function LanReceivePanel({ lan, onInstalled, onReview }: {
   </div>
 }
 
-export function PackShareExportCard({ packs, lan }: {
+export function PackShareExportCard({ packs, lan, p2p }: {
   packs: PackSummary[]
   lan: LanShareController
+  p2p: DirectP2PController
 }) {
   const { t } = useI18n()
   const [productId, setProductId] = useState('')
@@ -308,34 +310,54 @@ export function PackShareExportCard({ packs, lan }: {
           </div>
         </fieldset>
 
-        <div className="pack-product-actions">
-          <button
-            type="button"
-            className="pack-export-btn"
-            disabled={lan.busy || !selected.length}
-            onClick={() => void lan.exportSelected(active.product.id, selected)}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
-              <path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <span>{t.packExportSelected}</span>
-          </button>
-          <button
-            type="button"
-            className="primary compact-primary pack-share-btn"
-            disabled={lan.busy || !selected.length}
-            onClick={() => {
-              if (selected.length === 1) void lan.startSharing(selected[0])
-              else void lan.startSharing(active.product.id, selected)
-            }}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
-              <path d="M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 14 0M12 20h.01" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <span>{state?.code ? t.lanShareUpdate : t.lanShareSelected}</span>
-          </button>
+        <div className="share-channels-section">
+          <span className="lan-field-label">{t.shareChannelsLabel}</span>
+          <div className="share-channel-grid">
+            <button
+              type="button"
+              className={state?.code ? 'share-channel-card active' : 'share-channel-card'}
+              disabled={lan.busy || !selected.length}
+              onClick={() => {
+                if (selected.length === 1) void lan.startSharing(selected[0])
+                else void lan.startSharing(active.product.id, selected)
+              }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+                <path d="M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 14 0M12 20h.01" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <strong>{t.shareChannelLan}</strong>
+              <span>{t.shareChannelLanSub}</span>
+            </button>
+            <button
+              type="button"
+              className={p2p.isSending ? 'share-channel-card active' : 'share-channel-card'}
+              disabled={lan.busy || p2p.busy || !selected.length}
+              onClick={() => void p2p.startShare(active.product.id, selected)}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <strong>{t.shareChannelP2p}</strong>
+              <span>{t.shareChannelP2pSub}</span>
+            </button>
+            <button
+              type="button"
+              className="share-channel-card"
+              disabled={lan.busy || !selected.length}
+              onClick={() => void lan.exportSelected(active.product.id, selected)}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+                <path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <strong>{t.shareChannelFile}</strong>
+              <span>{t.shareChannelFileSub}</span>
+            </button>
+          </div>
         </div>
       </> : <p className="lan-empty-hint">{t.lanNeedImport}</p>}
+
+      <P2PSharePanel p2p={p2p} />
 
       {state?.code && <div className="lan-code">
         <div className="lan-code-top">

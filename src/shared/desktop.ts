@@ -86,7 +86,8 @@ export type DesktopContext =
   | null
 export type ThemeMode = 'system' | 'light' | 'dark'
 export type UiLanguage = 'zh' | 'en' | 'ja'
-export type DesktopPreferences = { temporary_start_url: string; personal_start_extension?: string; theme: ThemeMode; language?: UiLanguage }
+export type LayoutMode = 'multi' | 'split'
+export type DesktopPreferences = { temporary_start_url: string; personal_start_extension?: string; theme: ThemeMode; language?: UiLanguage; layout_mode?: LayoutMode }
 export type DesktopPreferencesPatch = Omit<Partial<DesktopPreferences>, 'personal_start_extension'> & {
   personal_start_extension?: string | null
 }
@@ -177,6 +178,23 @@ export interface Desktop {
   cancelProductImport(ticket: string): Promise<void>
   shareProduct(productId: string, packIds: string[]): Promise<LanShareState>
   previewLanProduct(offerId: string, code: string): Promise<{ ticket: string; preview: PackArchivePreview }>
+  p2pExportBundle(productId: string, packIds: string[]): Promise<{
+    kind: 'pack' | 'product'
+    productId: string
+    packId: string
+    name: string
+    version: string
+    sha256: string
+    bytes: Uint8Array
+  }>
+  p2pStageReceived(payload: {
+    kind: 'pack' | 'product'
+    expectedSha256: string
+    bytes: Uint8Array
+  }): Promise<
+    | { kind: 'pack'; pack: PackSummary }
+    | { kind: 'product'; review: { ticket: string; preview: PackArchivePreview } }
+  >
   toolNotes(): Promise<Record<string, string>>
   setToolNote(toolName: string, note: string): Promise<Record<string, string>>
   openPacksDirectory(): Promise<void>
@@ -194,7 +212,7 @@ export interface Desktop {
   viewFrame(slotId: string, pageId: string, thumbnail?: boolean): Promise<string | null>
   openSeat(slotId: string, pageId: string, takeover: boolean): Promise<void>
   closeSeat(): Promise<void>
-  closeTab(slotId: string, pageId: string): Promise<string | null>
+  closeTab(slotId: string, pageId: string, area?: Area): Promise<string | null>
   tabMenu(slotId: string, pageId: string, x?: number, y?: number): Promise<string | null>
   openBlankTab(slotId: string, pageId: string, area: Area): Promise<void>
   extensionMenu(slotId: string, pageId: string, extensionId?: string): Promise<void>

@@ -27,13 +27,14 @@ export class ProductImports {
     this.temporary = temporary
   }
 
-  async stage(path: string, lan?: LanTransfer) {
+  async stage(path: string, lan?: LanTransfer, retainCopy = false) {
     const ticket = randomUUID()
-    const retained = lan ? join(this.temporary, 'nagi-product-' + ticket + '.tmp') : path
+    const shouldCopy = Boolean(lan) || retainCopy
+    const retained = shouldCopy ? join(this.temporary, 'nagi-product-' + ticket + '.tmp') : path
     const dispose = async () => {
-      if (lan) await unlink(retained).catch(() => undefined)
+      if (shouldCopy) await unlink(retained).catch(() => undefined)
     }
-    if (lan) await copyFile(path, retained, constants.COPYFILE_EXCL)
+    if (shouldCopy) await copyFile(path, retained, constants.COPYFILE_EXCL)
     try {
       const preview = await this.registry.previewPackArchive(retained)
       if (lan && (preview.kind !== 'product' || preview.product?.id !== lan.productId)) {

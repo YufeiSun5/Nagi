@@ -1,5 +1,5 @@
-import { randomBytes, randomUUID } from 'node:crypto'
-import { appendFile, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { appendFile, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { userInfo } from 'node:os'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, screen, shell, Tray } from 'electron'
@@ -94,12 +94,14 @@ const preferencesSchema = z.object({
   temporary_start_url: z.union([z.literal(''), webUrl]),
   personal_start_extension: z.uuid().optional(),
   theme: z.enum(['system', 'light', 'dark']).default('system'),
-  language: z.enum(['zh', 'en', 'ja']).optional()
+  language: z.enum(['zh', 'en', 'ja']).optional(),
+  layout_mode: z.enum(['multi', 'split']).optional()
 })
 const preferencesPatchSchema = z.strictObject({
   temporary_start_url: preferencesSchema.shape.temporary_start_url.optional(),
   theme: z.enum(['system', 'light', 'dark']).optional(),
   language: z.enum(['zh', 'en', 'ja']).optional(),
+  layout_mode: z.enum(['multi', 'split']).optional(),
   personal_start_extension: z.uuid().nullish()
 })
 
@@ -161,9 +163,24 @@ async function run() {
       ...(stored.icon_data_url ? { icon_data_url: stored.icon_data_url } : {})
     }
   }
+  function splitWorkspaceBounds(reference?: Electron.Rectangle) {
+    const workArea = reference
+      ? screen.getDisplayMatching(reference).workArea
+      : screen.getPrimaryDisplay().workArea
+    const width = Math.max(960, Math.min(1380, workArea.width - 48))
+    const height = Math.max(660, Math.min(880, workArea.height - 48))
+    const x = Math.round(workArea.x + Math.max(0, (workArea.width - width) / 2))
+    const y = Math.round(workArea.y + Math.max(0, (workArea.height - height) / 2))
+    return { x, y, width, height }
+  }
+  let preSplitBounds: Electron.Rectangle | undefined
+
   function createWindow(seat = false) {
+    const overviewInit = preferences.layout_mode === 'split'
+      ? { ...splitWorkspaceBounds(), minWidth: 820, minHeight: 540 }
+      : overviewWindowOptions()
     const host = new BrowserWindow({
-      ...(seat ? { width: 1280, height: 860, minWidth: 740, minHeight: 520 } : overviewWindowOptions()),
+      ...(seat ? { width: 1280, height: 860, minWidth: 740, minHeight: 520 } : overviewInit),
       show: false, title: 'NAGI', backgroundColor: process.platform === 'darwin' ? '#00000000' : '#18202d',
       ...(process.platform === 'win32' ? { frame: false } : {}),
       ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const, vibrancy: 'under-window' as const,
@@ -303,10 +320,12 @@ async function run() {
   let preferenceWrite = Promise.resolve()
   function savePreferences(patch: DesktopPreferencesPatch) {
     const save = preferenceWrite.then(async () => {
+      const prevLayout = preferences.layout_mode ?? 'multi'
       const next = preferencesSchema.parse({
         temporary_start_url: patch.temporary_start_url ?? preferences.temporary_start_url,
         theme: patch.theme ?? preferences.theme,
         language: patch.language ?? preferences.language,
+        layout_mode: patch.layout_mode ?? preferences.layout_mode,
         personal_start_extension: patch.personal_start_extension === null
           ? undefined : patch.personal_start_extension ?? preferences.personal_start_extension
       })
@@ -322,6 +341,31 @@ async function run() {
         await unlink(temp).catch(() => undefined)
       }
       preferences = next
+      const nextLayout = next.layout_mode ?? 'multi'
+      if (prevLayout !== nextLayout && !window.isDestroyed()) {
+        if (nextLayout === 'split') {
+          preSplitBounds = window.getBounds()
+          window.setMinimumSize(820, 540)
+          const current = window.getBounds()
+          if (current.width < 960) {
+            window.setBounds(splitWorkspaceBounds(current), true)
+          }
+        } else {
+          if (service.snapshot(true, window).takeover) {
+            await service.release(window).catch(() => undefined)
+          }
+          const base = overviewWindowOptions()
+          window.setMinimumSize(base.minWidth ?? 320, base.minHeight ?? 520)
+          const restore = preSplitBounds ?? {
+            x: window.getBounds().x,
+            y: window.getBounds().y,
+            width: base.width ?? 440,
+            height: base.height ?? 780
+          }
+          window.setBounds(restore, true)
+          preSplitBounds = undefined
+        }
+      }
       nativeTheme.themeSource = next.theme
       broadcastTheme()
       if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('desk:preferences-changed', next)
@@ -710,6 +754,73 @@ async function run() {
     const code = z.string().regex(/^\d{4}$/).parse(rawCode)
     return lan.receive(id, code)
   })
+  handle('p2p-export-bundle', async (host, rawProductId, rawPackIds) => {
+    overviewOnly(host)
+    const productId = productKey.parse(rawProductId)
+    const packIds = selectedPacks.parse(rawPackIds)
+    const tmp = await mkdtemp(join(app.getPath('temp'), 'nagi-p2p-export-'))
+    try {
+      const single = packIds.length === 1
+      const filePath = join(tmp, single ? `${packIds[0]}.nagi-pack` : `${productId}.nagi-product`)
+      if (single) {
+        const exported = await packs.exportPackArchive(packIds[0], filePath)
+        const bytes = await readFile(exported.path)
+        const packInfo = packs.list().find((item) => item.id === exported.packId)
+        return {
+          kind: 'pack' as const,
+          productId,
+          packId: exported.packId,
+          name: packInfo?.name ?? exported.packId,
+          version: exported.version,
+          sha256: exported.sha256,
+          bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        }
+      }
+      const exported = await packs.exportProductArchive(productId, packIds, filePath)
+      const bytes = await readFile(exported.path)
+      const sha256 = createHash('sha256').update(bytes).digest('hex')
+      return {
+        kind: 'product' as const,
+        productId,
+        packId: productId,
+        name: productId,
+        version: `${packIds.length} packs`,
+        sha256,
+        bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      }
+    } finally {
+      await rm(tmp, { recursive: true, force: true }).catch(() => undefined)
+    }
+  })
+  handle('p2p-stage-received', async (host, rawPayload) => {
+    overviewOnly(host)
+    const schema = z.strictObject({
+      kind: z.enum(['pack', 'product']),
+      expectedSha256: z.string().regex(/^[a-f0-9]{64}$/),
+      bytes: z.instanceof(Uint8Array)
+    })
+    const parsed = schema.parse(rawPayload)
+    if (parsed.bytes.byteLength === 0 || parsed.bytes.byteLength > 128 * 1024 * 1024) {
+      throw new Error('接收到的 Toolset 体积不合法。')
+    }
+    const actualSha256 = createHash('sha256').update(parsed.bytes).digest('hex')
+    if (actualSha256 !== parsed.expectedSha256) {
+      throw new Error('SHA-256 完整性校验失败，传输数据已损坏或被篡改。')
+    }
+    const tmp = await mkdtemp(join(app.getPath('temp'), 'nagi-p2p-recv-'))
+    try {
+      const filePath = join(tmp, parsed.kind === 'product' ? 'received.nagi-product' : 'received.nagi-pack')
+      await writeFile(filePath, parsed.bytes)
+      if (parsed.kind === 'product') {
+        const review = await productImports.stage(filePath, undefined, true)
+        return { kind: 'product' as const, review }
+      }
+      const pack = await packs.importPackArchive(filePath)
+      return { kind: 'pack' as const, pack }
+    } finally {
+      await rm(tmp, { recursive: true, force: true }).catch(() => undefined)
+    }
+  })
   handle('reload-capability-packs', (host) => {
     if (host !== window) throw new Error('请从静航设置打开 MCP Tools。')
     return packs.reload()
@@ -762,7 +873,11 @@ async function run() {
   })
   handle('settings-layout', (host, rawOpen) => {
     if (host !== window) throw new Error('Open settings in the seat overview.')
-    return setOverviewSettingsOpen(z.boolean().parse(rawOpen))
+    const open = z.boolean().parse(rawOpen)
+    if (preferences.layout_mode === 'split') {
+      return { overviewWidth: host.getContentBounds().width, beside: false }
+    }
+    return setOverviewSettingsOpen(open)
   })
   handle('save-preferences', (host, raw) => {
     if (host !== window) throw new Error('Open settings in the seat overview.')
@@ -968,8 +1083,10 @@ async function run() {
     return host.isMaximized()
   })
   const tabClosures = new WeakSet<BrowserWindow>()
-  handle('close-tab', async (host, slot, page) => {
-    if (!desktopWindows.get(host) || tabClosures.has(host)) return null
+  handle('close-tab', async (host, slot, page, region) => {
+    const isSeatWindow = Boolean(desktopWindows.get(host))
+    const isSplitOverview = host === window && preferences.layout_mode === 'split'
+    if ((!isSeatWindow && !isSplitOverview) || tabClosures.has(host)) return null
     const target = targetFor(host, slot, page)
     const tab = service.page(target.slot_id, target.page_id)
     tabClosures.add(host)
@@ -986,8 +1103,9 @@ async function run() {
         })
         if (!confirmed || host.isDestroyed()) return null
       }
-      const next = await service.closeDesktopTab(host, target.slot_id, tab, windowArea(host))
-      if (!host.isDestroyed() && !service.snapshot(true, host).slots.some((item) => item.slot_id === target.slot_id)) {
+      const nextArea = isSeatWindow ? windowArea(host) : (region ? area(host, region) : windowArea(host))
+      const next = await service.closeDesktopTab(host, target.slot_id, tab, nextArea)
+      if (isSeatWindow && !host.isDestroyed() && !service.snapshot(true, host).slots.some((item) => item.slot_id === target.slot_id)) {
         host.close()
       }
       return next
@@ -1679,8 +1797,8 @@ async function run() {
       const display = screen.getDisplayMatching(source.getBounds())
       const dpr = Math.min(2, Math.max(1, display.scaleFactor || 1))
       return recordingManager.begin(host, source.webContents, {
-        windowSource: source === window ? undefined : source,
-        label: parsed.label ?? (host === window ? '总览' : '席位窗口'),
+        windowSource: source === window && preferences.layout_mode !== 'split' ? undefined : source,
+        label: parsed.label ?? (host === window ? (preferences.layout_mode === 'split' ? 'Nagi' : '总览') : '席位窗口'),
         width: Math.max(1920, Math.round(bounds.width * dpr)),
         height: Math.max(1080, Math.round(bounds.height * dpr)),
         extension: parsed.extension

@@ -2484,34 +2484,14 @@ function formatDuration(seconds: number) {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
 }
 
-function pickRecordingMime() {
-  if (typeof MediaRecorder === 'undefined') return { mimeType: '', extension: 'mp4' as const }
-  const candidates = [
-    'video/mp4;codecs=avc1.4D4028',
-    'video/mp4;codecs=avc1.42E01E',
-    'video/mp4;codecs=avc1',
-    'video/mp4',
-    'video/webm;codecs=vp9',
-    'video/webm;codecs=vp8',
-    'video/webm'
-  ]
-  const mimeType = candidates.find((item) => MediaRecorder.isTypeSupported(item)) ?? ''
-  return {
-    mimeType,
-    extension: mimeType.startsWith('video/webm') ? 'webm' as const : 'mp4' as const
-  }
-}
-
 type ActiveRecRef = {
   id: string
   slotId?: string
   label: string
   startedAt: number
-  recorder: MediaRecorder
+  finishVideo: () => Promise<void>
   stream: MediaStream
   stopPump?: () => void
-  writeQueue: Promise<void>
-  stopped: Promise<void>
   captureStarted: number
   error?: unknown
 }
@@ -2552,12 +2532,7 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
     try {
       const duration = Math.max(0, performance.now() - current.captureStarted)
       current.stopPump?.()
-      if (current.recorder.state !== 'inactive') {
-        current.recorder.stop()
-      }
-      await current.stopped
-      current.stream.getTracks().forEach((track) => track.stop())
-      await current.writeQueue
+      await current.finishVideo()
       if (current.error) throw current.error
       const info = await window.nagi.finishRecording(current.id, duration)
       setSaved(info)
@@ -2568,6 +2543,7 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
       onError(problem)
       return null
     } finally {
+      current.stream.getTracks().forEach((track) => track.stop())
       setBusy(false)
     }
   }
@@ -2578,10 +2554,10 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
     let sessionId = ''
     let stream: MediaStream | null = null
     let stopPump: (() => void) | undefined
+    let startPump: (() => Promise<void>) | undefined
     try {
-      const { mimeType, extension } = pickRecordingMime()
-      if (!mimeType) throw new Error('当前环境没有可用的视频录制编码器。')
-      const session = await window.nagi.startRecording({ ...target, extension })
+      const { recordVideoTrack } = await import('./recordVideoTrack')
+      const session = await window.nagi.startRecording({ ...target, extension: 'mp4' })
       sessionId = session.id
       if (session.capture_mode === 'canvas' && target.kind === 'page') {
         const canvas = document.createElement('canvas')
@@ -2589,11 +2565,16 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
         canvas.height = session.height
         const ctx = canvas.getContext('2d')
         if (!ctx) throw new Error('无法初始化页面录制画布。')
+        const track = new MediaStreamTrackGenerator({ kind: 'video' })
+        const writer = track.writable.getWriter()
+        stream = new MediaStream([track])
         let pumpStopped = false
         let pumpTimer: ReturnType<typeof setTimeout> | undefined
         stopPump = () => {
+          if (pumpStopped) return
           pumpStopped = true
           if (pumpTimer) clearTimeout(pumpTimer)
+          void writer.close().catch(() => undefined)
         }
         const drawOnce = async () => {
           const bytes = await window.nagi.recordingFrame(target.slotId, target.pageId).catch(() => null)
@@ -2614,13 +2595,21 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
           ready = await drawOnce()
         }
         if (!ready) throw new Error('无法读取网页画面，请在页面加载完成后重试。')
-        stream = canvas.captureStream(15)
+        let firstFrameAt = 0
+        const submitFrame = async () => {
+          const frame = new VideoFrame(canvas, { timestamp: Math.round((performance.now() - firstFrameAt) * 1000) })
+          try { await writer.write(frame) } finally { frame.close() }
+        }
         const loop = async () => {
           if (pumpStopped) return
-          try { await drawOnce() } catch { /* ignore transient navigation frame */ }
+          try { if (await drawOnce() && !pumpStopped) await submitFrame() } catch { /* navigation or capture ended */ }
           if (!pumpStopped) pumpTimer = setTimeout(() => { void loop() }, 85)
         }
-        pumpTimer = setTimeout(() => { void loop() }, 85)
+        startPump = async () => {
+          firstFrameAt = performance.now()
+          await submitFrame()
+          pumpTimer = setTimeout(() => { void loop() }, 85)
+        }
       } else {
         const constraints: MediaStreamConstraints = {
           audio: false,
@@ -2636,50 +2625,26 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
         }
         stream = await navigator.mediaDevices.getUserMedia(constraints)
       }
-      const recorderOptions = {
-        ...(mimeType ? { mimeType } : {}),
-        videoBitsPerSecond: session.capture_mode === 'canvas' ? 10_000_000 : 8_000_000,
-        videoKeyFrameIntervalDuration: 2000
-      }
-      const recorder = new MediaRecorder(stream, recorderOptions)
-      let resolveStop!: () => void
-      const stopped = new Promise<void>((resolve) => { resolveStop = resolve })
+      const track = stream.getVideoTracks()[0] as MediaStreamVideoTrack
+      const captureStarted = performance.now()
+      const video = await recordVideoTrack(track, session.id, session.capture_mode === 'canvas' ? 10_000_000 : 8_000_000, startPump)
       const entry: ActiveRecRef = {
         id: session.id,
         slotId: target.kind !== 'window' ? target.slotId : undefined,
         label: target.label ?? '画面',
         startedAt: Date.now(),
-        recorder,
+        finishVideo: video.finish,
         stream,
         stopPump,
-        writeQueue: Promise.resolve(),
-        stopped,
-        captureStarted: performance.now()
+        captureStarted
       }
-      recorder.ondataavailable = (event) => {
-        if (!event.data || event.data.size <= 0) return
-        const chunkBlob = event.data
-        entry.writeQueue = entry.writeQueue.then(async () => {
-          const bytes = new Uint8Array(await chunkBlob.arrayBuffer())
-          await window.nagi.writeRecordingChunk(session.id, bytes)
-        }).catch((problem) => {
-          entry.error = problem
-          if (entriesRef.current.has(session.id)) void stop(session.id)
-        })
-      }
-      recorder.onstop = () => resolveStop()
-      recorder.onerror = () => {
-        entry.error = new Error('视频编码中断。')
-        if (entriesRef.current.has(session.id)) void stop(session.id)
-      }
-      const track = stream.getVideoTracks()[0]
-      if (track) {
-        track.onended = () => {
-          if (entriesRef.current.has(session.id)) void stop(session.id)
-        }
-      }
-      recorder.start(400)
       entriesRef.current.set(session.id, entry)
+      void video.capture.then(() => {
+        if (entriesRef.current.has(session.id)) void stop(session.id)
+      }, (problem: unknown) => {
+        entry.error = problem
+        if (entriesRef.current.has(session.id)) void stop(session.id)
+      })
       syncList()
       return {
         recording_id: session.id,
@@ -2725,7 +2690,7 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
   useEffect(() => () => {
     for (const current of entriesRef.current.values()) {
       current.stopPump?.()
-      try { if (current.recorder.state !== 'inactive') current.recorder.stop() } catch { /* ignore */ }
+      void current.finishVideo().catch(() => undefined)
       current.stream.getTracks().forEach((track) => track.stop())
     }
     entriesRef.current.clear()

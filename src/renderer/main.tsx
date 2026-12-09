@@ -12,7 +12,7 @@ import { PackImportReview, type PendingPackImport } from './PackProductTransfer'
 import { ToolNoteEditor } from './ToolNoteEditor'
 import { InstalledPackGroups } from './InstalledPackGroups'
 import { SoftwareUpdate, UpdateCheck, useSoftwareUpdate } from './SoftwareUpdate'
-import { ProjectTaskDrawer, ProjectTaskList, useProjectTasks } from './ProjectTasks'
+import { activityForSlot, ProjectTaskDrawer, ProjectTaskList, useProjectTasks, type SlotTaskActivity } from './ProjectTasks'
 
 const blank: DeskState = { slots: [], profiles: [], takeover: null }
 const windowsDesktop = window.nagi.windows
@@ -1412,8 +1412,9 @@ function rootPage(slot: SlotState) {
 }
 const previewKey = (page: PageState) => page.page_id
 
-function SlotCard({ slot, preview, recordingSlotId, onView, onTakeover, onToggleRecord, onInspectExtensions, onStop }: {
-  slot: SlotState; preview?: string; recordingSlotId?: string; onView(page: PageState): void; onTakeover(page: PageState, anchor?: AnchorRect): void; onToggleRecord(page: PageState): void; onInspectExtensions(): void; onStop(): void
+function SlotCard({ slot, preview, recordingSlotId, taskActivity, taskLinked, taskFocused, onOpenTask, onView, onTakeover, onToggleRecord, onInspectExtensions, onStop }: {
+  slot: SlotState; preview?: string; recordingSlotId?: string; taskActivity?: SlotTaskActivity; taskLinked?: boolean; taskFocused?: boolean; onOpenTask?(taskId: string): void;
+  onView(page: PageState): void; onTakeover(page: PageState, anchor?: AnchorRect): void; onToggleRecord(page: PageState): void; onInspectExtensions(): void; onStop(): void
 }) {
   const { t } = useI18n()
   const menu = useRef<HTMLDetailsElement>(null)
@@ -1437,10 +1438,13 @@ function SlotCard({ slot, preview, recordingSlotId, onView, onTakeover, onToggle
     : slot.controller === 'human' ? (slot.personal ? t.personalBrowser : t.sharedControl)
       : slot.controller === 'handover' ? t.handingOver
         : !root?.ready ? t.notReady : t.standby
-  return <article className="slot" data-slot={slot.profile_id} data-cell={slot.cell}
+  return <article className="slot" data-slot={slot.profile_id} data-slot-id={slot.slot_id} data-cell={slot.cell}
     data-owner={slot.personal ? 'personal' : 'ai'}
     data-controller={slot.controller} data-busy={slot.automation_active || undefined}
-    data-alert={alertState || undefined}>
+    data-alert={alertState || undefined}
+    data-has-task={Boolean(taskActivity) || undefined}
+    data-task-linked={taskLinked || undefined}
+    data-task-focus={taskFocused || undefined}>
     <ControlLighting busy={Boolean(slot.automation_active)} surface="card" />
     <div className="slot-preview">
       <div className="slot-chrome">
@@ -1463,6 +1467,15 @@ function SlotCard({ slot, preview, recordingSlotId, onView, onTakeover, onToggle
           onClick={(event) => root && onTakeover(root, rectOf(event.currentTarget))}><Icon name="expand" />{t.takeover}</button>
       </div>
     </div>
+    {taskActivity && <div className="slot-task-strip" data-state={taskActivity.state}>
+      <span className="slot-task-left">
+        <span className="project-task-dot" data-state={taskActivity.state} aria-hidden="true" />
+        <span className="slot-task-text" title={`${taskActivity.taskTitle} · ${taskActivity.text}`}>{taskActivity.text}</span>
+      </span>
+      {onOpenTask && <button type="button" className="slot-task-open" onClick={() => onOpenTask(taskActivity.taskId)}>
+        {taskActivity.detailsLabel} ›
+      </button>}
+    </div>}
     <footer className="slot-footer">
       <div className="slot-label">
         <h2 title={slotTitle(slot)}>{slotTitle(slot)}</h2>
@@ -1511,8 +1524,9 @@ function SlotCard({ slot, preview, recordingSlotId, onView, onTakeover, onToggle
   </article>
 }
 
-function Gallery({ slots, projectTasks, launchingTemp, recordingSlotId, recordingActive, onLaunchTemp, onOpenProfile, onOpen, onTakeover, onToggleRecordSlot, onInspectExtensions, onStop }: {
-  slots: SlotState[]; projectTasks: ReactNode; launchingTemp: boolean; recordingSlotId?: string; recordingActive?: boolean;
+function Gallery({ slots, projectTasks, taskActivityForSlot, linkedSlotIds, focusedSlotId, onOpenTask, launchingTemp, recordingSlotId, recordingActive, onLaunchTemp, onOpenProfile, onOpen, onTakeover, onToggleRecordSlot, onInspectExtensions, onStop }: {
+  slots: SlotState[]; projectTasks: ReactNode; taskActivityForSlot(slotId: string): SlotTaskActivity | undefined; linkedSlotIds: Set<string>; focusedSlotId?: string; onOpenTask(taskId: string): void;
+  launchingTemp: boolean; recordingSlotId?: string; recordingActive?: boolean;
   onLaunchTemp(): void; onOpenProfile(): void;
   onOpen(slot: SlotState, page: PageState): void; onTakeover(slot: SlotState, page: PageState, anchor?: AnchorRect): void;
   onToggleRecordSlot(slot: SlotState, page: PageState): void;
@@ -1563,6 +1577,10 @@ function Gallery({ slots, projectTasks, launchingTemp, recordingSlotId, recordin
         const page = rootPage(slot)
         return <SlotCard key={slot.slot_id} slot={slot} preview={page && previews[previewKey(page)]}
           recordingSlotId={recordingSlotId}
+          taskActivity={taskActivityForSlot(slot.slot_id)}
+          taskLinked={linkedSlotIds.has(slot.slot_id)}
+          taskFocused={focusedSlotId === slot.slot_id}
+          onOpenTask={onOpenTask}
           onView={(page) => onOpen(slot, page)} onTakeover={(page, anchor) => onTakeover(slot, page, anchor)}
           onToggleRecord={(page) => onToggleRecordSlot(slot, page)}
           onInspectExtensions={() => onInspectExtensions(slot)}
@@ -2562,6 +2580,15 @@ function App() {
   const update = useSoftwareUpdate(windowsDesktop && context === null)
   const projectTasks = useProjectTasks(context === null)
   const [projectRunId, setProjectRunId] = useState<string>()
+  const [focusedSlotId, setFocusedSlotId] = useState<string>()
+  const focusSlotTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const focusSeatCard = (slotId: string) => {
+    setFocusedSlotId(slotId)
+    clearTimeout(focusSlotTimer.current)
+    focusSlotTimer.current = setTimeout(() => setFocusedSlotId(undefined), 1500)
+    document.querySelector<HTMLElement>(`.slot[data-slot-id="${CSS.escape(slotId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }
+  useEffect(() => () => clearTimeout(focusSlotTimer.current), [])
   const [updatesOpen, setUpdatesOpen] = useState(false)
   const [preferences, setPreferences] = useState<DesktopPreferences>({ temporary_start_url: '', theme: 'system' })
   const [isDark, setIsDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
@@ -2942,10 +2969,20 @@ function App() {
           : 'macOS 拒绝了读取 WOS 项目配置。请在系统设置中检查静航的文件访问权限，再重试 WOS 操作。'}
       </p>}
       <Gallery slots={desk.slots}
-        projectTasks={<ProjectTaskList tasks={projectTasks} open={id => {
+        taskActivityForSlot={(slotId) => activityForSlot(projectTasks, slotId, language)}
+        linkedSlotIds={new Set(projectTaskOpen ? (projectTasks.find(task => task.id === projectRunId)?.slotIds ?? []) : [])}
+        focusedSlotId={focusedSlotId}
+        onOpenTask={(id) => {
           setProjectRunId(id)
           openDrawer('project-task')
-        }} />}
+        }}
+        projectTasks={<ProjectTaskList tasks={projectTasks} slots={desk.slots} slotTitle={slotTitle}
+          activeId={projectTaskOpen ? projectRunId : undefined}
+          onFocusSeat={focusSeatCard}
+          open={id => {
+            setProjectRunId(id)
+            openDrawer('project-task')
+          }} />}
         launchingTemp={launchingTemp}
         recordingSlotId={recorder.recordingSlotId}
         recordingActive={recorder.recording}
@@ -2980,6 +3017,7 @@ function App() {
     {updatesOpen && update?.phase === 'available' && <SoftwareUpdate state={update} close={() => setUpdatesOpen(false)} />}
     {projectTaskOpen && settingsReady && settingsOverviewWidth !== undefined && <ProjectTaskDrawer
       task={projectTasks.find(task => task.id === projectRunId)} slots={desk.slots} slotTitle={slotTitle}
+      onFocusSeat={focusSeatCard}
       beside={settingsBeside} width={drawerWidth} close={() => setDialog(null)} />}
     {settingsOpen && settingsReady && settingsOverviewWidth !== undefined && <SettingsDrawer slots={desk.slots} profiles={desk.profiles} beside={settingsBeside} drawerWidth={drawerWidth}
       openUpdates={() => { setDialog(null); setUpdatesOpen(true) }}

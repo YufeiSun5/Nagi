@@ -1018,12 +1018,19 @@ function MediaFilesSection({ onError }: { onError(msg: string): void }) {
   </>
 }
 
-function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extensions', initialSlotId = '', beside, drawerWidth, onSavePreferences, openUpdates, close }: {
-  slots: SlotState[]; profiles: DeskState['profiles']; preferences: DesktopPreferences;
+function SettingsDrawer({ slots, profiles, preferences, appVersion, initialSection = 'extensions', initialSlotId = '', beside, drawerWidth, onSavePreferences, openUpdates, close }: {
+  slots: SlotState[]; profiles: DeskState['profiles']; preferences: DesktopPreferences; appVersion?: string;
   initialSection?: SettingsSection; initialSlotId?: string; beside: boolean; drawerWidth: number;
   onSavePreferences(next: DesktopPreferencesPatch): Promise<void>; openUpdates(): void; close(): void
 }) {
   const { lang, t } = useI18n()
+  const [resolvedVersion, setResolvedVersion] = useState(appVersion ?? '')
+  useEffect(() => {
+    if (appVersion) { setResolvedVersion(appVersion); return }
+    let live = true
+    void window.nagi.updateState().then(state => { if (live && state.current) setResolvedVersion(state.current) }).catch(() => undefined)
+    return () => { live = false }
+  }, [appVersion])
   const drawer = useRef<HTMLDialogElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const [section, setSection] = useState<SettingsSection>(initialSection)
@@ -1261,7 +1268,8 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
     production: { id: 'production-settings', title: t.navProduction, desc: t.descProduction },
     workspace: { id: 'workspace-settings', title: t.navWorkspace, desc: t.descWorkspace },
     ui: { id: 'ui-settings', title: t.navUi, desc: t.descUi },
-    media: { id: 'media-settings', title: t.navMedia, desc: t.descMedia }
+    media: { id: 'media-settings', title: t.navMedia, desc: t.descMedia },
+    about: { id: 'about-settings', title: t.navAbout, desc: '' }
   }[section]
 
   const busyCount = slots.filter((slot) => slot.automation_active).length
@@ -1301,6 +1309,9 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
           <button aria-pressed={section === 'production'} onClick={() => setSection('production')}>
             <Icon name="user" /><span>{t.navProduction}</span>
           </button>
+          <button className="settings-group-gap" aria-pressed={section === 'about'} onClick={() => setSection('about')}>
+            <Icon name="info" /><span>{t.navAbout}</span>
+          </button>
         </nav>
         <div className="settings-sidebar-foot" aria-hidden="true">
           <BrandMark size={14} />
@@ -1312,7 +1323,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
         <header className="settings-topbar">
           <div className="settings-topbar-copy">
             <h3 id={sectionMeta.id}>{sectionMeta.title}</h3>
-            <p className="settings-desc">{sectionMeta.desc}</p>
+            {sectionMeta.desc && <p className="settings-desc">{sectionMeta.desc}</p>}
           </div>
           <button className="icon-button settings-close" aria-label={t.closeSettings} onClick={close}><Icon name="close" /></button>
         </header>
@@ -1523,6 +1534,14 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
           </section>}
           {section === 'media' && <section className="settings-section" aria-labelledby="media-settings">
             <MediaFilesSection onError={setIssue} />
+          </section>}
+          {section === 'about' && <section className="settings-section" aria-labelledby="about-settings">
+            <div className="pref-group">
+              <div className="pref-row">
+                <div className="pref-info"><strong>{t.aboutVersion}</strong></div>
+                <span className="pref-value">{resolvedVersion ? `v${resolvedVersion}` : '—'}</span>
+              </div>
+            </div>
           </section>}
           {section === 'workspace' && <section className="settings-section" aria-labelledby="workspace-settings">
             <div className="pref-heading">
@@ -3583,6 +3602,7 @@ function App() {
       onFocusSeat={focusSeatCard}
       beside={settingsBeside} width={drawerWidth} close={() => setDialog(null)} />}
     {settingsOpen && settingsReady && settingsOverviewWidth !== undefined && <SettingsDrawer slots={desk.slots} profiles={desk.profiles} beside={settingsBeside} drawerWidth={drawerWidth}
+      appVersion={update?.current}
       openUpdates={() => { setDialog(null); setUpdatesOpen(true) }}
       preferences={preferences} initialSection={settingsSection} initialSlotId={settingsSlotId}
       onSavePreferences={async (next) => {

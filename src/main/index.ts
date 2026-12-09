@@ -1683,7 +1683,7 @@ async function run() {
   handle('open-settings-from-popover', (host, rawSection) => {
     const popover = popoverByWindow.get(host)
     if (popover) closeToolbarPopover(popover.parent)
-    const section = z.enum(['extensions', 'plugins', 'mcp', 'production', 'workspace', 'ui', 'media']).optional().parse(rawSection) ?? 'extensions'
+    const section = z.enum(['extensions', 'plugins', 'mcp', 'production', 'workspace', 'ui', 'media', 'about']).optional().parse(rawSection) ?? 'extensions'
     if (!window.isDestroyed()) {
       window.show()
       window.focus()

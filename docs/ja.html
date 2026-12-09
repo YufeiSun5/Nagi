@@ -1,96 +1,375 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#10191a">
-<title>Nagi（静航）— AI エージェント用ローカルブラウザ</title><meta name="description" content="Codex 用の Chromium ワークスペースをローカルで開きます。作業中のタブを表示したり、操作を引き継いで Codex と同じページで作業したりできます。"><link rel="icon" href="assets/nagi.png"><link rel="stylesheet" href="assets/site.css?v=project-015">
-<link rel="alternate" hreflang="en" href="https://yufeisun5.github.io/Nagi/index.html">
-<link rel="alternate" hreflang="ja" href="https://yufeisun5.github.io/Nagi/ja.html">
-<link rel="alternate" hreflang="zh-CN" href="https://yufeisun5.github.io/Nagi/zh.html">
-</head><body><a class="skip" href="#main">本文へ</a>
-<header><nav class="wrap"><a class="wordmark" href="./ja.html"><img src="assets/nagi.png" width="35" height="35" alt="">Nagi</a>
-<div class="sections"><a href="#features">機能一覧</a><a href="#connect">接続設定</a></div>
-<div class="languages" role="group" aria-label="言語"><a lang="en" hreflang="en" href="index.html" >EN</a><a lang="ja" hreflang="ja" href="ja.html" aria-current="page">日本語</a><a lang="zh-CN" hreflang="zh-CN" href="zh.html" >中文</a></div></nav></header>
-<main id="main"><section class="hero wrap"><div class="intro"><p class="eyebrow"><i></i>Codex 用デスクトップブラウザ</p><h1>操作はバックグラウンドで。<br><em>必要なときは手元で。</em></h1><p class="description">Codex 用の Chromium ワークスペースをローカルで開きます。作業中のタブを表示したり、操作を引き継いで Codex と同じページで作業したりできます。</p>
-<div class="actions"><a class="download" href="https://github.com/YufeiSun5/Nagi/releases/download/v0.1.9/Nagi-Setup-0.1.9-x64.exe"><span aria-hidden="true" class="win"></span>Windows 版をダウンロード</a><a class="notes" href="https://github.com/YufeiSun5/Nagi/releases/tag/v0.1.9">リリースノート</a></div><p class="meta">v0.1.9 <span> / </span>Windows x64 · 署名なしインストーラー</p></div>
-<figure class="product film" id="activity"><div class="film-heading"><span>席の引き継ぎと返却</span><small>Nagi 0.1.5 の実機録画</small></div><div class="film-stage"><video controls playsinline muted preload="metadata" poster="assets/project-overview.jpg" aria-label="席の引き継ぎと返却"><source src="assets/project-overview.webm" type="video/webm"></video></div></figure></section>
-<section class="gallery wrap" id="features" aria-labelledby="features-title">
-<h2 id="features-title">機能一覧</h2>
-<div class="feature-stream">
-<article class="feature-panel" id="handover" aria-labelledby="handover-title">
-  <div class="feature-copy"><h3 id="handover-title">ライブ表示と共同操作</h3><p>「表示」で作業中のページを読み取り専用で確認できます。操作を引き継ぐと、Codex と同じタブで入力やクリックができます。他の席はバックグラウンドで動き、操作を返しても入力内容とスクロール位置はそのままです。</p>
-  </div>
-  <div class="feature-visual media-handover"><a href="assets/features/view.jpg?v=nagi-015"><img loading="lazy" src="assets/features/view.jpg?v=nagi-015" width="2513" height="1930" alt="読み取り専用で開いたタブ"></a></div>
-</article>
-<article class="feature-panel" id="seats" aria-labelledby="seats-title">
-  <div class="feature-copy"><h3 id="seats-title">ブラウザー席</h3><p>席ごとにブラウザーデータを分けて管理します。保存したプロファイルを再利用することも、一時セッションを開くこともできます。一覧には各席のページと状態が表示されます。</p></div>
-  <div class="feature-visual media-seats"><a href="assets/features/seats.jpg?v=nagi-015"><img loading="lazy" src="assets/features/seats.jpg?v=nagi-015" width="555" height="838" alt="一覧に並ぶ二つの席"></a></div>
-</article>
-<article class="feature-panel" id="personal" aria-labelledby="personal-title">
-  <div class="feature-copy"><h3 id="personal-title">個人ブラウズ</h3><p>自分のタブを開き、ビューポートの固定・自動調整や表示倍率を切り替えられます。ダウンロードしたファイルはツールバーから開けます。</p></div>
-  <div class="feature-visual media-personal"><a href="assets/features/personal.jpg?v=nagi-015"><img loading="lazy" src="assets/features/personal.jpg?v=nagi-015" width="1280" height="90" alt="二つのタブを開いた個人ウィンドウ"></a>
-<a href="assets/features/viewport.jpg?v=nagi-015"><img loading="lazy" src="assets/features/viewport.jpg?v=nagi-015" width="236" height="124" alt="ビューポートと倍率のメニュー"></a>
-<a href="assets/features/downloads.jpg?v=nagi-015"><img loading="lazy" src="assets/features/downloads.jpg?v=nagi-015" width="356" height="114" alt="nagi.png のダウンロード状況"></a></div>
-</article>
-<article class="feature-panel" id="extensions" aria-labelledby="extensions-title">
-  <div class="feature-copy"><h3 id="extensions-title">拡張機能</h3><p>Chrome にインストール済みの拡張機能やローカルのパッケージを取り込めます。個人ブラウズで有効にし、ツールバーへの固定や新しいタブへの割り当てができます。</p></div>
-  <div class="feature-visual media-extensions"><a href="assets/features/extensions.jpg"><img loading="lazy" src="assets/features/extensions.jpg" width="487" height="480" alt="Chrome 拡張機能の取り込み画面"></a></div>
-</article>
-<article class="feature-panel" id="capture" aria-labelledby="capture-title">
-  <div class="feature-copy"><h3 id="capture-title">スクリーンショットと録画</h3><p>ページ全体や指定範囲のスクリーンショットを保存できます。録画対象には一覧、開いている席のウィンドウ、バックグラウンドのページを選べます。</p></div>
-  <div class="feature-visual media-capture"><a href="assets/features/recording.jpg?v=nagi-015"><img loading="lazy" src="assets/features/recording.jpg?v=nagi-015" width="305" height="293" alt="録画対象の選択メニュー"></a></div>
-</article>
-<article class="feature-panel" id="automation" aria-labelledby="automation-title">
-  <div class="feature-copy"><h3 id="automation-title">ページ操作</h3><p>ページやフレーム内の操作項目を読み取り、入力、クリック、スクロールを実行します。フローでは各操作の後に画面の変化を確認できます。</p></div>
-  <div class="feature-visual media-automation"><div class="readout"><div><code>page_state_metrics</code></div><pre>{
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#faf6f0">
+  <title>Nagi（静航）— AI エージェントのためのローカル専用ブラウザ</title>
+  <meta name="description" content="Codex や MCP エージェント向けのマルチシート Chromium ブラウザ。バックグラウンドで静かに操作し、必要なときだけリロードなしで同じページを引き継げます。">
+  <link rel="icon" href="assets/nagi.png">
+  <link rel="stylesheet" href="assets/site.css?v=0129">
+  <link rel="alternate" hreflang="en" href="https://yufeisun5.github.io/Nagi/index.html">
+  <link rel="alternate" hreflang="ja" href="https://yufeisun5.github.io/Nagi/ja.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://yufeisun5.github.io/Nagi/zh.html">
+</head>
+<body>
+  <a class="skip" href="#main">本文へ</a>
+
+  <header class="site-header">
+    <nav class="wrap nav-pill" aria-label="メインナビゲーション">
+      <a class="wordmark" href="./ja.html">
+        <img src="assets/nagi.png" width="28" height="28" alt="">
+        <span>Nagi</span>
+        <span class="wordmark-sub">静航</span>
+      </a>
+      <div class="nav-links">
+        <a href="#how">しくみ</a>
+        <a href="#features">できること</a>
+        <a href="#receipts">実測データ</a>
+        <a href="#connect">30 秒で接続</a>
+      </div>
+      <div class="nav-right">
+        <div class="languages" role="group" aria-label="言語">
+          <a lang="zh-CN" hreflang="zh-CN" href="zh.html">中文</a>
+          <a lang="en" hreflang="en" href="index.html">EN</a>
+          <a lang="ja" hreflang="ja" href="ja.html" aria-current="page">日本語</a>
+        </div>
+        <button type="button" class="theme-btn" data-theme-toggle aria-label="テーマを切り替え" title="テーマを切り替え">🌙</button>
+        <a class="nav-gh" href="https://github.com/YufeiSun5/Nagi"><span>GitHub</span></a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero wrap">
+      <div class="hero-copy">
+        <p class="hero-eyebrow"><span class="hero-eyebrow-dot" aria-hidden="true"></span>Codex &amp; MCP 向けローカルデスクトップブラウザ</p>
+        <h1>操作はバックグラウンドで。<br><em>必要なときは手元で。</em></h1>
+        <p class="hero-lead">マウスを奪うブラウザ自動操作も、CAPTCHA で止まるブラックボックスも卒業。Nagi は AI ごとに独立したバックグラウンド Chromium シートを用意し、いつでもライブ閲覧、ワンクリックでリロードなしの同一ページ操作引継ぎができます。</p>
+
+        <div class="mascot-row">
+          <button type="button" class="mascot-btn" data-mascot-btn title="クリックするとひとこと変わります"
+            data-quips='["<strong>Nagi：</strong>裏側で 3 ページ進めておいたよ！カーソルは 1 ミリも奪ってないよ〜（押してみて！）","<strong>Nagi：</strong>QR ログインや認証が出たら「操作引継ぎ」を押すだけ！入力途中の下書きもそのまま残るよ。","<strong>Nagi：</strong>トークン 68% 削減・72/72 誤クリックゼロ。雰囲気じゃなく実測で勝負 ⛵"]'>
+            <img src="assets/nagi-mascot.svg" width="82" height="70" alt="Nagi マスコット">
+          </button>
+          <div class="mascot-bubble" data-mascot-bubble>
+            <strong>Nagi：</strong>裏側で 3 ページ進めておいたよ！カーソルは 1 ミリも奪ってないよ〜（押してみて！）
+          </div>
+        </div>
+
+        <div class="hero-actions">
+          <a class="btn-primary" href="https://github.com/YufeiSun5/Nagi/releases/download/v0.1.29/Nagi-Setup-0.1.29-x64.exe">
+            <span>Windows 版をダウンロード</span>
+            <span>v0.1.29</span>
+          </a>
+          <a class="btn-secondary" href="https://github.com/YufeiSun5/Nagi/releases">macOS &amp; リリース一覧</a>
+        </div>
+
+        <div class="hero-meta">
+          <span class="meta-pill">Windows x64 · 自動更新対応</span>
+          <span class="meta-pill">macOS Apple Silicon</span>
+          <span class="meta-pill">127.0.0.1 ローカル完結</span>
+        </div>
+      </div>
+
+      <figure class="hero-stage" id="activity">
+        <div class="stage-chrome">
+          <span class="traffic-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="stage-title">シート引継ぎと返却 · 実機デモ</span>
+          <span class="stage-badge">ZERO RELOAD</span>
+        </div>
+        <div class="film-stage">
+          <video controls playsinline muted preload="metadata" poster="assets/project-overview.jpg" aria-label="シート引継ぎと返却の実機録画">
+            <source src="assets/project-overview.webm" type="video/webm">
+          </video>
+        </div>
+      </figure>
+    </section>
+
+    <section class="section wrap" id="how" aria-labelledby="how-title">
+      <div class="section-head">
+        <span class="section-tag">HOW IT WORKS · 同一ページ引継ぎ</span>
+        <h2 id="how-title">人と AI のリレーを体験してみよう</h2>
+        <p>ページを開き直すのではなく、稼働中の同じ Chromium ビューをバックグラウンドと作業画面の間でシームレスに受け渡します。</p>
+      </div>
+
+      <div class="playground">
+        <div class="step-list" role="tablist" aria-label="引継ぎステップ">
+          <button type="button" class="step-btn" role="tab" aria-selected="true"
+            data-sim-step="sail"
+            data-status="🔥 AI がバックグラウンドで動作中"
+            data-draft="下書き：注文 #2048 · 数量 73（入力中…）"
+            data-badge="フォーカス奪取ゼロ"
+            data-caption="AI が独立したオフスクリーンシートでフォーム入力や画面遷移を実行。あなたの作業中ウィンドウは一切邪魔しません。">
+            <span class="step-num">01</span>
+            <span class="step-copy">
+              <strong>静かなバックグラウンド航海</strong>
+              <span>シートごとにストレージを完全分離し、複数アカウントも混ざりません。</span>
+            </span>
+          </button>
+          <button type="button" class="step-btn" role="tab" aria-selected="false"
+            data-sim-step="view"
+            data-status="👀 読み取り専用でライブ閲覧"
+            data-draft="下書き：注文 #2048 · 数量 73 · QR 認証が表示"
+            data-badge="AI を止めずに確認"
+            data-caption="進捗を見たいときは「表示」をクリック。AI の操作を止めずにリアルタイム画面を確認できます。">
+            <span class="step-num">02</span>
+            <span class="step-copy">
+              <strong>いつでもライブ閲覧</strong>
+              <span>分割ワークスペースの左欄から全シートを一覧し、ワンクリックで覗けます。</span>
+            </span>
+          </button>
+          <button type="button" class="step-btn" role="tab" aria-selected="false"
+            data-sim-step="takeover"
+            data-status="🤝 共同操作 · 同一ページ引継ぎ"
+            data-draft="下書き：注文 #2048 · 数量 73 · QR 認証完了 ✓"
+            data-badge="下書きとスクロール維持"
+            data-caption="QR ログインや認証が出たら「操作引継ぎ」をクリック。リロードなしで同じタブを AI と共同操作できます。">
+            <span class="step-num">03</span>
+            <span class="step-copy">
+              <strong>ワンクリックで操作引継ぎ</strong>
+              <span>リロードゼロ。未保存の入力・モーダル・スクロール位置もそのまま。</span>
+            </span>
+          </button>
+          <button type="button" class="step-btn" role="tab" aria-selected="false"
+            data-sim-step="handback"
+            data-status="⛵ 返却完了 · AI が続きを実行"
+            data-draft="保存完了 · HTTP 200 レシート検証済み ✓"
+            data-badge="通信・DOM 検証済み"
+            data-caption="終わったら「返却」を押すだけ。タブは再びバックグラウンドへ戻り、AI が保存結果までしっかり検証します。">
+            <span class="step-num">04</span>
+            <span class="step-copy">
+              <strong>スムーズに返却して完了</strong>
+              <span>操作を返すと AI が続きを引き取り、通信と画面状態で結果を証明します。</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="sim-stage" data-sim-stage data-state="sail">
+          <div class="sim-window">
+            <div class="sim-bar">
+              <span class="sim-url">https://app.internal/orders/2048</span>
+              <span class="sim-status" data-sim-status>🔥 AI がバックグラウンドで動作中</span>
+            </div>
+            <div class="sim-body">
+              <div class="sim-draft">
+                <span data-sim-draft>下書き：注文 #2048 · 数量 73（入力中…）</span>
+                <code data-sim-badge>フォーカス奪取ゼロ</code>
+              </div>
+              <div class="code-card">
+                <div class="code-card-head">
+                  <span>WriteGate · Same-Page Lifecycle</span>
+                  <span>WebContentsView</span>
+                </div>
+                <pre>offscreen_host  ⇄  desktop_stage  (zero reload · same DOM &amp; cookies)</pre>
+              </div>
+            </div>
+          </div>
+          <p class="sim-caption" data-sim-caption>AI が独立したオフスクリーンシートでフォーム入力や画面遷移を実行。あなたの作業中ウィンドウは一切邪魔しません。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section wrap" id="receipts" aria-labelledby="receipts-title">
+      <div class="section-head">
+        <span class="section-tag">RECEIPTS, NOT VIBES · 実測データ</span>
+        <h2 id="receipts-title">雰囲気ではなく、実測の証拠で選ぶ</h2>
+        <p>パッケージ版 Nagi で jsGrid / Tabulator の複雑な業務テーブルを 4 戦略 × 18 回（計 72 ラン）検証した結果：</p>
+      </div>
+      <div class="receipts-grid">
+        <div class="receipt-card">
+          <span class="receipt-num">-68%</span>
+          <strong>トークン消費を削減</strong>
+          <span>構造化ページインデックスとフロー実行により 2,593 → 816 トークンへ圧縮。</span>
+        </div>
+        <div class="receipt-card">
+          <span class="receipt-num">72 / 72</span>
+          <strong>誤クリックゼロ</strong>
+          <span>行・領域スコープ指定で 72 回すべて正確に操作し、視覚フォールバック 0 回。</span>
+        </div>
+        <div class="receipt-card">
+          <span class="receipt-num">5.6 ms</span>
+          <strong>ブラウザ内アクション速度</strong>
+          <span>差分インデックス更新は約 0.4 ms。HTTP レスポンスと UI 状態を同時に確認。</span>
+        </div>
+        <div class="receipt-card">
+          <span class="receipt-num">127.0.0.1</span>
+          <strong>ローカル完結の安全性</strong>
+          <span>ループバック限定 + Bearer トークン検証 + シート単位のリース権限管理。</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section wrap" id="features" aria-labelledby="features-title">
+      <div class="section-head">
+        <span class="section-tag">SUPERPOWERS · 主な機能</span>
+        <h2 id="features-title">AI にも人にも心地よいデスクトップ環境</h2>
+        <p>分割ワークスペース、Chrome 拡張、4 モード MP4 録画、サーバー不要の P2P Toolset 共有までこれひとつ。</p>
+      </div>
+
+      <div class="bento-grid">
+        <article class="bento-card bento-wide">
+          <div class="bento-copy">
+            <span class="bento-pill pill-coral">分割表示 · マルチウィンドウ</span>
+            <h3>ライブ表示と同一ページ共同操作</h3>
+            <p>左欄の一覧と右欄のライブ画面を 1 ウィンドウに収めた分割ワークスペースを標準搭載。マルチウィンドウ切替、ライト / ダークテーマ、日・中・英の 3 言語に対応しています。</p>
+          </div>
+          <div class="bento-media">
+            <a href="assets/features/view.jpg?v=nagi-015"><img loading="lazy" src="assets/features/view.jpg?v=nagi-015" width="2513" height="1930" alt="ライブ表示と共同操作画面"></a>
+          </div>
+        </article>
+
+        <article class="bento-card">
+          <div class="bento-copy">
+            <span class="bento-pill pill-sky">シート分離 · 委任リース</span>
+            <h3>複数シート並列・アカウント混線ゼロ</h3>
+            <p>シートごとに完全分離されたプロファイルを保持。<code>issue_slot_lease</code> でサブエージェントへ特定シートの限定トークンを安全に委任できます。</p>
+          </div>
+          <div class="bento-media">
+            <a href="assets/features/seats.jpg?v=nagi-015"><img loading="lazy" src="assets/features/seats.jpg?v=nagi-015" width="555" height="838" alt="複数シート管理画面"></a>
+          </div>
+        </article>
+
+        <article class="bento-card">
+          <div class="bento-copy">
+            <span class="bento-pill pill-mint">MCP Tools · LAN &amp; P2P 共有</span>
+            <h3>Toolset 管理と 3 通りの共有ルート</h3>
+            <p><code>.nagi-pack</code> Toolset のホットリロードやメモ設定に対応。ファイル出力、LAN 内 4 桁コード共有、さらに中継サーバー不要の <strong>1対1 公網 P2P 直接共有</strong>（単一コード / WebRTC）も搭載。</p>
+          </div>
+          <div class="bento-media">
+            <a href="assets/features/packs.jpg"><img loading="lazy" src="assets/features/packs.jpg" width="487" height="480" alt="MCP Tools と Toolset 管理"></a>
+          </div>
+        </article>
+
+        <article class="bento-card">
+          <div class="bento-copy">
+            <span class="bento-pill pill-amber">個人ブラウズ · Chrome 拡張</span>
+            <h3>普段使いのタブと拡張機能もそのまま</h3>
+            <p>ドラッグでタブ並び替え、ビューポート切替、ダウンロード管理に加え、ローカルの Chrome 拡張や <code>.crx</code> / <code>.zip</code> をワンクリックで取り込めます。</p>
+          </div>
+          <div class="bento-media bento-media-multi">
+            <a href="assets/features/personal.jpg?v=nagi-015"><img loading="lazy" src="assets/features/personal.jpg?v=nagi-015" width="1280" height="90" alt="個人ブラウザのタブ"></a>
+            <a href="assets/features/viewport.jpg?v=nagi-015"><img loading="lazy" src="assets/features/viewport.jpg?v=nagi-015" width="236" height="124" alt="ビューポート設定"></a>
+            <a href="assets/features/downloads.jpg?v=nagi-015"><img loading="lazy" src="assets/features/downloads.jpg?v=nagi-015" width="356" height="114" alt="ダウンロード一覧"></a>
+          </div>
+        </article>
+
+        <article class="bento-card">
+          <div class="bento-copy">
+            <span class="bento-pill pill-coral">MP4 録画 · スクリーンショット</span>
+            <h3>4 モード MP4 録画とメディア管理</h3>
+            <p>Nagi 全体、一覧、個別シート、バックグラウンドページの 4 モードで MP4 録画が可能。ワンクリック撮影と合わせて設定の「録画と撮影」からすぐ再生できます。</p>
+          </div>
+          <div class="bento-media">
+            <a href="assets/features/recording.jpg?v=nagi-015"><img loading="lazy" src="assets/features/recording.jpg?v=nagi-015" width="305" height="293" alt="録画ターゲットメニュー"></a>
+          </div>
+        </article>
+
+        <article class="bento-card bento-third">
+          <div class="bento-copy">
+            <span class="bento-pill pill-sky">ページ状態インデックス</span>
+            <h3>決定的なフロー実行</h3>
+            <p>領域・行・ロールで要素を絞り込み、1 回の呼び出しで操作と結果検証を完了。</p>
+          </div>
+          <div class="code-card">
+            <div class="code-card-head"><span>page_state_metrics</span><span>~1.3ms</span></div>
+            <pre>{
   "installation": "document_start",
   "index_regions": 6,
   "refreshes": 1
-}</pre></div></div>
-</article>
-<article class="feature-panel" id="diagnostics" aria-labelledby="diagnostics-title">
-  <div class="feature-copy"><h3 id="diagnostics-title">ページ診断</h3><p>対象ページのコンソールや通信のリクエストとレスポンスを確認できます。同じセッションで JavaScript ダイアログを読み取り、応答できます。</p></div>
-  <div class="feature-visual media-diagnostics"><div class="readout"><div><code>read_diagnostics</code></div><pre>{
+}</pre>
+          </div>
+        </article>
+
+        <article class="bento-card bento-third">
+          <div class="bento-copy">
+            <span class="bento-pill pill-mint">ページ診断</span>
+            <h3>通信・コンソール・ダイアログ</h3>
+            <p>通信ログやコンソール、JavaScript ダイアログも同一セッションで直接読み取り・応答。</p>
+          </div>
+          <div class="code-card">
+            <div class="code-card-head"><span>read_diagnostics</span><span>HTTP 200</span></div>
+            <pre>{
   "kind": "response",
   "status": 200,
-  "url": "http://127.0.0.1:5808/Nagi/releases/v0.1.5"
-}</pre></div></div>
-</article>
-<article class="feature-panel" id="leases" aria-labelledby="leases-title">
-  <div class="feature-copy"><h3 id="leases-title">席の委任</h3><p>開いたページを保ったまま、特定の席を別のエージェントに委任し、担当を交代したりアクセスを取り消したりできます。</p></div>
-  <div class="feature-visual media-leases"><div class="readout"><div><code>list_slot_leases</code></div><pre>[
+  "url": "http://127.0.0.1:47136/api/save"
+}</pre>
+          </div>
+        </article>
+
+        <article class="bento-card bento-third">
+          <div class="bento-copy">
+            <span class="bento-pill pill-amber">クラウド中継 &amp; 自動更新</span>
+            <h3>チーム運用もアップデートも軽快</h3>
+            <p>Docker Compose のクラウド MCP 中継と、Windows / macOS の SHA-256 検証付き自動更新に対応。</p>
+          </div>
+          <div class="code-card">
+            <div class="code-card-head"><span>list_slot_leases</span><span>v0.1.29</span></div>
+            <pre>[
   {
     "holder": "release-review",
     "generation": 1
   }
-]</pre></div></div>
-</article>
-<article class="feature-panel" id="packs" aria-labelledby="packs-title">
-  <div class="feature-copy"><h3 id="packs-title">機能パック</h3><p>.nagi-pack をインポート・エクスポートし、バージョンを切り替えてツールを再読み込みできます。プラットフォームごとに利用できるツールを設定します。 同じ LAN 内でパックを共有できます。受信側は自動検出された送信元を選び、4 桁の確認コードを入力して、そのままパックをインストールできます。</p></div>
-  <div class="feature-visual media-packs"><a href="assets/features/packs.jpg"><img loading="lazy" src="assets/features/packs.jpg" width="487" height="480" alt="インストール済みのパックとツールの設定"></a></div>
-</article>
-<article class="feature-panel" id="workflows" aria-labelledby="workflows-title">
-  <div class="feature-copy"><h3 id="workflows-title">ワークフローと WOS</h3><p>モジュールを再読み込みし、保存した手順から作業を再開できます。設定済みの WOS 4.5 環境では、画面編集、バックエンドのメソッド編集、モデルの配備、クライアントの確認に対応します。</p></div>
-  <div class="feature-visual media-workflows"><div class="readout"><div><code>workflow-plugins/</code></div><ul><li><code>experiment_timer.mjs</code></li><li><code>table_members.mjs</code></li><li><code>wos_frontend_editor.mjs</code></li><li><code>wos_backend_editor.mjs</code></li><li><code>wos_model_deployment.mjs</code></li><li><code>wos_private_blue_client.mjs</code></li></ul></div></div>
-</article>
-<article class="feature-panel" id="preferences" aria-labelledby="preferences-title">
-  <div class="feature-copy"><h3 id="preferences-title">ワークスペース設定</h3><p>テーマと個人ブラウズの開始ページを設定できます。ワークスペースの概要には席とアカウントの件数が表示されます。 Windows では概要画面をシステムトレイに最小化でき、タイトルバーの更新アイコンからリリースノートを読み、更新先を選べます。</p></div>
-  <div class="feature-visual media-preferences"><a href="assets/features/preferences.jpg"><img loading="lazy" src="assets/features/preferences.jpg" width="487" height="480" alt="テーマと開始ページの設定"></a></div>
-</article>
-<article class="feature-panel" id="mcp" aria-labelledby="mcp-title">
-  <div class="feature-copy"><h3 id="mcp-title">MCP 接続</h3><p>設定画面で待ち受けアドレスと接続状態を確認し、ローカル接続用の設定を MCP クライアントにコピーできます。</p></div>
-  <div class="feature-visual media-mcp"><a href="assets/features/mcp.jpg"><img loading="lazy" src="assets/features/mcp.jpg" width="487" height="330" alt="認証情報がマスクされたローカル MCP 接続設定"></a></div>
-</article>
-</div>
-<details class="tool-reference"><summary>ツール一覧</summary><div class="reference-grid">
-<div><h4>ブラウザー席</h4><ul class="command-list"><li><code>list_slots</code></li><li><code>start_slot</code></li><li><code>stop_slot</code></li><li><code>recover_page</code></li></ul></div>
-<div><h4>拡張機能</h4><ul class="command-list"><li><code>list_chrome_extensions</code></li><li><code>install_browser_extension</code></li><li><code>update_browser_extension</code></li><li><code>remove_browser_extension</code></li><li><code>list_seat_browser_extensions</code></li></ul></div>
-<div><h4>スクリーンショットと録画</h4><ul class="command-list"><li><code>screenshot</code></li><li><code>hit_test_page</code></li><li><code>start_recording</code></li><li><code>stop_recording</code></li><li><code>list_recordings</code></li></ul></div>
-<div><h4>ページ操作</h4><ul class="command-list"><li><code>navigate_page</code></li><li><code>list_frames</code></li><li><code>inspect_page</code></li><li><code>query_page_state</code></li><li><code>act_on_page_state</code></li><li><code>observe_page_action</code></li><li><code>run_page_flow</code></li><li><code>page_state_metrics</code></li><li><code>click</code></li><li><code>click_point</code></li><li><code>click_and_observe</code></li><li><code>type_text</code></li><li><code>press_key</code></li><li><code>scroll_page</code></li><li><code>close_page</code></li></ul></div>
-<div><h4>ページ診断</h4><ul class="command-list"><li><code>observe_pages</code></li><li><code>read_diagnostics</code></li><li><code>read_request</code></li><li><code>read_response</code></li><li><code>read_dialog</code></li><li><code>resolve_dialog</code></li><li><code>harness_status</code></li><li><code>harness_inspect</code></li><li><code>harness_click</code></li></ul></div>
-<div><h4>席の委任</h4><ul class="command-list"><li><code>issue_slot_lease</code></li><li><code>handover_slot_lease</code></li><li><code>revoke_slot_lease</code></li><li><code>list_slot_leases</code></li></ul></div>
-<div><h4>機能パック</h4><ul class="command-list"><li><code>list_capability_packs</code></li><li><code>reload_capability_packs</code></li></ul></div>
-<div><h4>ワークフローと WOS</h4><ul class="command-list"><li><code>list_workflow_tools</code></li><li><code>list_nagi_workflow_plugins</code></li><li><code>run_nagi_operation</code></li><li><code>get_nagi_operation</code></li></ul></div>
-<div><h4>ワークフローと WOS · WOS 4.5</h4><ul class="command-list"><li><code>inspect_wos_seat</code></li><li><code>wos_frontend_editor_inspect</code></li><li><code>wos_frontend_editor_stage</code></li><li><code>wos_published_call_capture</code></li><li><code>wos_blue_published_call_capture</code></li><li><code>wos_blue_client_open</code></li><li><code>wos_model_directory_capture</code></li><li><code>wos_backend_editor_persist</code></li><li><code>wos_backend_editor_state</code></li><li><code>wos_business_define_method</code></li><li><code>wos_workorder_runtime</code></li><li><code>wos_backend_debug</code></li><li><code>wos_backend_compile</code></li><li><code>wos_calculation_submit</code></li><li><code>wos_page_assemble</code></li><li><code>wos_table_experiment</code></li><li><code>wos_page_create</code></li><li><code>wos_layout</code></li><li><code>wos_calculation_property_roundtrip</code></li><li><code>wos_worker_save</code></li><li><code>wos_page_state</code></li><li><code>wos_start_leased_slot</code></li><li><code>wos_login</code></li><li><code>wos_observe_login</code></li><li><code>wos_verify_identity</code></li><li><code>wos_guide_desktop</code></li><li><code>wos_navigate_modeling_group</code></li><li><code>wos_project_directory_identity</code></li><li><code>wos_client_screen_selection</code></li><li><code>wos_client_screen_confirm</code></li><li><code>wos_blue_client_runtime</code></li><li><code>wos_inspect_security_pool</code></li><li><code>wos_sign_in_security_role</code></li><li><code>wos_inspect_editor</code></li><li><code>wos_probe_editor_undo</code></li><li><code>wos_open_object</code></li><li><code>wos_read_monaco</code></li><li><code>wos_replace_monaco</code></li><li><code>wos_save_verify</code></li></ul></div>
-<div><h4>ワークスペース設定</h4><ul class="command-list"><li><code>get_nagi_settings</code></li><li><code>set_nagi_preferences</code></li></ul></div>
-</div></details>
-</section>
-<section class="connect wrap" id="connect"><div><h2>Codex に接続する</h2><p>Nagi をインストールし、設定の「MCP 接入」を開きます。接続設定をコピーして、ローカルの Codex の config.toml に追加します。接続はこの端末内で完結します。</p></div><a class="guide" href="https://github.com/YufeiSun5/Nagi#connecting-codex--mcp-clients">セットアップガイド</a></section></main>
-<footer class="wrap"><span>Nagi <b>静航</b></span><a href="https://github.com/YufeiSun5/Nagi">GitHub · ソースコード</a></footer><script defer src="assets/playback.js"></script></body></html>
+]</pre>
+          </div>
+        </article>
+      </div>
+
+      <details class="tool-reference">
+        <summary>MCP Tools リファレンスを開く</summary>
+        <div class="reference-grid">
+          <div><h4>ブラウザーシート</h4><ul class="command-list"><li><code>list_slots</code></li><li><code>start_slot</code></li><li><code>stop_slot</code></li><li><code>recover_page</code></li></ul></div>
+          <div><h4>ページ操作</h4><ul class="command-list"><li><code>navigate_page</code></li><li><code>list_frames</code></li><li><code>inspect_page</code></li><li><code>query_page_state</code></li><li><code>act_on_page_state</code></li><li><code>observe_page_action</code></li><li><code>run_page_flow</code></li><li><code>page_state_metrics</code></li><li><code>click_and_observe</code></li><li><code>type_text</code></li><li><code>scroll_page</code></li><li><code>close_page</code></li></ul></div>
+          <div><h4>診断</h4><ul class="command-list"><li><code>observe_pages</code></li><li><code>read_diagnostics</code></li><li><code>read_request</code></li><li><code>read_response</code></li><li><code>read_dialog</code></li><li><code>resolve_dialog</code></li></ul></div>
+          <div><h4>撮影と録画</h4><ul class="command-list"><li><code>screenshot</code></li><li><code>hit_test_page</code></li><li><code>start_recording</code></li><li><code>stop_recording</code></li><li><code>list_recordings</code></li></ul></div>
+          <div><h4>シート委任</h4><ul class="command-list"><li><code>issue_slot_lease</code></li><li><code>handover_slot_lease</code></li><li><code>revoke_slot_lease</code></li><li><code>list_slot_leases</code></li></ul></div>
+          <div><h4>Toolset と設定</h4><ul class="command-list"><li><code>list_capability_packs</code></li><li><code>reload_capability_packs</code></li><li><code>list_chrome_extensions</code></li><li><code>install_browser_extension</code></li><li><code>get_nagi_settings</code></li><li><code>set_nagi_preferences</code></li></ul></div>
+        </div>
+      </details>
+    </section>
+
+    <section class="section wrap" id="connect" aria-labelledby="connect-title">
+      <div class="connect-card">
+        <div>
+          <span class="section-tag">30 SECONDS SETUP</span>
+          <h2 id="connect-title">Codex や MCP クライアントに接続する</h2>
+          <ol class="connect-steps">
+            <li><b>1</b>Nagi をインストールして起動</li>
+            <li><b>2</b>「設定 → MCP ローカル接続」からトークン付き設定をコピー</li>
+            <li><b>3</b>Codex や Streamable HTTP 対応 MCP クライアントに貼るだけで完了！</li>
+          </ol>
+          <div class="hero-actions">
+            <a class="btn-primary" href="https://github.com/YufeiSun5/Nagi">GitHub でガイドを読む</a>
+          </div>
+        </div>
+
+        <div class="snippet-box" data-snippet-box>
+          <div class="snippet-bar">
+            <div class="snippet-tabs" role="tablist" aria-label="設定形式">
+              <button type="button" class="snippet-tab" role="tab" aria-selected="true" data-snippet-format="toml">TOML (Codex)</button>
+              <button type="button" class="snippet-tab" role="tab" aria-selected="false" data-snippet-format="json">JSON (MCP)</button>
+            </div>
+            <button type="button" class="snippet-copy" data-snippet-copy data-copied="コピー済み ✓">設定例をコピー</button>
+          </div>
+          <pre class="snippet-pre"><code data-snippet-code></code></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap site-footer">
+    <div class="footer-brand">
+      <img src="assets/nagi-mascot.svg" width="34" height="29" alt="">
+      <span><strong>Nagi 静航</strong> · すべての AI 航海を穏やかに、誤クリックゼロで ⛵</span>
+    </div>
+    <div class="footer-links">
+      <a href="https://github.com/YufeiSun5/Nagi">GitHub ソース</a>
+      <a href="https://github.com/YufeiSun5/Nagi/releases">リリース</a>
+      <a href="zh.html">中文</a>
+      <a href="index.html">English</a>
+    </div>
+  </footer>
+
+  <script defer src="assets/playback.js?v=0129"></script>
+</body>
+</html>

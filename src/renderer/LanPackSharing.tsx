@@ -322,9 +322,11 @@ export function PackShareExportCard({ packs, lan, p2p }: {
                 else void lan.startSharing(active.product.id, selected)
               }}
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
-                <path d="M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 14 0M12 20h.01" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+              <span className="share-channel-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                  <path d="M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 14 0M12 20h.01" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
               <strong>{t.shareChannelLan}</strong>
               <span>{t.shareChannelLanSub}</span>
             </button>
@@ -334,10 +336,12 @@ export function PackShareExportCard({ packs, lan, p2p }: {
               disabled={lan.busy || p2p.busy || !selected.length}
               onClick={() => void p2p.startShare(active.product.id, selected)}
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
-                <circle cx="12" cy="12" r="9" />
-                <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+              <span className="share-channel-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
               <strong>{t.shareChannelP2p}</strong>
               <span>{t.shareChannelP2pSub}</span>
             </button>
@@ -347,9 +351,11 @@ export function PackShareExportCard({ packs, lan, p2p }: {
               disabled={lan.busy || !selected.length}
               onClick={() => void lan.exportSelected(active.product.id, selected)}
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
-                <path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+              <span className="share-channel-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                  <path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
               <strong>{t.shareChannelFile}</strong>
               <span>{t.shareChannelFileSub}</span>
             </button>

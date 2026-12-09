@@ -1,96 +1,375 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#10191a">
-<title>静航 Nagi — AI 的本地桌面浏览器</title><meta name="description" content="在本机为 Codex 打开独立的 Chromium 席位。你可以只读查看，也可以接管标签页，与 Codex 在同一页上操作。"><link rel="icon" href="assets/nagi.png"><link rel="stylesheet" href="assets/site.css?v=project-015">
-<link rel="alternate" hreflang="en" href="https://yufeisun5.github.io/Nagi/index.html">
-<link rel="alternate" hreflang="ja" href="https://yufeisun5.github.io/Nagi/ja.html">
-<link rel="alternate" hreflang="zh-CN" href="https://yufeisun5.github.io/Nagi/zh.html">
-</head><body><a class="skip" href="#main">跳到正文</a>
-<header><nav class="wrap"><a class="wordmark" href="./zh.html"><img src="assets/nagi.png" width="35" height="35" alt="">Nagi</a>
-<div class="sections"><a href="#features">功能一览</a><a href="#connect">接入指南</a></div>
-<div class="languages" role="group" aria-label="语言"><a lang="en" hreflang="en" href="index.html" >EN</a><a lang="ja" hreflang="ja" href="ja.html" >日本語</a><a lang="zh-CN" hreflang="zh-CN" href="zh.html" aria-current="page">中文</a></div></nav></header>
-<main id="main"><section class="hero wrap"><div class="intro"><p class="eyebrow"><i></i>为 Codex 设计的桌面浏览器</p><h1>让 AI 后台浏览，<br><em>随时接手原页。</em></h1><p class="description">在本机为 Codex 打开独立的 Chromium 席位。你可以只读查看，也可以接管标签页，与 Codex 在同一页上操作。</p>
-<div class="actions"><a class="download" href="https://github.com/YufeiSun5/Nagi/releases/download/v0.1.9/Nagi-Setup-0.1.9-x64.exe"><span aria-hidden="true" class="win"></span>下载 Windows 版</a><a class="notes" href="https://github.com/YufeiSun5/Nagi/releases/tag/v0.1.9">发行说明</a></div><p class="meta">v0.1.9 <span> / </span>Windows x64 · 未签名安装包</p></div>
-<figure class="product film" id="activity"><div class="film-heading"><span>席位接管与交还</span><small>Nagi 0.1.5 实机录制</small></div><div class="film-stage"><video controls playsinline muted preload="metadata" poster="assets/project-overview.jpg" aria-label="席位接管与交还"><source src="assets/project-overview.webm" type="video/webm"></video></div></figure></section>
-<section class="gallery wrap" id="features" aria-labelledby="features-title">
-<h2 id="features-title">功能一览</h2>
-<div class="feature-stream">
-<article class="feature-panel" id="handover" aria-labelledby="handover-title">
-  <div class="feature-copy"><h3 id="handover-title">实时查看与协同接管</h3><p>「查看」打开实时只读画面。「接管」后，你和 Codex 可以在同一页上操作。其他席位继续在后台工作。点「交还」收起窗口，原页上的输入和滚动位置都会保留。</p>
-  </div>
-  <div class="feature-visual media-handover"><a href="assets/features/view.jpg?v=nagi-015"><img loading="lazy" src="assets/features/view.jpg?v=nagi-015" width="2513" height="1930" alt="只读模式中的实时页面"></a></div>
-</article>
-<article class="feature-panel" id="seats" aria-labelledby="seats-title">
-  <div class="feature-copy"><h3 id="seats-title">浏览器席位</h3><p>每个席位有独立的浏览器数据。长期任务可以恢复已保存的配置，一次性任务可以使用临时席位。总览显示各席位的页面和状态。</p></div>
-  <div class="feature-visual media-seats"><a href="assets/features/seats.jpg?v=nagi-015"><img loading="lazy" src="assets/features/seats.jpg?v=nagi-015" width="555" height="838" alt="总览中的两个浏览器席位"></a></div>
-</article>
-<article class="feature-panel" id="personal" aria-labelledby="personal-title">
-  <div class="feature-copy"><h3 id="personal-title">个人浏览</h3><p>个人窗口支持多标签浏览。工具栏可以切换固定或自适应视口、调节缩放，也可以查看和打开已下载的文件。</p></div>
-  <div class="feature-visual media-personal"><a href="assets/features/personal.jpg?v=nagi-015"><img loading="lazy" src="assets/features/personal.jpg?v=nagi-015" width="1280" height="90" alt="个人窗口中的两个标签页"></a>
-<a href="assets/features/viewport.jpg?v=nagi-015"><img loading="lazy" src="assets/features/viewport.jpg?v=nagi-015" width="236" height="124" alt="视口与缩放菜单"></a>
-<a href="assets/features/downloads.jpg?v=nagi-015"><img loading="lazy" src="assets/features/downloads.jpg?v=nagi-015" width="356" height="114" alt="nagi.png 的下载进度"></a></div>
-</article>
-<article class="feature-panel" id="extensions" aria-labelledby="extensions-title">
-  <div class="feature-copy"><h3 id="extensions-title">浏览器扩展</h3><p>从本机 Chrome 导入扩展，或选择本地安装包。可以启用扩展、固定到工具栏，并用支持新标签页的扩展作为起始页。</p></div>
-  <div class="feature-visual media-extensions"><a href="assets/features/extensions.jpg"><img loading="lazy" src="assets/features/extensions.jpg" width="487" height="480" alt="Chrome 扩展导入界面"></a></div>
-</article>
-<article class="feature-panel" id="capture" aria-labelledby="capture-title">
-  <div class="feature-copy"><h3 id="capture-title">截图与录制</h3><p>可以截取整页或指定区域，也可以选择总览窗口、已打开的席位窗口或后台页面进行录制。</p></div>
-  <div class="feature-visual media-capture"><a href="assets/features/recording.jpg?v=nagi-015"><img loading="lazy" src="assets/features/recording.jpg?v=nagi-015" width="305" height="293" alt="录制目标菜单"></a></div>
-</article>
-<article class="feature-panel" id="automation" aria-labelledby="automation-title">
-  <div class="feature-copy"><h3 id="automation-title">页面操作</h3><p>读取页面或框架内的控件，输入、点击、滚动。多个操作可以编成流程，每一步都能等待指定的页面变化。</p></div>
-  <div class="feature-visual media-automation"><div class="readout"><div><code>page_state_metrics</code></div><pre>{
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#faf6f0">
+  <title>Nagi 静航 — 让 AI 乖乖在后台冲浪的本地桌面浏览器</title>
+  <meta name="description" content="给 Codex 和 MCP Agent 准备的本机多席位 Chromium 浏览器：后台静默运行绝不抢焦点，遇到验证码一键原地接管同一个活页面，用完丝滑交还。">
+  <link rel="icon" href="assets/nagi.png">
+  <link rel="stylesheet" href="assets/site.css?v=0129">
+  <link rel="alternate" hreflang="en" href="https://yufeisun5.github.io/Nagi/index.html">
+  <link rel="alternate" hreflang="ja" href="https://yufeisun5.github.io/Nagi/ja.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://yufeisun5.github.io/Nagi/zh.html">
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+
+  <header class="site-header">
+    <nav class="wrap nav-pill" aria-label="主导航">
+      <a class="wordmark" href="./zh.html">
+        <img src="assets/nagi.png" width="28" height="28" alt="">
+        <span>Nagi</span>
+        <span class="wordmark-sub">静航</span>
+      </a>
+      <div class="nav-links">
+        <a href="#how">怎么玩</a>
+        <a href="#features">核心超能力</a>
+        <a href="#receipts">实测回执</a>
+        <a href="#connect">30 秒接入</a>
+      </div>
+      <div class="nav-right">
+        <div class="languages" role="group" aria-label="切换语言">
+          <a lang="zh-CN" hreflang="zh-CN" href="zh.html" aria-current="page">中文</a>
+          <a lang="en" hreflang="en" href="index.html">EN</a>
+          <a lang="ja" hreflang="ja" href="ja.html">日本語</a>
+        </div>
+        <button type="button" class="theme-btn" data-theme-toggle aria-label="切换深浅色主题" title="切换深浅色主题">🌙</button>
+        <a class="nav-gh" href="https://github.com/YufeiSun5/Nagi"><span>GitHub</span></a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero wrap">
+      <div class="hero-copy">
+        <p class="hero-eyebrow"><span class="hero-eyebrow-dot" aria-hidden="true"></span>为 Codex &amp; MCP 打造的本机桌面浏览器</p>
+        <h1>让 AI 后台静航，<br><em>随时接手原页。</em></h1>
+        <p class="hero-lead">告别疯狂抢鼠标的自动化窗口，也告别一碰验证码就躺平的无头黑盒。静航给每个 AI 任务分配独立隔离的后台 Chromium 席位，你随时可以只读围观，或一键原地接管同一个活页面，扫完码交还，草稿和滚动条纹丝不动。</p>
+
+        <div class="mascot-row">
+          <button type="button" class="mascot-btn" data-mascot-btn title="点我换一句小静航悄悄话"
+            data-quips='["<strong>小静航：</strong>我在后台帮你点完 3 个页面啦，绝不抢你鼠标～点我试试看！","<strong>小静航：</strong>遇到扫码或滑块？点一下「接管」原地就能帮我过，不刷新不丢草稿！","<strong>小静航：</strong>Token 省了 68%，72 次表格点击 0 误点，我可是认真干活的船长 ⛵"]'>
+            <img src="assets/nagi-mascot.svg" width="82" height="70" alt="小静航吉祥物">
+          </button>
+          <div class="mascot-bubble" data-mascot-bubble>
+            <strong>小静航：</strong>我在后台帮你点完 3 个页面啦，绝不抢你鼠标～点我试试看！
+          </div>
+        </div>
+
+        <div class="hero-actions">
+          <a class="btn-primary" href="https://github.com/YufeiSun5/Nagi/releases/download/v0.1.29/Nagi-Setup-0.1.29-x64.exe">
+            <span>下载 Windows 版</span>
+            <span>v0.1.29</span>
+          </a>
+          <a class="btn-secondary" href="https://github.com/YufeiSun5/Nagi/releases">macOS &amp; 全部发行版</a>
+        </div>
+
+        <div class="hero-meta">
+          <span class="meta-pill">Windows x64 · 自动更新</span>
+          <span class="meta-pill">macOS Apple Silicon</span>
+          <span class="meta-pill">127.0.0.1 本机安全隔离</span>
+        </div>
+      </div>
+
+      <figure class="hero-stage" id="activity">
+        <div class="stage-chrome">
+          <span class="traffic-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="stage-title">席位接管与交还 · 实机演示</span>
+          <span class="stage-badge">ZERO RELOAD</span>
+        </div>
+        <div class="film-stage">
+          <video controls playsinline muted preload="metadata" poster="assets/project-overview.jpg" aria-label="席位接管与交还实机录制">
+            <source src="assets/project-overview.webm" type="video/webm">
+          </video>
+        </div>
+      </figure>
+    </section>
+
+    <section class="section wrap" id="how" aria-labelledby="how-title">
+      <div class="section-head">
+        <span class="section-tag">HOW IT WORKS · 同页零刷新交接</span>
+        <h2 id="how-title">点一下试试，人机怎么在同一页接力？</h2>
+        <p>静航不会粗暴地重开新标签页——它把同一个活着的 Chromium 页面在后台与工作区之间平滑迁移。</p>
+      </div>
+
+      <div class="playground">
+        <div class="step-list" role="tablist" aria-label="同页交接流程">
+          <button type="button" class="step-btn" role="tab" aria-selected="true"
+            data-sim-step="sail"
+            data-status="🔥 AI 后台自动操作中"
+            data-draft="表单草稿：订单 #2048 · 数量 73（写入中…）"
+            data-badge="前台零打扰"
+            data-caption="AI 通过本机 MCP 驱动独立后台席位填表、翻页、查接口。你在写代码或聊天，鼠标焦点一丝不抖。">
+            <span class="step-num">01</span>
+            <span class="step-copy">
+              <strong>后台静航（不抢焦点）</strong>
+              <span>AI 在独立离屏席位默默跑流程，多账号会话彻底隔离。</span>
+            </span>
+          </button>
+          <button type="button" class="step-btn" role="tab" aria-selected="false"
+            data-sim-step="view"
+            data-status="👀 只读围观中"
+            data-draft="表单草稿：订单 #2048 · 数量 73 · 弹出扫码登录框"
+            data-badge="不打断 AI"
+            data-caption="想看看做到哪了？点「查看」直接在分栏右侧看实时画面，既透明又不会误触打断 AI。">
+            <span class="step-num">02</span>
+            <span class="step-copy">
+              <strong>随时只读围观</strong>
+              <span>单窗分栏左侧一览所有席位缩略图，点「查看」即时看现场。</span>
+            </span>
+          </button>
+          <button type="button" class="step-btn" role="tab" aria-selected="false"
+            data-sim-step="takeover"
+            data-status="🤝 协同操作 · 原地接管"
+            data-draft="表单草稿：订单 #2048 · 数量 73 · 已完成扫码 ✓"
+            data-badge="草稿与滚动条完好"
+            data-caption="遇到登录扫码或验证码？点「接管」，同一个活页面原地端到眼前，你和 AI 甚至能继续在同页协作！">
+            <span class="step-num">03</span>
+            <span class="step-copy">
+              <strong>一键原地接管</strong>
+              <span>零刷新迁移真实页面，未保存表单、弹窗、滚动位置全部保留。</span>
+            </span>
+          </button>
+          <button type="button" class="step-btn" role="tab" aria-selected="false"
+            data-sim-step="handback"
+            data-status="⛵ 已交还 · AI 继续收尾"
+            data-draft="已提交保存 · HTTP 200 回执已核实 ✓"
+            data-badge="证据回执验证"
+            data-caption="点一下「交还」，页面丝滑退回后台，AI 拿到你的操作结果继续提交并校验真实网络回执。">
+            <span class="step-num">04</span>
+            <span class="step-copy">
+              <strong>丝滑交还继续跑</strong>
+              <span>收起交互区，AI 接棒完成收尾并返回可验证的结果回执。</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="sim-stage" data-sim-stage data-state="sail">
+          <div class="sim-window">
+            <div class="sim-bar">
+              <span class="sim-url">https://app.internal/orders/2048</span>
+              <span class="sim-status" data-sim-status>🔥 AI 后台自动操作中</span>
+            </div>
+            <div class="sim-body">
+              <div class="sim-draft">
+                <span data-sim-draft>表单草稿：订单 #2048 · 数量 73（写入中…）</span>
+                <code data-sim-badge>前台零打扰</code>
+              </div>
+              <div class="code-card">
+                <div class="code-card-head">
+                  <span>WriteGate · Same-Page Lifecycle</span>
+                  <span>WebContentsView</span>
+                </div>
+                <pre>offscreen_host  ⇄  desktop_stage  (zero reload · same DOM &amp; cookies)</pre>
+              </div>
+            </div>
+          </div>
+          <p class="sim-caption" data-sim-caption>AI 通过本机 MCP 驱动独立后台席位填表、翻页、查接口。你在写代码或聊天，鼠标焦点一丝不抖。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section wrap" id="receipts" aria-labelledby="receipts-title">
+      <div class="section-head">
+        <span class="section-tag">RECEIPTS, NOT VIBES · 实测硬数据</span>
+        <h2 id="receipts-title">拒绝 AI 糊弄学，拿真实回执说话</h2>
+        <p>实机打包版跨 jsGrid / Tabulator 复杂表格 4 种策略 72 轮实测结果：</p>
+      </div>
+      <div class="receipts-grid">
+        <div class="receipt-card">
+          <span class="receipt-num">-68%</span>
+          <strong>Token 负载直降</strong>
+          <span>结构化页面索引 + 确定性流程，单轮从 2,593 降至 816 Tokens。</span>
+        </div>
+        <div class="receipt-card">
+          <span class="receipt-num">72 / 72</span>
+          <strong>零误点零回退</strong>
+          <span>支持表格行/围栏精确定位，0 次点错按钮、0 次退回视觉盲点。</span>
+        </div>
+        <div class="receipt-card">
+          <span class="receipt-num">5.6 ms</span>
+          <strong>浏览器内响应延迟</strong>
+          <span>隔离世界增量索引仅需 ~0.4 ms，动作与当轮 HTTP 回执直接绑定。</span>
+        </div>
+        <div class="receipt-card">
+          <span class="receipt-num">127.0.0.1</span>
+          <strong>本机回环零泄漏</strong>
+          <span>严格校验 Host / Origin 与随机 Bearer Token，账号凭据不出本机。</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section wrap" id="features" aria-labelledby="features-title">
+      <div class="section-head">
+        <span class="section-tag">SUPERPOWERS · 核心超能力</span>
+        <h2 id="features-title">不只是 AI 工具，也是一台顺手的桌面工作台</h2>
+        <p>从单窗分栏到 Chrome 扩展、从 4 模式 MP4 录屏到公网 P2P 直传 Toolset，一套打通。</p>
+      </div>
+
+      <div class="bento-grid">
+        <article class="bento-card bento-wide">
+          <div class="bento-copy">
+            <span class="bento-pill pill-coral">单窗分栏 · 多窗口随切</span>
+            <h3>实时查看 + 同页协同接管</h3>
+            <p>默认现代单窗分栏（左栏席位总览 + 右侧工作区），顶栏一键可切回多窗口模式。深色（Quiet Obsidian）与浅色（Warm Alabaster）自由切换，中 / 英 / 日三语全覆盖。</p>
+          </div>
+          <div class="bento-media">
+            <a href="assets/features/view.jpg?v=nagi-015"><img loading="lazy" src="assets/features/view.jpg?v=nagi-015" width="2513" height="1930" alt="静航实时查看与协同接管画面"></a>
+          </div>
+        </article>
+
+        <article class="bento-card">
+          <div class="bento-copy">
+            <span class="bento-pill pill-sky">独立隔离 · 子代理租约</span>
+            <h3>多席位并行，绝不串号</h3>
+            <p>每个席位拥有独立浏览器存储分区，支持持久资料与临时会话。主代理还可以通过 <code>issue_slot_lease</code> 给子代理下发单席位限时令牌，无缝热交接。</p>
+          </div>
+          <div class="bento-media">
+            <a href="assets/features/seats.jpg?v=nagi-015"><img loading="lazy" src="assets/features/seats.jpg?v=nagi-015" width="555" height="838" alt="多席位独立管理总览"></a>
+          </div>
+        </article>
+
+        <article class="bento-card">
+          <div class="bento-copy">
+            <span class="bento-pill pill-mint">MCP Tools · 三种免折腾分享</span>
+            <h3>Toolset 扩展 + 局域网 / 公网 P2P 直传</h3>
+            <p>按产品管理 <code>.nagi-pack</code> Toolset、支持热重载与工具别名备注。支持本地文件导出、局域网 4 位码快传，以及免服务器的<strong>公网 1 对 1 P2P 直连</strong>（小包一步口令秒传，大包 WebRTC 点对点直传）。</p>
+          </div>
+          <div class="bento-media">
+            <a href="assets/features/packs.jpg"><img loading="lazy" src="assets/features/packs.jpg" width="487" height="480" alt="MCP Tools 与 Toolset 管理界面"></a>
+          </div>
+        </article>
+
+        <article class="bento-card">
+          <div class="bento-copy">
+            <span class="bento-pill pill-amber">个人浏览 · 原生体验</span>
+            <h3>日常上网 &amp; 一键导入 Chrome 扩展</h3>
+            <p>内置个人浏览席位，支持多标签拖拽重排、固定/自适应视口缩放、下载管理，一键导入本机 Chrome 扩展或 <code>.crx</code> / <code>.zip</code> 并自定义新标签页。</p>
+          </div>
+          <div class="bento-media bento-media-multi">
+            <a href="assets/features/personal.jpg?v=nagi-015"><img loading="lazy" src="assets/features/personal.jpg?v=nagi-015" width="1280" height="90" alt="个人浏览多标签栏"></a>
+            <a href="assets/features/viewport.jpg?v=nagi-015"><img loading="lazy" src="assets/features/viewport.jpg?v=nagi-015" width="236" height="124" alt="视口与缩放浮窗"></a>
+            <a href="assets/features/downloads.jpg?v=nagi-015"><img loading="lazy" src="assets/features/downloads.jpg?v=nagi-015" width="356" height="114" alt="内置下载管理"></a>
+          </div>
+        </article>
+
+        <article class="bento-card">
+          <div class="bento-copy">
+            <span class="bento-pill pill-coral">MP4 录屏 · 一键截图</span>
+            <h3>4 模式高清录制 &amp; 媒体管理</h3>
+            <p>既可录制整个 Nagi 窗口、总览画面，也可单录独立席位或后台网页，直接输出 MP4；工具栏支持一键截图，在设置「截图与录制」中随时回放或定位文件。</p>
+          </div>
+          <div class="bento-media">
+            <a href="assets/features/recording.jpg?v=nagi-015"><img loading="lazy" src="assets/features/recording.jpg?v=nagi-015" width="305" height="293" alt="4 模式高清 MP4 录制菜单"></a>
+          </div>
+        </article>
+
+        <article class="bento-card bento-third">
+          <div class="bento-copy">
+            <span class="bento-pill pill-sky">结构化索引</span>
+            <h3>精准页面状态与流程</h3>
+            <p>按区域、行、角色精确定位元素，单次调用完成操作 + 多重终态验收。</p>
+          </div>
+          <div class="code-card">
+            <div class="code-card-head"><span>page_state_metrics</span><span>~1.3ms</span></div>
+            <pre>{
   "installation": "document_start",
   "index_regions": 6,
   "refreshes": 1
-}</pre></div></div>
-</article>
-<article class="feature-panel" id="diagnostics" aria-labelledby="diagnostics-title">
-  <div class="feature-copy"><h3 id="diagnostics-title">页面诊断</h3><p>按页面查看控制台事件、网络请求和响应，也可以读取并处理该会话中的 JavaScript 对话框。</p></div>
-  <div class="feature-visual media-diagnostics"><div class="readout"><div><code>read_diagnostics</code></div><pre>{
+}</pre>
+          </div>
+        </article>
+
+        <article class="bento-card bento-third">
+          <div class="bento-copy">
+            <span class="bento-pill pill-mint">全链路可观测</span>
+            <h3>网络 / 控制台 / 弹窗诊断</h3>
+            <p>同会话直接读取网络回执、控制台日志，并托管拦截网页 alert / confirm / prompt。</p>
+          </div>
+          <div class="code-card">
+            <div class="code-card-head"><span>read_diagnostics</span><span>HTTP 200</span></div>
+            <pre>{
   "kind": "response",
   "status": 200,
-  "url": "http://127.0.0.1:5808/Nagi/releases/v0.1.5"
-}</pre></div></div>
-</article>
-<article class="feature-panel" id="leases" aria-labelledby="leases-title">
-  <div class="feature-copy"><h3 id="leases-title">席位授权</h3><p>把一个席位交给指定代理，需要时可以移交给下一位或撤销授权，页面继续保留。</p></div>
-  <div class="feature-visual media-leases"><div class="readout"><div><code>list_slot_leases</code></div><pre>[
+  "url": "http://127.0.0.1:47136/api/save"
+}</pre>
+          </div>
+        </article>
+
+        <article class="bento-card bento-third">
+          <div class="bento-copy">
+            <span class="bento-pill pill-amber">云中转 &amp; 自动更新</span>
+            <h3>随时在线，静默升级</h3>
+            <p>支持 Docker Compose 部署云端 MCP 中转；Windows &amp; macOS 均支持应用内自动检查并校验 SHA-256 升级。</p>
+          </div>
+          <div class="code-card">
+            <div class="code-card-head"><span>list_slot_leases</span><span>v0.1.29</span></div>
+            <pre>[
   {
     "holder": "release-review",
     "generation": 1
   }
-]</pre></div></div>
-</article>
-<article class="feature-panel" id="packs" aria-labelledby="packs-title">
-  <div class="feature-copy"><h3 id="packs-title">能力包</h3><p>导入、导出 .nagi-pack，切换版本并重新加载工具。可以按平台设置各个工具的使用权限。 在同一局域网中可以分享选定的能力包。接收方会自动发现分享方，输入四位验证码后，点「接收并安装」即可在已装能力包列表中看到它。</p></div>
-  <div class="feature-visual media-packs"><a href="assets/features/packs.jpg"><img loading="lazy" src="assets/features/packs.jpg" width="487" height="480" alt="已安装的能力包与工具规则"></a></div>
-</article>
-<article class="feature-panel" id="workflows" aria-labelledby="workflows-title">
-  <div class="feature-copy"><h3 id="workflows-title">工作流与 WOS</h3><p>工作流模块支持热加载，也能从已保存的步骤继续。配置 WOS 4.5 环境后，可进行前端组态、后端方法编辑、模型部署和客户端验证。</p></div>
-  <div class="feature-visual media-workflows"><div class="readout"><div><code>workflow-plugins/</code></div><ul><li><code>experiment_timer.mjs</code></li><li><code>table_members.mjs</code></li><li><code>wos_frontend_editor.mjs</code></li><li><code>wos_backend_editor.mjs</code></li><li><code>wos_model_deployment.mjs</code></li><li><code>wos_private_blue_client.mjs</code></li></ul></div></div>
-</article>
-<article class="feature-panel" id="preferences" aria-labelledby="preferences-title">
-  <div class="feature-copy"><h3 id="preferences-title">工作区设置</h3><p>设置界面主题和个人浏览起始页，并在工作区概览中查看席位和账号数量。 在 Windows 上可以将总览最小化到系统托盘，也可以从顶部的更新图标查看发行说明并选择新版。</p></div>
-  <div class="feature-visual media-preferences"><a href="assets/features/preferences.jpg"><img loading="lazy" src="assets/features/preferences.jpg" width="487" height="480" alt="主题与起始页设置"></a></div>
-</article>
-<article class="feature-panel" id="mcp" aria-labelledby="mcp-title">
-  <div class="feature-copy"><h3 id="mcp-title">MCP 接入</h3><p>在设置中查看本机监听地址和连接状态，复制配置即可接入 Codex 或其他 MCP 客户端。</p></div>
-  <div class="feature-visual media-mcp"><a href="assets/features/mcp.jpg"><img loading="lazy" src="assets/features/mcp.jpg" width="487" height="330" alt="已隐去凭据的本机 MCP 接入配置"></a></div>
-</article>
-</div>
-<details class="tool-reference"><summary>工具索引</summary><div class="reference-grid">
-<div><h4>浏览器席位</h4><ul class="command-list"><li><code>list_slots</code></li><li><code>start_slot</code></li><li><code>stop_slot</code></li><li><code>recover_page</code></li></ul></div>
-<div><h4>浏览器扩展</h4><ul class="command-list"><li><code>list_chrome_extensions</code></li><li><code>install_browser_extension</code></li><li><code>update_browser_extension</code></li><li><code>remove_browser_extension</code></li><li><code>list_seat_browser_extensions</code></li></ul></div>
-<div><h4>截图与录制</h4><ul class="command-list"><li><code>screenshot</code></li><li><code>hit_test_page</code></li><li><code>start_recording</code></li><li><code>stop_recording</code></li><li><code>list_recordings</code></li></ul></div>
-<div><h4>页面操作</h4><ul class="command-list"><li><code>navigate_page</code></li><li><code>list_frames</code></li><li><code>inspect_page</code></li><li><code>query_page_state</code></li><li><code>act_on_page_state</code></li><li><code>observe_page_action</code></li><li><code>run_page_flow</code></li><li><code>page_state_metrics</code></li><li><code>click</code></li><li><code>click_point</code></li><li><code>click_and_observe</code></li><li><code>type_text</code></li><li><code>press_key</code></li><li><code>scroll_page</code></li><li><code>close_page</code></li></ul></div>
-<div><h4>页面诊断</h4><ul class="command-list"><li><code>observe_pages</code></li><li><code>read_diagnostics</code></li><li><code>read_request</code></li><li><code>read_response</code></li><li><code>read_dialog</code></li><li><code>resolve_dialog</code></li><li><code>harness_status</code></li><li><code>harness_inspect</code></li><li><code>harness_click</code></li></ul></div>
-<div><h4>席位授权</h4><ul class="command-list"><li><code>issue_slot_lease</code></li><li><code>handover_slot_lease</code></li><li><code>revoke_slot_lease</code></li><li><code>list_slot_leases</code></li></ul></div>
-<div><h4>能力包</h4><ul class="command-list"><li><code>list_capability_packs</code></li><li><code>reload_capability_packs</code></li></ul></div>
-<div><h4>工作流与 WOS</h4><ul class="command-list"><li><code>list_workflow_tools</code></li><li><code>list_nagi_workflow_plugins</code></li><li><code>run_nagi_operation</code></li><li><code>get_nagi_operation</code></li></ul></div>
-<div><h4>工作流与 WOS · WOS 4.5</h4><ul class="command-list"><li><code>inspect_wos_seat</code></li><li><code>wos_frontend_editor_inspect</code></li><li><code>wos_frontend_editor_stage</code></li><li><code>wos_published_call_capture</code></li><li><code>wos_blue_published_call_capture</code></li><li><code>wos_blue_client_open</code></li><li><code>wos_model_directory_capture</code></li><li><code>wos_backend_editor_persist</code></li><li><code>wos_backend_editor_state</code></li><li><code>wos_business_define_method</code></li><li><code>wos_workorder_runtime</code></li><li><code>wos_backend_debug</code></li><li><code>wos_backend_compile</code></li><li><code>wos_calculation_submit</code></li><li><code>wos_page_assemble</code></li><li><code>wos_table_experiment</code></li><li><code>wos_page_create</code></li><li><code>wos_layout</code></li><li><code>wos_calculation_property_roundtrip</code></li><li><code>wos_worker_save</code></li><li><code>wos_page_state</code></li><li><code>wos_start_leased_slot</code></li><li><code>wos_login</code></li><li><code>wos_observe_login</code></li><li><code>wos_verify_identity</code></li><li><code>wos_guide_desktop</code></li><li><code>wos_navigate_modeling_group</code></li><li><code>wos_project_directory_identity</code></li><li><code>wos_client_screen_selection</code></li><li><code>wos_client_screen_confirm</code></li><li><code>wos_blue_client_runtime</code></li><li><code>wos_inspect_security_pool</code></li><li><code>wos_sign_in_security_role</code></li><li><code>wos_inspect_editor</code></li><li><code>wos_probe_editor_undo</code></li><li><code>wos_open_object</code></li><li><code>wos_read_monaco</code></li><li><code>wos_replace_monaco</code></li><li><code>wos_save_verify</code></li></ul></div>
-<div><h4>工作区设置</h4><ul class="command-list"><li><code>get_nagi_settings</code></li><li><code>set_nagi_preferences</code></li></ul></div>
-</div></details>
-</section>
-<section class="connect wrap" id="connect"><div><h2>把静航接入 Codex</h2><p>安装静航，打开「设置 → MCP 接入」，将连接配置复制到本机 Codex 的 config.toml。浏览器与客户端通过本机回环地址通信。</p></div><a class="guide" href="https://github.com/YufeiSun5/Nagi#connecting-codex--mcp-clients">阅读接入指南</a></section></main>
-<footer class="wrap"><span>Nagi <b>静航</b></span><a href="https://github.com/YufeiSun5/Nagi">GitHub · 源代码</a></footer><script defer src="assets/playback.js"></script></body></html>
+]</pre>
+          </div>
+        </article>
+      </div>
+
+      <details class="tool-reference">
+        <summary>展开完整 MCP Tools 索引</summary>
+        <div class="reference-grid">
+          <div><h4>浏览器席位</h4><ul class="command-list"><li><code>list_slots</code></li><li><code>start_slot</code></li><li><code>stop_slot</code></li><li><code>recover_page</code></li></ul></div>
+          <div><h4>页面操作</h4><ul class="command-list"><li><code>navigate_page</code></li><li><code>list_frames</code></li><li><code>inspect_page</code></li><li><code>query_page_state</code></li><li><code>act_on_page_state</code></li><li><code>observe_page_action</code></li><li><code>run_page_flow</code></li><li><code>page_state_metrics</code></li><li><code>click_and_observe</code></li><li><code>type_text</code></li><li><code>scroll_page</code></li><li><code>close_page</code></li></ul></div>
+          <div><h4>观测与诊断</h4><ul class="command-list"><li><code>observe_pages</code></li><li><code>read_diagnostics</code></li><li><code>read_request</code></li><li><code>read_response</code></li><li><code>read_dialog</code></li><li><code>resolve_dialog</code></li></ul></div>
+          <div><h4>截图与录制</h4><ul class="command-list"><li><code>screenshot</code></li><li><code>hit_test_page</code></li><li><code>start_recording</code></li><li><code>stop_recording</code></li><li><code>list_recordings</code></li></ul></div>
+          <div><h4>席位租约</h4><ul class="command-list"><li><code>issue_slot_lease</code></li><li><code>handover_slot_lease</code></li><li><code>revoke_slot_lease</code></li><li><code>list_slot_leases</code></li></ul></div>
+          <div><h4>Toolset 与扩展</h4><ul class="command-list"><li><code>list_capability_packs</code></li><li><code>reload_capability_packs</code></li><li><code>list_chrome_extensions</code></li><li><code>install_browser_extension</code></li><li><code>get_nagi_settings</code></li><li><code>set_nagi_preferences</code></li></ul></div>
+        </div>
+      </details>
+    </section>
+
+    <section class="section wrap" id="connect" aria-labelledby="connect-title">
+      <div class="connect-card">
+        <div>
+          <span class="section-tag">30 SECONDS SETUP · 30 秒接入</span>
+          <h2 id="connect-title">把静航接进你的 Codex / AI 客户端</h2>
+          <ol class="connect-steps">
+            <li><b>1</b>安装并打开 Nagi 静航</li>
+            <li><b>2</b>点击右上角「设置 → MCP 本机接入」复制带令牌的配置</li>
+            <li><b>3</b>粘贴到 Codex 或任意支持 Streamable HTTP 的 MCP 客户端即可开船！</li>
+          </ol>
+          <div class="hero-actions">
+            <a class="btn-primary" href="https://github.com/YufeiSun5/Nagi#-%E4%B8%89%E6%AD%A5%E5%BC%80%E8%88%B9quick-start">阅读完整指南</a>
+          </div>
+        </div>
+
+        <div class="snippet-box" data-snippet-box>
+          <div class="snippet-bar">
+            <div class="snippet-tabs" role="tablist" aria-label="配置格式">
+              <button type="button" class="snippet-tab" role="tab" aria-selected="true" data-snippet-format="toml">TOML (Codex)</button>
+              <button type="button" class="snippet-tab" role="tab" aria-selected="false" data-snippet-format="json">JSON (MCP)</button>
+            </div>
+            <button type="button" class="snippet-copy" data-snippet-copy data-copied="已复制 ✓">复制示例</button>
+          </div>
+          <pre class="snippet-pre"><code data-snippet-code></code></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap site-footer">
+    <div class="footer-brand">
+      <img src="assets/nagi-mascot.svg" width="34" height="29" alt="">
+      <span><strong>Nagi 静航</strong> · 愿每个 AI 任务都风平浪静、零误点靠岸 ⛵</span>
+    </div>
+    <div class="footer-links">
+      <a href="https://github.com/YufeiSun5/Nagi">GitHub 源码</a>
+      <a href="https://github.com/YufeiSun5/Nagi/releases">发行版下载</a>
+      <a href="index.html">English</a>
+      <a href="ja.html">日本語</a>
+    </div>
+  </footer>
+
+  <script defer src="assets/playback.js?v=0129"></script>
+</body>
+</html>

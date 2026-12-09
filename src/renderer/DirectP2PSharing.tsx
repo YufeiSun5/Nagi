@@ -433,6 +433,72 @@ export function useDirectP2P() {
   }
 }
 
+async function pasteText(): Promise<string> {
+  try {
+    return (await navigator.clipboard.readText()).trim()
+  } catch {
+    return ''
+  }
+}
+
+function P2PGlobeIcon() {
+  return <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" />
+    <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+}
+
+function P2PCopyIcon({ copied }: { copied: boolean }) {
+  return <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {copied
+      ? <path d="m5 12 4.5 4.5L19 7" />
+      : <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3" /></>}
+  </svg>
+}
+
+function P2PTokenPill({ token, label, copiedLabel, onCopied }: {
+  token: string
+  label: string
+  copiedLabel: string
+  onCopied?(): void
+}) {
+  const [copied, setCopied] = useState(false)
+  const handleCopy = () => {
+    void copyText(token).then((ok) => {
+      if (ok) {
+        setCopied(true)
+        onCopied?.()
+        setTimeout(() => setCopied(false), 1800)
+      }
+    })
+  }
+  return <div className="p2p-token-pill" data-copied={copied || undefined}>
+    <button type="button" className="p2p-token-preview" title={label} onClick={handleCopy}>
+      <svg className="p2p-token-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+      </svg>
+      <code className="p2p-code-line">{token.slice(0, 64)}…</code>
+    </button>
+    <button type="button" className={copied ? 'p2p-copy-btn copied' : 'p2p-copy-btn'} onClick={handleCopy}>
+      <P2PCopyIcon copied={copied} />
+      <span>{copied ? copiedLabel : label}</span>
+    </button>
+  </div>
+}
+
+function P2PProgressCard({ progress, status }: { progress: number; status?: string }) {
+  return <div className="p2p-progress-card">
+    <div className="p2p-progress-head">
+      <span className="p2p-progress-label">{status}</span>
+      <span className="p2p-progress-pct">{progress}%</span>
+    </div>
+    <div className="p2p-progress-track" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
+      <div className="p2p-progress-fill" style={{ width: `${progress}%` }} />
+    </div>
+  </div>
+}
+
 export function P2PReceivePanel({ p2p, onInstalled, onReview }: {
   p2p: DirectP2PController
   onInstalled(): void
@@ -440,19 +506,25 @@ export function P2PReceivePanel({ p2p, onInstalled, onReview }: {
 }) {
   const { t } = useI18n()
   const [input, setInput] = useState('')
-  const [copied, setCopied] = useState(false)
 
   if (!p2p.isReceiving) return null
-  const detected = detectP2PTokenKind(input)
+  const trimmed = input.trim()
+  const detected = trimmed ? detectP2PTokenKind(trimmed) : null
+  const inputLocked = p2p.busy || Boolean(p2p.answerToken)
 
   return <div className="lan-receive-panel p2p-panel pref-group" role="region" aria-label={t.p2pReceiveTitle}>
-    <div className="lan-receive-head">
-      <div className="lan-receive-title-group">
-        <div className="lan-receive-title-line">
-          <span className="p2p-dot" aria-hidden="true" />
-          <strong>{t.p2pReceiveTitle}</strong>
+    <div className="p2p-head">
+      <div className="p2p-head-lead">
+        <span className="p2p-icon-badge" aria-hidden="true"><P2PGlobeIcon /></span>
+        <div className="lan-receive-title-group">
+          <div className="lan-receive-title-line">
+            <strong>{t.p2pReceiveTitle}</strong>
+            <span className="p2p-live-pill">
+              <span className="p2p-dot" aria-hidden="true" />P2P
+            </span>
+          </div>
+          <span className="lan-receive-sub">{t.p2pOffDesc}</span>
         </div>
-        <span className="lan-receive-sub">{t.p2pOffDesc}</span>
       </div>
       <button type="button" className="text-btn" disabled={p2p.busy} onClick={() => { setInput(''); p2p.closeAll() }}>
         {t.p2pStopClose}
@@ -460,43 +532,48 @@ export function P2PReceivePanel({ p2p, onInstalled, onReview }: {
     </div>
 
     <div className="p2p-body">
-      <textarea
-        className="p2p-textarea"
-        rows={3}
-        placeholder={t.p2pReceivePlaceholder}
-        value={input}
-        disabled={p2p.busy || Boolean(p2p.answerToken)}
-        onChange={(e) => setInput(e.target.value)}
-      />
+      <div className="p2p-input-shell" data-locked={inputLocked || undefined} data-detected={detected ?? undefined}>
+        <div className="p2p-input-bar">
+          {detected === 'inline' ? <span className="p2p-detect-badge" data-kind="inline">{t.p2pDetectedInline}</span>
+            : detected === 'offer' ? <span className="p2p-detect-badge" data-kind="offer">{t.p2pDetectedOffer}</span>
+            : trimmed ? <span className="p2p-detect-badge" data-kind="invalid">{t.p2pDetectedUnknown}</span>
+            : <span className="p2p-input-caption">{t.p2pStep1Receive}</span>}
+          {!inputLocked && <div className="p2p-input-tools">
+            {trimmed ? <button type="button" className="p2p-micro-btn" onClick={() => setInput('')}>{t.p2pClear}</button>
+              : <button type="button" className="p2p-micro-btn" onClick={() => { void pasteText().then(val => { if (val) setInput(val) }) }}>{t.p2pPaste}</button>}
+          </div>}
+        </div>
+        <textarea
+          className="p2p-textarea"
+          rows={3}
+          placeholder={t.p2pReceivePlaceholder}
+          value={input}
+          disabled={inputLocked}
+          onChange={(e) => setInput(e.target.value)}
+        />
+      </div>
+
       {!p2p.answerToken && <div className="p2p-actions">
         <button
           type="button"
-          className="primary compact-primary"
-          disabled={p2p.busy || !input.trim()}
+          className="primary compact-primary p2p-cta-btn"
+          disabled={p2p.busy || !trimmed}
           onClick={() => void p2p.handleReceiveInput(input, onInstalled, onReview)}
         >
-          {detected === 'offer' ? t.p2pCreateAnswer : t.p2pVerifyInstall}
+          <span>{detected === 'offer' ? t.p2pCreateAnswer : t.p2pVerifyInstall}</span>
         </button>
       </div>}
 
-      {p2p.answerToken && <div className="p2p-token-card">
-        <p className="p2p-hint">{t.p2pAnswerReadyHint}</p>
-        <code className="p2p-code-preview">{p2p.answerToken.slice(0, 88)}…</code>
-        <div className="p2p-actions">
-          <button type="button" className="primary compact-primary" onClick={() => {
-            void copyText(p2p.answerToken).then((ok) => {
-              if (ok) { setCopied(true); setTimeout(() => setCopied(false), 1800) }
-            })
-          }}>
-            {copied ? t.p2pCopied : t.p2pCopyAnswer}
-          </button>
+      {p2p.answerToken && <div className="p2p-step-box">
+        <div className="p2p-step-row">
+          <span className="p2p-step-num" data-active="true">2</span>
+          <p className="p2p-step-title">{t.p2pStep2Reply}</p>
         </div>
+        <P2PTokenPill token={p2p.answerToken} label={t.p2pCopyAnswer} copiedLabel={t.p2pCopied} />
       </div>}
 
-      {p2p.progress !== null && <div className="p2p-progress-track" role="progressbar" aria-valuenow={p2p.progress} aria-valuemin={0} aria-valuemax={100}>
-        <div className="p2p-progress-fill" style={{ width: `${p2p.progress}%` }} />
-      </div>}
-      {p2p.status && <p className="lan-notice-msg" role="status">{p2p.status}</p>}
+      {p2p.progress !== null && <P2PProgressCard progress={p2p.progress} status={p2p.status} />}
+      {p2p.progress === null && p2p.status && <p className="lan-notice-msg p2p-status-inline" role="status">{p2p.status}</p>}
       {p2p.error && <p className="drawer-issue lan-status-msg" role="alert">{p2p.error}</p>}
     </div>
   </div>
@@ -505,7 +582,12 @@ export function P2PReceivePanel({ p2p, onInstalled, onReview }: {
 export function P2PSharePanel({ p2p }: { p2p: DirectP2PController }) {
   const { t } = useI18n()
   const [answerInput, setAnswerInput] = useState('')
-  const [copied, setCopied] = useState(false)
+  const [offerCopied, setOfferCopied] = useState(false)
+
+  useEffect(() => {
+    setOfferCopied(false)
+    setAnswerInput('')
+  }, [p2p.offerToken, p2p.mode])
 
   if (!p2p.isSending && !p2p.status && !p2p.error) return null
   if (!p2p.isSending) {
@@ -516,14 +598,19 @@ export function P2PSharePanel({ p2p }: { p2p: DirectP2PController }) {
   }
 
   const canInline = Boolean(p2p.bundle && p2p.bundle.data.byteLength <= INLINE_SHARE_MAX_BYTES)
+  const trimmedAnswer = answerInput.trim()
+  const answerKind = trimmedAnswer ? detectP2PTokenKind(trimmedAnswer) : null
 
-  return <div className="lan-code p2p-share-card">
-    <div className="lan-code-top">
-      <div className="lan-code-meta">
+  return <div className="p2p-share-card">
+    <div className="p2p-share-head">
+      <div className="p2p-share-meta">
         <span className="status-dot pack-transfer-badge" data-state="sharing">
           {p2p.mode === 'sending-inline' ? t.p2pInlineBadge : t.p2pWebRtcBadge}
         </span>
-        {p2p.bundle && <span className="lan-code-pack">{p2p.bundle.name} · {Math.max(1, Math.round(p2p.bundle.bytes / 1024))} KB</span>}
+        {p2p.bundle && <span className="p2p-bundle-chip">
+          <strong>{p2p.bundle.name}</strong>
+          <span>{Math.max(1, Math.round(p2p.bundle.bytes / 1024))} KB</span>
+        </span>}
       </div>
       <div className="lan-code-actions">
         {p2p.mode === 'sending-inline' && <button type="button" className="text-btn" disabled={p2p.busy} onClick={() => void p2p.switchToWebRtc()}>
@@ -538,53 +625,61 @@ export function P2PSharePanel({ p2p }: { p2p: DirectP2PController }) {
       </div>
     </div>
 
-    {p2p.mode === 'sending-inline' && p2p.inlineToken && <div className="p2p-token-card">
+    {p2p.mode === 'sending-inline' && p2p.inlineToken && <div className="p2p-inline-box">
       <p className="p2p-hint">{t.p2pInlineHint}</p>
-      <code className="p2p-code-preview">{p2p.inlineToken.slice(0, 88)}…</code>
-      <div className="p2p-actions">
-        <button type="button" className="primary compact-primary" onClick={() => {
-          void copyText(p2p.inlineToken).then((ok) => {
-            if (ok) { setCopied(true); setTimeout(() => setCopied(false), 1800) }
-          })
-        }}>
-          {copied ? t.p2pCopied : t.p2pCopyShareCode}
-        </button>
-      </div>
+      <P2PTokenPill token={p2p.inlineToken} label={t.p2pCopyShareCode} copiedLabel={t.p2pCopied} />
     </div>}
 
-    {p2p.mode === 'sending-webrtc' && <div className="p2p-token-card">
-      {p2p.offerToken && <>
-        <p className="p2p-hint">{t.p2pStepOfferHint}</p>
-        <code className="p2p-code-preview">{p2p.offerToken.slice(0, 88)}…</code>
-        <div className="p2p-actions">
-          <button type="button" className="primary compact-primary" onClick={() => {
-            void copyText(p2p.offerToken).then((ok) => {
-              if (ok) { setCopied(true); setTimeout(() => setCopied(false), 1800) }
-            })
-          }}>
-            {copied ? t.p2pCopied : t.p2pCopyOffer}
-          </button>
+    {p2p.mode === 'sending-webrtc' && <div className="p2p-stepper">
+      {p2p.offerToken ? <>
+        <div className="p2p-step-box">
+          <div className="p2p-step-row">
+            <span className="p2p-step-num" data-done={offerCopied || undefined} data-active={!offerCopied || undefined}>
+              {offerCopied ? '✓' : '1'}
+            </span>
+            <p className="p2p-step-title">{t.p2pStep1Send}</p>
+          </div>
+          <P2PTokenPill token={p2p.offerToken} label={t.p2pCopyOffer} copiedLabel={t.p2pCopied} onCopied={() => setOfferCopied(true)} />
         </div>
-        <textarea
-          className="p2p-textarea"
-          rows={2}
-          placeholder={t.p2pAnswerPlaceholder}
-          value={answerInput}
-          disabled={p2p.busy}
-          onChange={(e) => setAnswerInput(e.target.value)}
-        />
-        <div className="p2p-actions">
-          <button type="button" className="primary compact-primary" disabled={p2p.busy || !answerInput.trim()} onClick={() => void p2p.applyAnswer(answerInput)}>
-            {t.p2pConnectSend}
-          </button>
+
+        <div className="p2p-step-box">
+          <div className="p2p-step-row">
+            <span className="p2p-step-num" data-active={offerCopied || undefined}>2</span>
+            <p className="p2p-step-title">{t.p2pStep2Answer}</p>
+          </div>
+          <div className="p2p-input-shell" data-detected={answerKind === 'answer' ? 'answer' : undefined}>
+            <div className="p2p-input-bar">
+              {answerKind === 'answer' ? <span className="p2p-detect-badge" data-kind="inline">{t.p2pDetectedAnswer}</span>
+                : trimmedAnswer ? <span className="p2p-detect-badge" data-kind="invalid">{t.p2pDetectedUnknown}</span>
+                : <span className="p2p-input-caption">nagi-p2p-answer-v1:…</span>}
+              {!p2p.busy && <div className="p2p-input-tools">
+                {trimmedAnswer ? <button type="button" className="p2p-micro-btn" onClick={() => setAnswerInput('')}>{t.p2pClear}</button>
+                  : <button type="button" className="p2p-micro-btn" onClick={() => { void pasteText().then(val => { if (val) setAnswerInput(val) }) }}>{t.p2pPaste}</button>}
+              </div>}
+            </div>
+            <textarea
+              className="p2p-textarea p2p-textarea-compact"
+              rows={2}
+              placeholder={t.p2pAnswerPlaceholder}
+              value={answerInput}
+              disabled={p2p.busy}
+              onChange={(e) => setAnswerInput(e.target.value)}
+            />
+          </div>
+          <div className="p2p-actions">
+            <button type="button" className="primary compact-primary p2p-cta-btn" disabled={p2p.busy || !trimmedAnswer} onClick={() => void p2p.applyAnswer(answerInput)}>
+              {t.p2pConnectSend}
+            </button>
+          </div>
         </div>
-      </>}
-      {p2p.progress !== null && <div className="p2p-progress-track" role="progressbar" aria-valuenow={p2p.progress} aria-valuemin={0} aria-valuemax={100}>
-        <div className="p2p-progress-fill" style={{ width: `${p2p.progress}%` }} />
+      </> : <div className="lan-scanning" role="status">
+        <span className="p2p-dot" aria-hidden="true" />
+        <p>{p2p.status || t.p2pStatusGathering}</p>
       </div>}
+      {p2p.progress !== null && <P2PProgressCard progress={p2p.progress} status={p2p.status} />}
     </div>}
 
-    {p2p.status && <p className="lan-notice-msg" role="status">{p2p.status}</p>}
+    {p2p.progress === null && p2p.status && p2p.offerToken && <p className="lan-notice-msg p2p-status-inline" role="status">{p2p.status}</p>}
     {p2p.error && <p className="drawer-issue lan-status-msg" role="alert">{p2p.error}</p>}
   </div>
 }

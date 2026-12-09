@@ -1,96 +1,375 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#10191a">
-<title>Nagi — A local browser for AI agents</title><meta name="description" content="Give Codex a local Chromium workspace. Follow a live tab or take it over to work on the same page together."><link rel="icon" href="assets/nagi.png"><link rel="stylesheet" href="assets/site.css?v=project-015">
-<link rel="alternate" hreflang="en" href="https://yufeisun5.github.io/Nagi/index.html">
-<link rel="alternate" hreflang="ja" href="https://yufeisun5.github.io/Nagi/ja.html">
-<link rel="alternate" hreflang="zh-CN" href="https://yufeisun5.github.io/Nagi/zh.html">
-</head><body><a class="skip" href="#main">Skip to content</a>
-<header><nav class="wrap"><a class="wordmark" href="./index.html"><img src="assets/nagi.png" width="35" height="35" alt="">Nagi</a>
-<div class="sections"><a href="#features">Features</a><a href="#connect">Setup</a></div>
-<div class="languages" role="group" aria-label="Language"><a lang="en" hreflang="en" href="index.html" aria-current="page">EN</a><a lang="ja" hreflang="ja" href="ja.html" >日本語</a><a lang="zh-CN" hreflang="zh-CN" href="zh.html" >中文</a></div></nav></header>
-<main id="main"><section class="hero wrap"><div class="intro"><p class="eyebrow"><i></i>Desktop browser for Codex</p><h1>Browse in the<br><em>background.</em></h1><p class="description">Give Codex a local Chromium workspace. Follow a live tab or take it over to work on the same page together.</p>
-<div class="actions"><a class="download" href="https://github.com/YufeiSun5/Nagi/releases/download/v0.1.9/Nagi-Setup-0.1.9-x64.exe"><span aria-hidden="true" class="win"></span>Download for Windows</a><a class="notes" href="https://github.com/YufeiSun5/Nagi/releases/tag/v0.1.9">Release notes</a></div><p class="meta">v0.1.9 <span> / </span>Windows x64 · Unsigned installer</p></div>
-<figure class="product film" id="activity"><div class="film-heading"><span>Seat takeover and handback</span><small>Recorded in Nagi 0.1.5</small></div><div class="film-stage"><video controls playsinline muted preload="metadata" poster="assets/project-overview.jpg" aria-label="Seat takeover and handback"><source src="assets/project-overview.webm" type="video/webm"></video></div></figure></section>
-<section class="gallery wrap" id="features" aria-labelledby="features-title">
-<h2 id="features-title">Features</h2>
-<div class="feature-stream">
-<article class="feature-panel" id="handover" aria-labelledby="handover-title">
-  <div class="feature-copy"><h3 id="handover-title">Live view and shared control</h3><p>View opens a read-only window. Take over to type or click on the same page alongside Codex while other seats work in the background. Hand the tab back with its draft and scroll position intact.</p>
-  </div>
-  <div class="feature-visual media-handover"><a href="assets/features/view.jpg?v=nagi-015"><img loading="lazy" src="assets/features/view.jpg?v=nagi-015" width="2513" height="1930" alt="Live tab in read-only mode"></a></div>
-</article>
-<article class="feature-panel" id="seats" aria-labelledby="seats-title">
-  <div class="feature-copy"><h3 id="seats-title">Browser seats</h3><p>Each seat has its own browser storage. Reopen a saved profile for the next task or start a temporary session. The overview shows the page and status of each seat.</p></div>
-  <div class="feature-visual media-seats"><a href="assets/features/seats.jpg?v=nagi-015"><img loading="lazy" src="assets/features/seats.jpg?v=nagi-015" width="555" height="838" alt="Two seats in the desktop overview"></a></div>
-</article>
-<article class="feature-panel" id="personal" aria-labelledby="personal-title">
-  <div class="feature-copy"><h3 id="personal-title">Personal browsing</h3><p>Open your own tabs, switch between fixed and adaptive viewports, adjust zoom and open completed downloads from the toolbar.</p></div>
-  <div class="feature-visual media-personal"><a href="assets/features/personal.jpg?v=nagi-015"><img loading="lazy" src="assets/features/personal.jpg?v=nagi-015" width="1280" height="90" alt="Personal window with two tabs"></a>
-<a href="assets/features/viewport.jpg?v=nagi-015"><img loading="lazy" src="assets/features/viewport.jpg?v=nagi-015" width="236" height="124" alt="Viewport and zoom menu"></a>
-<a href="assets/features/downloads.jpg?v=nagi-015"><img loading="lazy" src="assets/features/downloads.jpg?v=nagi-015" width="356" height="114" alt="Download progress for nagi.png"></a></div>
-</article>
-<article class="feature-panel" id="extensions" aria-labelledby="extensions-title">
-  <div class="feature-copy"><h3 id="extensions-title">Extensions</h3><p>Import an installed Chrome extension or choose a local package. Enable it for personal browsing, pin it to the toolbar or set it as the new tab page.</p></div>
-  <div class="feature-visual media-extensions"><a href="assets/features/extensions.jpg"><img loading="lazy" src="assets/features/extensions.jpg" width="487" height="480" alt="Chrome extension import settings"></a></div>
-</article>
-<article class="feature-panel" id="capture" aria-labelledby="capture-title">
-  <div class="feature-copy"><h3 id="capture-title">Screenshots & recording</h3><p>Capture a page or a selected region. For video, choose the overview, an open seat window or a background page.</p></div>
-  <div class="feature-visual media-capture"><a href="assets/features/recording.jpg?v=nagi-015"><img loading="lazy" src="assets/features/recording.jpg?v=nagi-015" width="305" height="293" alt="Recording target menu"></a></div>
-</article>
-<article class="feature-panel" id="automation" aria-labelledby="automation-title">
-  <div class="feature-copy"><h3 id="automation-title">Page actions</h3><p>Read controls in a page or frame, enter text, click and scroll. A flow can wait for a visible change after each action.</p></div>
-  <div class="feature-visual media-automation"><div class="readout"><div><code>page_state_metrics</code></div><pre>{
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#faf6f0">
+  <title>Nagi — The cozy local browser for AI agents</title>
+  <meta name="description" content="A local multi-seat Chromium workspace for Codex & MCP agents. Quiet background sailing with zero focus steals, and instant zero-reload human takeover on the exact live page.">
+  <link rel="icon" href="assets/nagi.png">
+  <link rel="stylesheet" href="assets/site.css?v=0129">
+  <link rel="alternate" hreflang="en" href="https://yufeisun5.github.io/Nagi/index.html">
+  <link rel="alternate" hreflang="ja" href="https://yufeisun5.github.io/Nagi/ja.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://yufeisun5.github.io/Nagi/zh.html">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <nav class="wrap nav-pill" aria-label="Primary navigation">
+      <a class="wordmark" href="./index.html">
+        <img src="assets/nagi.png" width="28" height="28" alt="">
+        <span>Nagi</span>
+        <span class="wordmark-sub">静航</span>
+      </a>
+      <div class="nav-links">
+        <a href="#how">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#receipts">Benchmarks</a>
+        <a href="#connect">Quick setup</a>
+      </div>
+      <div class="nav-right">
+        <div class="languages" role="group" aria-label="Language">
+          <a lang="zh-CN" hreflang="zh-CN" href="zh.html">中文</a>
+          <a lang="en" hreflang="en" href="index.html" aria-current="page">EN</a>
+          <a lang="ja" hreflang="ja" href="ja.html">日本語</a>
+        </div>
+        <button type="button" class="theme-btn" data-theme-toggle aria-label="Toggle light and dark theme" title="Toggle theme">🌙</button>
+        <a class="nav-gh" href="https://github.com/YufeiSun5/Nagi"><span>GitHub</span></a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero wrap">
+      <div class="hero-copy">
+        <p class="hero-eyebrow"><span class="hero-eyebrow-dot" aria-hidden="true"></span>Local Chromium workspace for Codex &amp; MCP</p>
+        <h1>Let AI sail quietly,<br><em>hop in anytime.</em></h1>
+        <p class="hero-lead">No more browser windows hijacking your mouse. No more blind headless scripts face-planting on a QR code or CAPTCHA. Nagi gives every AI agent its own isolated background Chromium seat — peek live anytime, or take over the exact live page with zero reload.</p>
+
+        <div class="mascot-row">
+          <button type="button" class="mascot-btn" data-mascot-btn title="Boop Nagi for another quip!"
+            data-quips='["<strong>Nagi:</strong> I quietly clicked through 3 dashboards in the backseat — never touched your cursor once! (boop me again~)","<strong>Nagi:</strong> Hit a QR login or CAPTCHA? Click Takeover to hop straight into the same live tab with zero reload!","<strong>Nagi:</strong> 68% fewer tokens, 72/72 zero-misclick runs. Receipts, not vibes ⛵"]'>
+            <img src="assets/nagi-mascot.svg" width="82" height="70" alt="Cute Nagi navigator mascot">
+          </button>
+          <div class="mascot-bubble" data-mascot-bubble>
+            <strong>Nagi:</strong> I quietly clicked through 3 dashboards in the backseat — never touched your cursor once! (boop me again~)
+          </div>
+        </div>
+
+        <div class="hero-actions">
+          <a class="btn-primary" href="https://github.com/YufeiSun5/Nagi/releases/download/v0.1.29/Nagi-Setup-0.1.29-x64.exe">
+            <span>Download for Windows</span>
+            <span>v0.1.29</span>
+          </a>
+          <a class="btn-secondary" href="https://github.com/YufeiSun5/Nagi/releases">macOS &amp; All Releases</a>
+        </div>
+
+        <div class="hero-meta">
+          <span class="meta-pill">Windows x64 · Auto-update</span>
+          <span class="meta-pill">macOS Apple Silicon</span>
+          <span class="meta-pill">127.0.0.1 Loopback Only</span>
+        </div>
+      </div>
+
+      <figure class="hero-stage" id="activity">
+        <div class="stage-chrome">
+          <span class="traffic-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="stage-title">Seat Takeover &amp; Handback · Live Recording</span>
+          <span class="stage-badge">ZERO RELOAD</span>
+        </div>
+        <div class="film-stage">
+          <video controls playsinline muted preload="metadata" poster="assets/project-overview.jpg" aria-label="Seat takeover and handback recording">
+            <source src="assets/project-overview.webm" type="video/webm">
+          </video>
+        </div>
+      </figure>
+    </section>
+
+    <section class="section wrap" id="how" aria-labelledby="how-title">
+      <div class="section-head">
+        <span class="section-tag">HOW IT WORKS · SAME-PAGE HANDOVER</span>
+        <h2 id="how-title">Click through a real human–AI relay</h2>
+        <p>Nagi never tears down or reloads your tab — it reparents the exact live <code>WebContentsView</code> between background and desktop under a per-seat write lock.</p>
+      </div>
+
+      <div class="playground">
+        <div class="step-list" role="tablist" aria-label="Same-page handover stages">
+          <button type="button" class="step-btn" role="tab" aria-selected="true"
+            data-sim-step="sail"
+            data-status="🔥 AI sailing in background"
+            data-draft="Draft: Order #2048 · Qty 73 (editing…)"
+            data-badge="0 focus steals"
+            data-caption="Your agent drives an isolated off-screen Chromium seat over local MCP while your foreground apps stay completely undisturbed.">
+            <span class="step-num">01</span>
+            <span class="step-copy">
+              <strong>Quiet background sailing</strong>
+              <span>Dedicated off-screen Chromium partitions keep accounts cleanly separated.</span>
+            </span>
+          </button>
+          <button type="button" class="step-btn" role="tab" aria-selected="false"
+            data-sim-step="view"
+            data-status="👀 Read-only live view"
+            data-draft="Draft: Order #2048 · Qty 73 · QR modal appeared"
+            data-badge="Non-blocking"
+            data-caption="Curious what the agent is doing? Click View to watch live frames inside the split workspace without interrupting automation.">
+            <span class="step-num">02</span>
+            <span class="step-copy">
+              <strong>Peek anytime (Read-only View)</strong>
+              <span>Live thumbnails in the sidebar, one click to inspect the live page.</span>
+            </span>
+          </button>
+          <button type="button" class="step-btn" role="tab" aria-selected="false"
+            data-sim-step="takeover"
+            data-status="🤝 Shared control · Live takeover"
+            data-draft="Draft: Order #2048 · Qty 73 · QR verified ✓"
+            data-badge="Draft &amp; scroll intact"
+            data-caption="Need to scan a QR code, solve a CAPTCHA, or tweak a field? Click Takeover to interact with the exact live page alongside AI.">
+            <span class="step-num">03</span>
+            <span class="step-copy">
+              <strong>One-click same-page takeover</strong>
+              <span>Zero reload: unsaved inputs, modals, and scroll position stay intact.</span>
+            </span>
+          </button>
+          <button type="button" class="step-btn" role="tab" aria-selected="false"
+            data-sim-step="handback"
+            data-status="⛵ Handed back · AI finishing up"
+            data-draft="Saved · HTTP 200 receipt verified ✓"
+            data-badge="Verified outcome"
+            data-caption="Click Release and the tab glides back off-screen so your agent finishes the job and verifies real HTTP &amp; DOM receipts.">
+            <span class="step-num">04</span>
+            <span class="step-copy">
+              <strong>Release &amp; let AI finish</strong>
+              <span>Hand back seamlessly with verifiable network and UI end-state checks.</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="sim-stage" data-sim-stage data-state="sail">
+          <div class="sim-window">
+            <div class="sim-bar">
+              <span class="sim-url">https://app.internal/orders/2048</span>
+              <span class="sim-status" data-sim-status>🔥 AI sailing in background</span>
+            </div>
+            <div class="sim-body">
+              <div class="sim-draft">
+                <span data-sim-draft>Draft: Order #2048 · Qty 73 (editing…)</span>
+                <code data-sim-badge>0 focus steals</code>
+              </div>
+              <div class="code-card">
+                <div class="code-card-head">
+                  <span>WriteGate · Same-Page Lifecycle</span>
+                  <span>WebContentsView</span>
+                </div>
+                <pre>offscreen_host  ⇄  desktop_stage  (zero reload · same DOM &amp; cookies)</pre>
+              </div>
+            </div>
+          </div>
+          <p class="sim-caption" data-sim-caption>Your agent drives an isolated off-screen Chromium seat over local MCP while your foreground apps stay completely undisturbed.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section wrap" id="receipts" aria-labelledby="receipts-title">
+      <div class="section-head">
+        <span class="section-tag">RECEIPTS, NOT VIBES · BENCHMARKS</span>
+        <h2 id="receipts-title">Proven on real tables, not demo slides</h2>
+        <p>Measured on packaged Nagi across jsGrid &amp; Tabulator (initial, sorted, and paginated views) across 72 interleaved runs:</p>
+      </div>
+      <div class="receipts-grid">
+        <div class="receipt-card">
+          <span class="receipt-num">-68%</span>
+          <strong>Fewer tool tokens</strong>
+          <span>Structured page-state indexing + flows cut median payload from 2,593 to 816 tokens.</span>
+        </div>
+        <div class="receipt-card">
+          <span class="receipt-num">72 / 72</span>
+          <strong>Zero misclicks</strong>
+          <span>Row &amp; fence-scoped targeting hit every control with 0 visual fallbacks.</span>
+        </div>
+        <div class="receipt-card">
+          <span class="receipt-num">5.6 ms</span>
+          <strong>In-browser action latency</strong>
+          <span>Incremental isolated-world updates take ~0.4 ms and correlate with HTTP receipts.</span>
+        </div>
+        <div class="receipt-card">
+          <span class="receipt-num">127.0.0.1</span>
+          <strong>Local-first security</strong>
+          <span>Strict loopback binding, Host/Origin validation, and per-seat scoped leases.</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section wrap" id="features" aria-labelledby="features-title">
+      <div class="section-head">
+        <span class="section-tag">SUPERPOWERS · FEATURES</span>
+        <h2 id="features-title">Built for AI agents, delightful for humans</h2>
+        <p>Split workspace, Chrome extensions, 4-mode MP4 recording, and zero-server P2P Toolset sharing — all in one cozy desktop app.</p>
+      </div>
+
+      <div class="bento-grid">
+        <article class="bento-card bento-wide">
+          <div class="bento-copy">
+            <span class="bento-pill pill-coral">Split Workspace · Multi-Window</span>
+            <h3>Live view &amp; same-page co-piloting</h3>
+            <p>Work in a crisp split workspace (seat overview sidebar + live stage) or switch to classic multi-window mode in one click. Full dark &amp; light themes in English, Chinese, and Japanese.</p>
+          </div>
+          <div class="bento-media">
+            <a href="assets/features/view.jpg?v=nagi-015"><img loading="lazy" src="assets/features/view.jpg?v=nagi-015" width="2513" height="1930" alt="Live tab view and shared control"></a>
+          </div>
+        </article>
+
+        <article class="bento-card">
+          <div class="bento-copy">
+            <span class="bento-pill pill-sky">Seat Isolation · Leases</span>
+            <h3>Parallel seats, zero cookie collisions</h3>
+            <p>Each seat runs in its own Electron Session partition. Mint single-seat Bearer tokens with <code>issue_slot_lease</code> so subagents operate strictly inside their assigned seat.</p>
+          </div>
+          <div class="bento-media">
+            <a href="assets/features/seats.jpg?v=nagi-015"><img loading="lazy" src="assets/features/seats.jpg?v=nagi-015" width="555" height="838" alt="Isolated seats overview"></a>
+          </div>
+        </article>
+
+        <article class="bento-card">
+          <div class="bento-copy">
+            <span class="bento-pill pill-mint">MCP Tools · LAN &amp; Public P2P</span>
+            <h3>Toolsets &amp; effortless peer sharing</h3>
+            <p>Manage <code>.nagi-pack</code> Toolsets with hot reload, SHA-256 rollback, and custom tool notes. Share via local archive, 4-digit LAN PIN, or zero-server <strong>1-to-1 Public P2P</strong> (1-step inline code or WebRTC direct transfer).</p>
+          </div>
+          <div class="bento-media">
+            <a href="assets/features/packs.jpg"><img loading="lazy" src="assets/features/packs.jpg" width="487" height="480" alt="MCP Tools and Toolset sharing"></a>
+          </div>
+        </article>
+
+        <article class="bento-card">
+          <div class="bento-copy">
+            <span class="bento-pill pill-amber">Personal Browser · Extensions</span>
+            <h3>Daily browsing with your Chrome extensions</h3>
+            <p>Drag-reorder tabs, switch fixed or adaptive viewports, manage downloads, and import extensions straight from Chrome or local <code>.crx</code> / <code>.zip</code> packages.</p>
+          </div>
+          <div class="bento-media bento-media-multi">
+            <a href="assets/features/personal.jpg?v=nagi-015"><img loading="lazy" src="assets/features/personal.jpg?v=nagi-015" width="1280" height="90" alt="Personal browser tabs"></a>
+            <a href="assets/features/viewport.jpg?v=nagi-015"><img loading="lazy" src="assets/features/viewport.jpg?v=nagi-015" width="236" height="124" alt="Viewport controls"></a>
+            <a href="assets/features/downloads.jpg?v=nagi-015"><img loading="lazy" src="assets/features/downloads.jpg?v=nagi-015" width="356" height="114" alt="Download popover"></a>
+          </div>
+        </article>
+
+        <article class="bento-card">
+          <div class="bento-copy">
+            <span class="bento-pill pill-coral">MP4 Recording · Screenshots</span>
+            <h3>4-mode MP4 recorder &amp; media drawer</h3>
+            <p>Record the full Nagi window, overview canvas, an open seat, or an off-screen page directly to MP4. Capture 1-click screenshots and replay everything from Settings → Media.</p>
+          </div>
+          <div class="bento-media">
+            <a href="assets/features/recording.jpg?v=nagi-015"><img loading="lazy" src="assets/features/recording.jpg?v=nagi-015" width="305" height="293" alt="Recording target menu"></a>
+          </div>
+        </article>
+
+        <article class="bento-card bento-third">
+          <div class="bento-copy">
+            <span class="bento-pill pill-sky">Page State Index</span>
+            <h3>Deterministic page flows</h3>
+            <p>Query controls by region, row, or role and verify multiple end-state outcomes in one call.</p>
+          </div>
+          <div class="code-card">
+            <div class="code-card-head"><span>page_state_metrics</span><span>~1.3ms</span></div>
+            <pre>{
   "installation": "document_start",
   "index_regions": 6,
   "refreshes": 1
-}</pre></div></div>
-</article>
-<article class="feature-panel" id="diagnostics" aria-labelledby="diagnostics-title">
-  <div class="feature-copy"><h3 id="diagnostics-title">Page diagnostics</h3><p>Inspect console events, network requests and responses for the selected page. Read and respond to JavaScript dialogs in the same session.</p></div>
-  <div class="feature-visual media-diagnostics"><div class="readout"><div><code>read_diagnostics</code></div><pre>{
+}</pre>
+          </div>
+        </article>
+
+        <article class="bento-card bento-third">
+          <div class="bento-copy">
+            <span class="bento-pill pill-mint">Diagnostics</span>
+            <h3>Network, console &amp; dialogs</h3>
+            <p>Inspect live HTTP responses, console logs, and managed JavaScript dialogs in one session.</p>
+          </div>
+          <div class="code-card">
+            <div class="code-card-head"><span>read_diagnostics</span><span>HTTP 200</span></div>
+            <pre>{
   "kind": "response",
   "status": 200,
-  "url": "http://127.0.0.1:5808/Nagi/releases/v0.1.5"
-}</pre></div></div>
-</article>
-<article class="feature-panel" id="leases" aria-labelledby="leases-title">
-  <div class="feature-copy"><h3 id="leases-title">Seat delegation</h3><p>Give another agent control of one seat, transfer it to a new holder or revoke it while keeping the page open.</p></div>
-  <div class="feature-visual media-leases"><div class="readout"><div><code>list_slot_leases</code></div><pre>[
+  "url": "http://127.0.0.1:47136/api/save"
+}</pre>
+          </div>
+        </article>
+
+        <article class="bento-card bento-third">
+          <div class="bento-copy">
+            <span class="bento-pill pill-amber">Relay &amp; Auto-Update</span>
+            <h3>Cloud MCP relay &amp; smooth updates</h3>
+            <p>Self-host a Docker Compose MCP relay for teams, plus SHA-256 verified auto-updates on Windows &amp; macOS.</p>
+          </div>
+          <div class="code-card">
+            <div class="code-card-head"><span>list_slot_leases</span><span>v0.1.29</span></div>
+            <pre>[
   {
     "holder": "release-review",
     "generation": 1
   }
-]</pre></div></div>
-</article>
-<article class="feature-panel" id="packs" aria-labelledby="packs-title">
-  <div class="feature-copy"><h3 id="packs-title">Capability packs</h3><p>Import or export .nagi-pack files, switch versions and reload tools. Set which tools are available on each platform. On the same LAN, choose a pack to share or discover a sender and enter their four-digit code to receive and install it in one step.</p></div>
-  <div class="feature-visual media-packs"><a href="assets/features/packs.jpg"><img loading="lazy" src="assets/features/packs.jpg" width="487" height="480" alt="Installed packs and tool rules"></a></div>
-</article>
-<article class="feature-panel" id="workflows" aria-labelledby="workflows-title">
-  <div class="feature-copy"><h3 id="workflows-title">Workflows & WOS</h3><p>Reload a workflow module or resume an operation from its saved steps. With a configured WOS 4.5 workspace, modules cover frontend pages, backend methods, model deployment and client verification.</p></div>
-  <div class="feature-visual media-workflows"><div class="readout"><div><code>workflow-plugins/</code></div><ul><li><code>experiment_timer.mjs</code></li><li><code>table_members.mjs</code></li><li><code>wos_frontend_editor.mjs</code></li><li><code>wos_backend_editor.mjs</code></li><li><code>wos_model_deployment.mjs</code></li><li><code>wos_private_blue_client.mjs</code></li></ul></div></div>
-</article>
-<article class="feature-panel" id="preferences" aria-labelledby="preferences-title">
-  <div class="feature-copy"><h3 id="preferences-title">Workspace settings</h3><p>Choose a theme and a startup page for personal browsing. The workspace summary shows seat and account counts. On Windows, minimize the overview to the system tray or choose a newer release from the update icon in the title bar.</p></div>
-  <div class="feature-visual media-preferences"><a href="assets/features/preferences.jpg"><img loading="lazy" src="assets/features/preferences.jpg" width="487" height="480" alt="Theme and startup page settings"></a></div>
-</article>
-<article class="feature-panel" id="mcp" aria-labelledby="mcp-title">
-  <div class="feature-copy"><h3 id="mcp-title">MCP connection</h3><p>Copy the local connection settings into your MCP client. Nagi shows the listener address and connection status in Settings.</p></div>
-  <div class="feature-visual media-mcp"><a href="assets/features/mcp.jpg"><img loading="lazy" src="assets/features/mcp.jpg" width="487" height="330" alt="Local MCP endpoint with masked credentials"></a></div>
-</article>
-</div>
-<details class="tool-reference"><summary>Tool reference</summary><div class="reference-grid">
-<div><h4>Browser seats</h4><ul class="command-list"><li><code>list_slots</code></li><li><code>start_slot</code></li><li><code>stop_slot</code></li><li><code>recover_page</code></li></ul></div>
-<div><h4>Extensions</h4><ul class="command-list"><li><code>list_chrome_extensions</code></li><li><code>install_browser_extension</code></li><li><code>update_browser_extension</code></li><li><code>remove_browser_extension</code></li><li><code>list_seat_browser_extensions</code></li></ul></div>
-<div><h4>Screenshots & recording</h4><ul class="command-list"><li><code>screenshot</code></li><li><code>hit_test_page</code></li><li><code>start_recording</code></li><li><code>stop_recording</code></li><li><code>list_recordings</code></li></ul></div>
-<div><h4>Page actions</h4><ul class="command-list"><li><code>navigate_page</code></li><li><code>list_frames</code></li><li><code>inspect_page</code></li><li><code>query_page_state</code></li><li><code>act_on_page_state</code></li><li><code>observe_page_action</code></li><li><code>run_page_flow</code></li><li><code>page_state_metrics</code></li><li><code>click</code></li><li><code>click_point</code></li><li><code>click_and_observe</code></li><li><code>type_text</code></li><li><code>press_key</code></li><li><code>scroll_page</code></li><li><code>close_page</code></li></ul></div>
-<div><h4>Page diagnostics</h4><ul class="command-list"><li><code>observe_pages</code></li><li><code>read_diagnostics</code></li><li><code>read_request</code></li><li><code>read_response</code></li><li><code>read_dialog</code></li><li><code>resolve_dialog</code></li><li><code>harness_status</code></li><li><code>harness_inspect</code></li><li><code>harness_click</code></li></ul></div>
-<div><h4>Seat delegation</h4><ul class="command-list"><li><code>issue_slot_lease</code></li><li><code>handover_slot_lease</code></li><li><code>revoke_slot_lease</code></li><li><code>list_slot_leases</code></li></ul></div>
-<div><h4>Capability packs</h4><ul class="command-list"><li><code>list_capability_packs</code></li><li><code>reload_capability_packs</code></li></ul></div>
-<div><h4>Workflows & WOS</h4><ul class="command-list"><li><code>list_workflow_tools</code></li><li><code>list_nagi_workflow_plugins</code></li><li><code>run_nagi_operation</code></li><li><code>get_nagi_operation</code></li></ul></div>
-<div><h4>Workflows & WOS · WOS 4.5</h4><ul class="command-list"><li><code>inspect_wos_seat</code></li><li><code>wos_frontend_editor_inspect</code></li><li><code>wos_frontend_editor_stage</code></li><li><code>wos_published_call_capture</code></li><li><code>wos_blue_published_call_capture</code></li><li><code>wos_blue_client_open</code></li><li><code>wos_model_directory_capture</code></li><li><code>wos_backend_editor_persist</code></li><li><code>wos_backend_editor_state</code></li><li><code>wos_business_define_method</code></li><li><code>wos_workorder_runtime</code></li><li><code>wos_backend_debug</code></li><li><code>wos_backend_compile</code></li><li><code>wos_calculation_submit</code></li><li><code>wos_page_assemble</code></li><li><code>wos_table_experiment</code></li><li><code>wos_page_create</code></li><li><code>wos_layout</code></li><li><code>wos_calculation_property_roundtrip</code></li><li><code>wos_worker_save</code></li><li><code>wos_page_state</code></li><li><code>wos_start_leased_slot</code></li><li><code>wos_login</code></li><li><code>wos_observe_login</code></li><li><code>wos_verify_identity</code></li><li><code>wos_guide_desktop</code></li><li><code>wos_navigate_modeling_group</code></li><li><code>wos_project_directory_identity</code></li><li><code>wos_client_screen_selection</code></li><li><code>wos_client_screen_confirm</code></li><li><code>wos_blue_client_runtime</code></li><li><code>wos_inspect_security_pool</code></li><li><code>wos_sign_in_security_role</code></li><li><code>wos_inspect_editor</code></li><li><code>wos_probe_editor_undo</code></li><li><code>wos_open_object</code></li><li><code>wos_read_monaco</code></li><li><code>wos_replace_monaco</code></li><li><code>wos_save_verify</code></li></ul></div>
-<div><h4>Workspace settings</h4><ul class="command-list"><li><code>get_nagi_settings</code></li><li><code>set_nagi_preferences</code></li></ul></div>
-</div></details>
-</section>
-<section class="connect wrap" id="connect"><div><h2>Connect your workspace</h2><p>Install Nagi and open Settings → MCP access. Copy the connection configuration into your local Codex config.toml. The connection stays on this machine.</p></div><a class="guide" href="https://github.com/YufeiSun5/Nagi#connecting-codex--mcp-clients">Read the setup guide</a></section></main>
-<footer class="wrap"><span>Nagi <b>静航</b></span><a href="https://github.com/YufeiSun5/Nagi">GitHub · Source code</a></footer><script defer src="assets/playback.js"></script></body></html>
+]</pre>
+          </div>
+        </article>
+      </div>
+
+      <details class="tool-reference">
+        <summary>Browse full MCP Tools reference</summary>
+        <div class="reference-grid">
+          <div><h4>Browser Seats</h4><ul class="command-list"><li><code>list_slots</code></li><li><code>start_slot</code></li><li><code>stop_slot</code></li><li><code>recover_page</code></li></ul></div>
+          <div><h4>Page Actions</h4><ul class="command-list"><li><code>navigate_page</code></li><li><code>list_frames</code></li><li><code>inspect_page</code></li><li><code>query_page_state</code></li><li><code>act_on_page_state</code></li><li><code>observe_page_action</code></li><li><code>run_page_flow</code></li><li><code>page_state_metrics</code></li><li><code>click_and_observe</code></li><li><code>type_text</code></li><li><code>scroll_page</code></li><li><code>close_page</code></li></ul></div>
+          <div><h4>Diagnostics</h4><ul class="command-list"><li><code>observe_pages</code></li><li><code>read_diagnostics</code></li><li><code>read_request</code></li><li><code>read_response</code></li><li><code>read_dialog</code></li><li><code>resolve_dialog</code></li></ul></div>
+          <div><h4>Capture</h4><ul class="command-list"><li><code>screenshot</code></li><li><code>hit_test_page</code></li><li><code>start_recording</code></li><li><code>stop_recording</code></li><li><code>list_recordings</code></li></ul></div>
+          <div><h4>Slot Leases</h4><ul class="command-list"><li><code>issue_slot_lease</code></li><li><code>handover_slot_lease</code></li><li><code>revoke_slot_lease</code></li><li><code>list_slot_leases</code></li></ul></div>
+          <div><h4>Toolsets &amp; Settings</h4><ul class="command-list"><li><code>list_capability_packs</code></li><li><code>reload_capability_packs</code></li><li><code>list_chrome_extensions</code></li><li><code>install_browser_extension</code></li><li><code>get_nagi_settings</code></li><li><code>set_nagi_preferences</code></li></ul></div>
+        </div>
+      </details>
+    </section>
+
+    <section class="section wrap" id="connect" aria-labelledby="connect-title">
+      <div class="connect-card">
+        <div>
+          <span class="section-tag">30 SECONDS SETUP</span>
+          <h2 id="connect-title">Connect Nagi to Codex or any MCP client</h2>
+          <ol class="connect-steps">
+            <li><b>1</b>Install and launch Nagi</li>
+            <li><b>2</b>Open Settings → Local MCP access and copy your authenticated config</li>
+            <li><b>3</b>Paste into Codex or any Streamable HTTP MCP client and set sail!</li>
+          </ol>
+          <div class="hero-actions">
+            <a class="btn-primary" href="https://github.com/YufeiSun5/Nagi">Read Full Guide on GitHub</a>
+          </div>
+        </div>
+
+        <div class="snippet-box" data-snippet-box>
+          <div class="snippet-bar">
+            <div class="snippet-tabs" role="tablist" aria-label="Config format">
+              <button type="button" class="snippet-tab" role="tab" aria-selected="true" data-snippet-format="toml">TOML (Codex)</button>
+              <button type="button" class="snippet-tab" role="tab" aria-selected="false" data-snippet-format="json">JSON (MCP)</button>
+            </div>
+            <button type="button" class="snippet-copy" data-snippet-copy data-copied="Copied ✓">Copy snippet</button>
+          </div>
+          <pre class="snippet-pre"><code data-snippet-code></code></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap site-footer">
+    <div class="footer-brand">
+      <img src="assets/nagi-mascot.svg" width="34" height="29" alt="">
+      <span><strong>Nagi 静航</strong> · Smooth sailing &amp; zero misclicks for every AI run ⛵</span>
+    </div>
+    <div class="footer-links">
+      <a href="https://github.com/YufeiSun5/Nagi">GitHub Source</a>
+      <a href="https://github.com/YufeiSun5/Nagi/releases">Releases</a>
+      <a href="zh.html">中文</a>
+      <a href="ja.html">日本語</a>
+    </div>
+  </footer>
+
+  <script defer src="assets/playback.js?v=0129"></script>
+</body>
+</html>

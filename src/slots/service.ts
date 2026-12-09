@@ -66,6 +66,7 @@ function extensionCapabilities(manifest: Record<string, unknown> | undefined) {
 }
 
 export class Slots {
+  checkProductionWrite?: () => void
   private readonly active = new Map<string, Slot>()
   private readonly instanceId = randomUUID()
   private readonly storageIds = new WeakMap<Electron.Session, string>()
@@ -626,6 +627,7 @@ export class Slots {
 
   mutate<T>(slotId: string, pageId: string, run: (page: Page, diagnostics: Diagnostics) => Promise<T>,
     intent: 'mutate' | 'read-existing-receipt' = 'mutate') {
+    if (intent === 'mutate') this.checkProductionWrite?.()
     const slot = this.slot(slotId)
     const page = this.page(slotId, pageId)
     return slot.gate.write(async () => {
@@ -751,6 +753,7 @@ export class Slots {
   diagnostics(slotId: string) { return this.slot(slotId).diagnostics }
 
   async stop(slotId: string) {
+    this.checkProductionWrite?.()
     const slot = this.slot(slotId)
     return slot.gate.write(async () => {
       for (const [host, current] of [...this.presented.entries()]) {
@@ -814,6 +817,7 @@ export class Slots {
   }
 
   async takeover(slotId: string, pageId: string, area: Area, host = this.desk) {
+    this.checkProductionWrite?.()
     if (this.deskTransitions.has(host) || this.presented.has(host)) {
       throw new SlotError('desk_busy', 'Release the current page before taking over another slot.')
     }

@@ -60,7 +60,11 @@ export type WorkflowPlugin = {
   id: string; name: string; number: string; version?: string
   tools: string[]; status: 'ready' | 'previous_version_active' | 'unavailable'
 }
-export type SettingsSection = 'plugins' | 'extensions' | 'mcp' | 'workspace'
+export type SettingsSection = 'plugins' | 'extensions' | 'mcp' | 'production' | 'workspace'
+export type ProductionUser = {id:string;username:string;enabled:boolean}
+export type ProductionUserAction = {op:'list'} | {op:'create';username:string;password:string} | {op:'enable'|'disable'|'revoke'|'sessions';id:string} | {op:'revoke-session';id:string;session:string}
+export type ProductionStatus = {origin:string;mcpUrl:string;online:boolean;lastConnected?:string;issue:string;
+  tasks:{id:string;resource:string;name:string}[];unknown:{id:string;task:string}[]}
 export type PromptDialogContext = {
   popover: 'prompt'
   tone: 'info' | 'warning' | 'danger' | 'error'
@@ -129,7 +133,12 @@ export type RecordingCommandResult =
   | { ok: false; error: string }
 
 export interface Desktop {
+  productionStatus():Promise<ProductionStatus>
+  productionPair(origin:string,code:string):Promise<unknown>
+  productionUsers(action:ProductionUserAction):Promise<unknown>
+  productionRelease(id:string):Promise<unknown>
   windows: boolean
+  mac: boolean
   windowAction(action: 'state' | 'minimize' | 'maximize' | 'close'): Promise<boolean>
   context(): Promise<DesktopContext>
   state(): Promise<DeskState>

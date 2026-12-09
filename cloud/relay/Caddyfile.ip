@@ -1,0 +1,14 @@
+{
+    default_sni {$NAGI_TLS_HOST}
+}
+
+{$NAGI_PUBLIC_ORIGIN} {
+    tls {
+        issuer acme {
+            dir https://acme-v02.api.letsencrypt.org/directory
+            profile shortlived
+            {$NAGI_IP_CHALLENGE:disable_http_challenge}
+        }
+    }
+    import /etc/caddy/nagi-routes
+}

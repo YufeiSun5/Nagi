@@ -1,6 +1,6 @@
 {
   "name": "nagi",
-  "version": "0.1.22",
+  "version": "0.1.23",
   "private": true,
   "description": "静航浏览器 · Local Chromium workspace for AI tools",
   "author": "Nagi",
@@ -21,7 +21,8 @@
     "test:codex": "node tests/e2e/codex.mjs",
     "build:codex-plugin": "node scripts/build-codex-plugin.mjs",
     "test:codex-plugin": "node tests/e2e/codex-plugin.mjs",
-    "package:win": "npm run build && electron-builder --win nsis --x64 --publish never"
+    "package:win": "npm run build && electron-builder --win nsis --x64 --publish never",
+    "package:linux": "npm run build && electron-builder --linux tar.gz --x64 --publish never"
   },
   "dependencies": {
     "@babel/parser": "7.29.14",

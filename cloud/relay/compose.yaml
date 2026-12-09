@@ -1,0 +1,30 @@
+services:
+  relay:
+    build: .
+    restart: unless-stopped
+    init: true
+    mem_limit: 160m
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      NAGI_PUBLIC_ORIGIN: ${NAGI_PUBLIC_ORIGIN:?Set public HTTPS origin}
+    ports:
+      - "127.0.0.1:${NAGI_BACKEND_PORT:-17846}:8080"
+    volumes: [relay-state:/data]
+  proxy:
+    profiles: [standalone]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      NAGI_PUBLIC_ORIGIN: ${NAGI_PUBLIC_ORIGIN}
+      NAGI_TLS_HOST: ${NAGI_TLS_HOST:-localhost}
+    ports:
+      - "${NAGI_HTTPS_PORT:-443}:${NAGI_PROXY_PORT:-${NAGI_HTTPS_PORT:-443}}"
+    volumes:
+      - ${NAGI_CADDYFILE:-./Caddyfile}:/etc/caddy/Caddyfile:ro
+      - ./nagi-routes:/etc/caddy/nagi-routes:ro
+      - certificates:/data
+    depends_on: [relay]
+volumes:
+  relay-state: {}
+  certificates: {}

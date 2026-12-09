@@ -97,6 +97,19 @@ Instead of tearing down pages or duplicating sessions when a human needs to step
 
 ## Quick Start
 
+### Production Nagi and remote MCP
+
+On a fresh Linux server with Docker Compose v2 and a public IPv4 address, allow inbound TCP 443 and run these commands. Replace the example IP with your server's public address.
+
+```sh
+curl -fL -o nagi-relay.tar.gz https://github.com/YufeiSun5/Nagi/releases/download/v0.1.23/nagi-relay-0.1.23.tar.gz && tar -xzf nagi-relay.tar.gz
+sh nagi-relay/setup.sh 203.0.113.10
+```
+
+Pass an optional HTTPS port, for example `sh nagi-relay/setup.sh 203.0.113.10 9443`. Open TCP 9443 for clients and TCP 80 for certificate renewal. 已有 Nginx 的服务器也可指定端口。两种部署方式、配对步骤及证书续期见[云中转快速部署指南](cloud/relay/README.md)。
+
+Windows and Linux x64 instances can connect outbound to a cloud relay. Open **设置 → MCP 用户管理** to pair the instance, add users and copy its HTTPS MCP address. The production machine stores user accounts, verifies logins and coordinates editing. The cloud container forwards requests. Build the Linux archive with `npm run package:linux` and run Nagi in a graphical session. See the [deployment and recovery guide](cloud/relay/README.md).
+
 ### Windows x64
 
 Run `npm ci` in the checkout. Double-click `Nagi-Dev.cmd` or run `npm run dev` to start the development build with renderer hot reload. The development build uses `%APPDATA%\Nagi Dev` and MCP port 47137.

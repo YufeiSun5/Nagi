@@ -3,7 +3,12 @@ import type { Desktop, DownloadInfo, SettingsSection, UpdateState } from '../sha
 import type { DeskState } from '../shared/contracts'
 
 const desktop: Desktop = {
+  productionStatus:()=>ipcRenderer.invoke('desk:production-status'),
+  productionPair:(origin,code)=>ipcRenderer.invoke('desk:production-pair',origin,code),
+  productionUsers:action=>ipcRenderer.invoke('desk:production-users',action),
+  productionRelease:id=>ipcRenderer.invoke('desk:production-release',id),
   windows: process.platform === 'win32',
+  mac: process.platform === 'darwin',
   windowAction: action => ipcRenderer.invoke('desk:window-action', action),
   context: () => ipcRenderer.invoke('desk:context'),
   state: () => ipcRenderer.invoke('desk:state'),

@@ -11,6 +11,8 @@ import type { Slots } from '../slots/service'
 import type { Harness } from '../browser/harness'
 import { observePages, observePagesSchema } from './observe'
 import { SlotLeaseRegistry, type McpAuthScope } from './slot-leases'
+import { dispatchProduction, productionControls, productionMode, writeResource, type ProductionAccess } from './production-protocol'
+import type { RemoteActor } from './production-tasks'
 import { packIdSchema, type PackRegistry } from '../packs/registry'
 import { noteToolName, noteText } from '../packs/tool-notes'
 import { PACK_SHARE_TRANSPORTS } from '../packs/types'
@@ -99,8 +101,9 @@ function toolAnnotations(name: string) {
   return { readOnlyHint, destructiveHint: !readOnlyHint && !nonDestructiveChanges.has(name) }
 }
 
-export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOperations, localWosLogin?: string, recordings?: RecordingOperations, leases?: SlotLeaseRegistry, scope: McpAuthScope = { kind: 'master' }, packs?: PackRegistry) {
+export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOperations, localWosLogin?: string, recordings?: RecordingOperations, leases?: SlotLeaseRegistry, scope: McpAuthScope = { kind: 'master' }, packs?: PackRegistry, production?:ProductionAccess) {
   const mcp = new McpServer({ name: 'Nagi', version: '0.1.0' })
+  if (production && scope.kind === 'master') productionControls(mcp,production)
   const scopedPlatform = scope.kind === 'slot' ? (slots.slotPlatform?.(scope.slotId) ?? null) : null
   const scopedDisabled = scope.kind === 'slot'
     ? (packs ? packs.disabledGenericToolsForPlatform(scopedPlatform) : (scopedPlatform === 'wos' ? new Set(['read_request']) : new Set<string>()))
@@ -136,9 +139,14 @@ export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOpera
     const annotations = annotationsOverride
       ? { readOnlyHint: Boolean(annotationsOverride.readOnly), destructiveHint: !annotationsOverride.readOnly && !annotationsOverride.nonDestructive }
       : toolAnnotations(name)
-    mcp.registerTool(name, { description, inputSchema: input as z.ZodType, annotations }, async (args) => {
+    const mode = productionMode(name)
+    const actor = production?.actor
+    if (actor && (!mode || registeringSiteTools)) return
+    const guardedInput = actor && mode === 'write' ? z.object({task_id:z.uuid(),operation_id:z.uuid(),input}) : undefined
+    mcp.registerTool(name, { description, inputSchema: (guardedInput ?? input) as z.ZodType, annotations }, async (args) => {
       try {
-        const parsed = input.parse(args)
+        const remoteWrite = guardedInput?.parse(args)
+        const parsed = input.parse(remoteWrite ? remoteWrite.input : args)
         const targetSlotId = (parsed as { slot_id?: unknown }).slot_id
         if (typeof targetSlotId === 'string' && packs && name !== 'list_slots') {
           const targetPlatform = slots.slotPlatform?.(targetSlotId) ?? null
@@ -168,7 +176,13 @@ export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOpera
             }
           }
         }
-        const result = await handler(parsed)
+        const resource = writeResource(name,parsed)
+        const result = remoteWrite && production && actor
+          ? await production.tasks.write(actor,resource,remoteWrite.task_id,remoteWrite.operation_id,
+            JSON.stringify([name,parsed]),async () => handler(parsed))
+          : production && !annotations.readOnlyHint
+            ? await production.tasks.guard(resource,() => handler(parsed))
+            : await handler(parsed)
         return output(result)
       } catch (error) {
         return failure(error)
@@ -604,7 +618,7 @@ async function jsonBody(req: IncomingMessage) {
   return JSON.parse(Buffer.concat(parts).toString('utf8'))
 }
 
-export async function listenMcp(slots: Slots, harness: Harness, port: number, token: string, settings: SettingsOperations, localWosLogin?: string, recordings?: RecordingOperations, leases = new SlotLeaseRegistry(), packs?: PackRegistry) {
+export async function listenMcp(slots: Slots, harness: Harness, port: number, token: string, settings: SettingsOperations, localWosLogin?: string, recordings?: RecordingOperations, leases = new SlotLeaseRegistry(), packs?: PackRegistry, production?:ProductionAccess) {
   const secret = Buffer.from('Bearer ' + token)
   const server = createServer(async (req, res) => {
     const headers = req.headers
@@ -640,7 +654,7 @@ export async function listenMcp(slots: Slots, harness: Harness, port: number, to
       res.writeHead(405, { Allow: 'POST' }).end()
       return
     }
-    const protocol = toolsFor(slots, harness, settings, localWosLogin, recordings, leases, scope, packs)
+    const protocol = toolsFor(slots, harness, settings, localWosLogin, recordings, leases, scope, packs,production)
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
     try {
       const body = await jsonBody(req)
@@ -666,6 +680,10 @@ export async function listenMcp(slots: Slots, harness: Harness, port: number, to
   return {
     url: 'http://127.0.0.1:' + boundPort + '/mcp',
     leases,
+    dispatchProduction: (actor:RemoteActor,rpc:Record<string,unknown>) => {
+      if (!production) throw Error('Production access is disabled')
+      return dispatchProduction(toolsFor(slots,harness,settings,localWosLogin,undefined,undefined,{kind:'master'},packs,{...production,actor}),rpc)
+    },
     close: () => { server.close(); server.closeAllConnections() }
   }
 }

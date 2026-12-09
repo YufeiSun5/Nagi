@@ -5,6 +5,7 @@ import type { DeskState, PageState, Platform, SlotState } from '../shared/contra
 import { browserFrameInset, browserToolbarHeight, type BrowserAction, type BrowserExtension, type ChromeExtensionCandidate, type DesktopContext, type DesktopPreferences, type DesktopPreferencesPatch, type DownloadInfo, type InstalledExtensionInfo, type MediaFileInfo, type MediaKind, type PackShareTransportStatus, type PackSummary, type PromptDialogContext, type RecordingSavedInfo, type RecordingTarget, type ScreenshotSavedInfo, type SettingsSection, type ThemeMode, type ToolDisableRule, type UiLanguage, type WorkflowPlugin } from '../shared/desktop'
 import { overviewSettingsMinBesideWidth, overviewSettingsWidth } from '../shared/overview-layout'
 import './style.css'
+import { ProductionSettings } from './ProductionSettings'
 import { dictionaries, htmlLang, LanguageContext, useI18n } from './i18n'
 import { productForPack } from '../packs/product'
 import { LanReceivePanel, PackShareExportCard, useLanShare } from './LanPackSharing'
@@ -1144,6 +1145,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
     plugins: { id: 'plugin-settings', title: t.navPlugins, desc: t.descPlugins },
     extensions: { id: 'extension-settings', title: t.navExtensions, desc: t.descExtensions },
     mcp: { id: 'mcp-settings', title: t.navMcp, desc: t.descMcp },
+    production: { id: 'production-settings', title: t.navProduction, desc: t.descProduction },
     workspace: { id: 'workspace-settings', title: t.navWorkspace, desc: t.descWorkspace }
   }[section]
 
@@ -1175,11 +1177,14 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
           <button aria-pressed={section === 'mcp'} onClick={() => setSection('mcp')}>
             <Icon name="terminal" /><span>{t.navMcp}</span>
           </button>
+          <button aria-pressed={section === 'production'} onClick={() => setSection('production')}>
+            <Icon name="user" /><span>{t.navProduction}</span>
+          </button>
         </nav>
         <div className="settings-sidebar-foot" aria-hidden="true">
           <BrandMark size={14} />
           <strong>NAGI</strong>
-          {!windowsDesktop && <span>macOS</span>}
+          {window.nagi.mac && <span>macOS</span>}
         </div>
         {windowsDesktop && <div className="settings-update"><UpdateCheck onAvailable={openUpdates} /></div>}
       </aside>
@@ -1294,6 +1299,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
             </div>
           </section>}
           {section === 'plugins' && <WorkflowSettings />}
+          {section === 'production' && <ProductionSettings />}
           {section === 'mcp' && <section className="settings-section" aria-labelledby="mcp-settings">
             <div className="pref-heading">
               <span>{t.quickConnect}</span>

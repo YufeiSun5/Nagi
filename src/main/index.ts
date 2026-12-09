@@ -9,6 +9,8 @@ import { browserChromeSize, browserPageBounds, browserToolbarHeight, type Browse
 import { Profiles } from '../slots/profiles'
 import { Slots } from '../slots/service'
 import { listenMcp } from '../mcp/server'
+import { ProductionLink } from './production-link'
+import { ProductionTasks } from '../mcp/production-tasks'
 import { Harness } from '../browser/harness'
 import { trustedWosLoginPath, wosAssignmentSource } from '../sites/wos-login'
 import { wosConfigReader } from '../sites/wos-config-access'
@@ -457,6 +459,12 @@ async function run() {
   await lan.initialize()
   app.once('before-quit', () => lan.stop())
 
+  const productionTasks = new ProductionTasks(join(directory,'production-tasks.sqlite'))
+  service.checkProductionWrite = () => productionTasks.local('browser')
+  const productionLink = new ProductionLink(directory,(actor,rpc) => {
+    if (!listener) throw Error('Nagi is starting')
+    return listener.dispatchProduction(actor,rpc)
+  })
   listener = await listenMcp(service, bridge, port, token, {
     snapshot: settingsSnapshot,
     save: async patch => { await savePreferences(patch); return settingsSnapshot() },
@@ -521,7 +529,11 @@ async function run() {
       return dispatchRecordingCommand(found.owner, { action: 'stop', recording_id: found.id })
     },
     list: () => recordingManager.listActive()
-  }, undefined, packs)
+  }, undefined, packs, {tasks:productionTasks,users:action => productionLink.users(action),
+    status:()=>productionLink.state(),pair:(origin,code)=>productionLink.pair(origin,code),
+    browserBusy:() => service.snapshot(true).slots.some(slot => slot.controller !== 'codex' || slot.automation_active)})
+  await productionLink.start()
+  app.once('before-quit',() => productionLink.stop())
   if (wosLogin) service.watchWosAssignments(wosAssignmentSource(wosLogin))
   const connection = { url: listener.url, token }
 
@@ -651,8 +663,13 @@ async function run() {
   const productKey = z.string().regex(/^[a-z0-9][a-z0-9._-]*$/).max(64)
   const selectedPacks = z.array(productKey).nonempty()
   handle('project-tasks', host => { overviewOnly(host); return listProjectTasks(directory) })
+  handle('production-status',host => {overviewOnly(host);return {...productionLink.state(),tasks:productionTasks.list(),unknown:productionTasks.unknown()}})
+  handle('production-pair',(host,origin,code) => {overviewOnly(host);return productionLink.pair(z.string().parse(origin),z.string().parse(code))})
+  handle('production-users',(host,action) => {overviewOnly(host);return productionLink.users(action)})
+  handle('production-release',(host,id) => {overviewOnly(host);return productionTasks.release(z.uuid().parse(id))})
   handle('tool-notes',host => { overviewOnly(host); return packs.notes.list() })
-  handle('set-tool-note',(host,name,note) => { overviewOnly(host); return packs.setToolNote(noteToolName.parse(name),noteText.parse(note)) })
+  handle('set-tool-note',(host,name,note) => { overviewOnly(host);const tool=noteToolName.parse(name)
+    return productionTasks.guard('note:'+tool,()=>packs.setToolNote(tool,noteText.parse(note))) })
   handle('export-product',async (host,rawId,rawSelection) => {
     overviewOnly(host)
     const id = productKey.parse(rawId), ids = selectedPacks.parse(rawSelection)
@@ -1391,7 +1408,7 @@ async function run() {
   handle('open-settings-from-popover', (host, rawSection) => {
     const popover = popoverByWindow.get(host)
     if (popover) closeToolbarPopover(popover.parent)
-    const section = z.enum(['extensions', 'plugins', 'mcp', 'workspace']).optional().parse(rawSection) ?? 'extensions'
+    const section = z.enum(['extensions', 'plugins', 'mcp', 'production', 'workspace']).optional().parse(rawSection) ?? 'extensions'
     if (!window.isDestroyed()) {
       window.show()
       window.focus()

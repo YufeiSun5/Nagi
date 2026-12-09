@@ -1,0 +1,80 @@
+# Nagi MCP 中转
+
+默认启动一个 Node.js 中转容器，后端只监听宿主机回环端口。云端持久化一次性配对码和设备凭据的摘要。账号、密码校验、授权、会话和写入回执都在生产机 Nagi。HTTPS 在入口终止，登录表单和令牌经中转传递，因此需要信任中转主机。每个 Compose 项目服务一台 Nagi。桌面主动连出，用户在 MCP 客户端填写同一个 HTTPS 地址，各自用浏览器登录。生产机的本机主令牌继续只用于回环接口。
+
+## 快速部署（公网 IP）
+
+准备一台有固定公网 IPv4 的 Linux 服务器，安装 Docker Engine、Docker Compose v2 和 curl。以下命令在**云服务器**执行。先下载发行包，解压到准备长期保留的目录：
+
+```sh
+curl -fL -o nagi-relay.tar.gz https://github.com/YufeiSun5/Nagi/releases/download/v0.1.23/nagi-relay-0.1.23.tar.gz && tar -xzf nagi-relay.tar.gz
+```
+
+**新服务器**：在安全组放行入站 TCP **443**，确保本机 443 空闲。把示例 IP 换成自己的公网 IPv4，然后执行：
+
+```sh
+sh nagi-relay/setup.sh 203.0.113.10
+```
+
+脚本启动中转和 Caddy，申请公网 IP 证书，验证 HTTPS，然后在终端显示 MCP 地址和十分钟有效的配对码。此模式用 TCP 443 验证证书，签发机构和续期时均须能够从公网访问。
+
+**自定义 HTTPS 端口**：把端口作为第二个参数，例如 `sh nagi-relay/setup.sh 203.0.113.10 9443`。安全组放行入站 TCP **9443** 供客户端使用，并开放 TCP **80** 供证书验证和续期。独立部署时，这两个端口都需要空闲。生产机填写同一端口，MCP 地址是 `https://203.0.113.10:9443/mcp`。请选择 1–65535 内的空闲端口，80 留给 HTTP 验证，客户端浏览器也需允许访问所选端口。
+
+**已有 Nginx 占用 443**：在使用 systemd 的 Linux 上，保持入站 TCP **80** 对公网开放，并放行 **8443** 给生产机与客户端。下例中的目录应换成该 IP 的 HTTP 站点实际静态根目录，需要能对外提供 `/.well-known/acme-challenge/` 文件：
+
+```sh
+sudo sh nagi-relay/setup.sh --nginx 203.0.113.10 /usr/share/nginx/html 8443
+```
+
+脚本会先验证静态目录，再申请证书、添加独立的 Nginx 监听，并启用每六小时检查一次的续期任务。中转容器常驻，Certbot 只在签发和续期时运行。Nginx 需已加载 `/etc/nginx/conf.d/*.conf`。如果已有自定义中转配置，请沿用原部署目录和维护方式。
+
+最后一个参数可替换为其他可用 HTTPS 端口，例如 `9443`。此时安全组、Nagi 设置和 MCP 地址都使用该端口。
+
+**配对与验证**：在生产机打开 Nagi 的「设置 → MCP 用户管理」，填写公网 IP、端口和终端显示的配对码，然后添加用户。在用户电脑的浏览器打开 `https://公网IP:端口/health`，应看到 `{"status":"ready"}`。最后在 MCP 客户端添加 `https://公网IP:端口/mcp` 并登录。443 可以省略端口号。
+
+配对码过期时，在部署目录运行 `docker compose -p nagi-relay exec -T relay node server.mjs pair-code`。HTTPS 验证超时时，检查安全组和本机防火墙，再看 `docker compose -p nagi-relay logs --tail 30`。Nginx 模式可用 `systemctl list-timers nagi-relay-cert-renew.timer` 查看续期计划。
+
+## 手动部署与域名接入
+
+在运行 Docker Compose 的 Linux 主机上，把本目录放在专用目录中。在首次启动前创建仅部署用户可读的配置。把示例主机名改为自己的域名。
+
+```sh
+umask 077
+test ! -e .env || exit 1
+(
+  echo 'NAGI_PUBLIC_ORIGIN=https://nagi.example.com'
+  echo 'NAGI_TLS_HOST=nagi.example.com'
+  echo 'NAGI_HTTPS_PORT=443'
+) > .env
+docker compose -p nagi-relay up -d --build
+docker compose -p nagi-relay ps
+```
+
+已有 Nginx 或其他 HTTPS 入口时，将一个专用虚拟主机的全部请求转发至 `127.0.0.1:17846`，并支持 WebSocket Upgrade。该后端端口无需对公网开放。独立部署可运行 `docker compose -p nagi-relay --profile standalone up -d --build` 同时启动 Caddy。以公网 IPv4 直接接入时，把 `NAGI_PUBLIC_ORIGIN` 设为 `https://公网IP`，`NAGI_TLS_HOST` 设为该 IP，再增加 `NAGI_CADDYFILE=./Caddyfile.ip`。此配置让 Caddy 在公网 TCP 443 执行 TLS-ALPN-01 验证并续订短期 IP 证书。证书签发机构必须能够访问 TCP 443。已有应用占用 443 时，需要在已有 HTTPS 入口配置转发或另配入口地址。公网只需发布代理的 HTTPS 端口。设备协议后端仅绑定本机回环。
+
+### 同一公网 IP 的 443 已被占用
+
+现有 Nginx 可以在另一个端口（例如 TCP 8443）终止 TLS，再转发到 `127.0.0.1:17846`。把 `NAGI_PUBLIC_ORIGIN` 配成 `https://公网IP:8443`，客户端添加 `https://公网IP:8443/mcp`。在该端口配置包含目标 IP 地址的证书，并转发 WebSocket Upgrade。Nginx 的读取超时应超过中转的 120 秒请求超时。
+
+签发和续期可以复用现有 80 端口的 `/.well-known/acme-challenge/` 静态目录。Certbot 5.4 或更新版本支持 `certonly --webroot --webroot-path <站点根目录> --ip-address <公网IP> --required-profile shortlived`。设置定时续期并在证书变化后重新加载 Nginx。客户端与生产机需要能访问 TCP 8443，签发机构需要能访问公网 TCP 80。[Let’s Encrypt IP 证书说明](https://letsencrypt.org/2026/03/11/shorter-certs-certbot)
+
+### 获取设备配对码
+
+取得仅使用一次、十分钟有效的配对码：
+
+```sh
+docker compose -p nagi-relay exec -T relay node server.mjs pair-code
+```
+
+## 接入与登录
+
+1. 在生产 Nagi「设置 → MCP 用户管理」填写主机、端口和配对码。Windows 与 Linux 使用同一接入流程。Linux 需在运行 Chromium 的图形会话中启动。无人值守首配可设置 `NAGI_RELAY_ORIGIN` 和 `NAGI_PAIR_CODE_FILE`，后者指向只有运行账号能读取的纯文本配对码文件。成功后即可移除首配文件和这两个环境变量。
+2. 在线后添加用户，分别交付临时密码。用户首次登录时更新密码。云端运行账号、SSH 密码和 Nagi 用户彼此独立。
+3. 复制 MCP 地址。客户端须支持 Streamable HTTP、浏览器 OAuth 授权码与 PKCE，预注册的 OAuth 公共客户端 ID 为 `nagi-mcp`，无需客户端密钥，使用本机回环回调。支持动态注册的客户端会自动注册回环回调。
+4. 登录用户共享已开放的业务工具。设置页或 `manage_mcp_users` 可查看、停用成员和撤销会话。停用或撤销后重新鉴权，先前已派发的保存仍需核对回执。
+5. 远程编辑前调用 `claim_production_task`。能力备注使用 `note:<工具名>`。已接入的 WOS 编辑使用 `browser`，沿用本机 WOS 业务授权。当前浏览器编辑占用整套环境。不同能力备注可以并发写入。每次写入传入 `task_id`、新的 `operation_id` 和原始工具参数 `input`。重连后用原操作号查回执，保持相同参数重试可取回已完成的结果。
+6. 结束调用 `release_production_task`。交给另一个已登录会话时调用 `handover_production_task`。业务保存结果未知时，在生产机核实后用本机主令牌调用 `confirm_production_reconciliation`。本机 MCP 继续监听 `127.0.0.1` 并校验原主令牌。
+
+## 维护
+
+升级前备份 Compose 配置、设备配对登记卷和独立 TLS 入口的证书卷。生产机数据目录中的 production-members.sqlite、production-tasks.sqlite 及 production-relay.json 分别保存账号与会话、任务回执和设备凭据。请限制备份访问权限。在两端正常停止后备份数据库。更换云端容器时保留卷，更换设备时重新配对。

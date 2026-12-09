@@ -1,0 +1,7 @@
+{
+    default_sni {$NAGI_TLS_HOST:localhost}
+}
+
+{$NAGI_PUBLIC_ORIGIN} {
+    import /etc/caddy/nagi-routes
+}

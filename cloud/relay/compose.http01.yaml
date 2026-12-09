@@ -1,0 +1,7 @@
+services:
+  proxy:
+    environment:
+      NAGI_PUBLIC_ORIGIN: https://${NAGI_TLS_HOST:?Set the public IP}
+      NAGI_IP_CHALLENGE: disable_tlsalpn_challenge
+    ports:
+      - "80:80"

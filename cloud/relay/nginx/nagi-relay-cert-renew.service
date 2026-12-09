@@ -1,0 +1,6 @@
+[Unit]
+Description=Renew Nagi relay IP certificate
+After=network-online.target docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/nagi-relay-cert-renew

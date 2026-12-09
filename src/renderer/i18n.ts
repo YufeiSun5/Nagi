@@ -72,6 +72,8 @@ const zh = {
   navWorkspace: '常规与工作区',
   navPlugins: 'MCP Tools',
   navMcp: 'MCP 接入',
+  navProduction:'MCP 用户管理',
+  descProduction:'连接云端中转，管理用户与任务占用。',
 
   // Section descriptions
   descExtensions: '管理个人浏览的 Chrome 扩展，与 AI 席位彼此独立',
@@ -379,6 +381,8 @@ const en: Messages = {
   navWorkspace: 'General',
   navPlugins: 'MCP Tools',
   navMcp: 'MCP Access',
+  navProduction:'MCP Users',
+  descProduction:'Connect to the relay and manage users and active tasks.',
 
   descExtensions: 'Manage Chrome extensions for personal browsing, isolated from AI slots',
   descWorkspace: 'Configure appearance, language, start page, and inspect slots & profiles',
@@ -676,6 +680,8 @@ const ja: Messages = {
   navWorkspace: '一般',
   navPlugins: 'MCP Tools',
   navMcp: 'MCP 接続',
+  navProduction:'MCP ユーザー管理',
+  descProduction:'中継サーバーへの接続、ユーザーとタスクの管理。',
 
   descExtensions: '個人ブラウザ用の Chrome 拡張機能を管理（AI スロットとは独立）',
   descWorkspace: '外観・言語・スタートページの設定と、稼働中スロットの確認',

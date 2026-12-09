@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, open, rename, rm } from 'node:fs/promises'
+import { mkdir, open, readdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { UpdateState } from '../shared/desktop'
@@ -16,23 +16,98 @@ function compareVersions(a: string, b: string) {
   return a.split('.').map((part, i) => Number(part) - right[i]).find(n => n !== 0) ?? 0
 }
 
+export class UpdateCancelledError extends Error {
+  constructor() {
+    super('已取消下载。')
+    this.name = 'UpdateCancelledError'
+  }
+}
+
+class StallTimeoutError extends Error {
+  constructor() {
+    super('下载超时，网络连接中断，请检查网络或切换代理后重试。')
+    this.name = 'StallTimeoutError'
+  }
+}
+
+function parseContentRange(header: string | null, expectedStart: number, expectedTotal: number): boolean {
+  if (!header) return false
+  const match = /^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i.exec(header.trim())
+  if (!match) return false
+  const start = Number(match[1])
+  const total = match[3] === '*' ? expectedTotal : Number(match[3])
+  return start === expectedStart && total === expectedTotal
+}
+
+async function waitAbortable(ms: number, signal: AbortSignal): Promise<void> {
+  if (ms <= 0 || signal.aborted) return
+  await new Promise<void>((resolve) => {
+    const onAbort = () => { clearTimeout(timer); resolve() }
+    const timer = setTimeout(() => { signal.removeEventListener('abort', onAbort); resolve() }, ms)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+async function writeChunk(file: Awaited<ReturnType<typeof open>>, chunk: Uint8Array, position: number): Promise<void> {
+  let written = 0
+  while (written < chunk.length) {
+    const result = await file.write(chunk, written, chunk.length - written, position + written)
+    if (result.bytesWritten <= 0) throw new Error('写入更新安装包失败。')
+    written += result.bytesWritten
+  }
+}
+
 type Asset = { url: string; digest: string; size: number }
+type Timing = { idleTimeoutMs?: number; maxAttempts?: number; retryDelayMs?: number }
+
 export class ReleaseUpdate {
   private available = new Map<string, Asset>()
   private status: UpdateState
   private directory: string
   private fetcher: (url: string, options?: RequestInit) => Promise<Response>
-  constructor(directory: string, current: string, installable: boolean, fetcher: (url: string, options?: RequestInit) => Promise<Response>) {
+  private timing: Required<Timing>
+  private activeDownload?: { controller: AbortController; cancelled: boolean }
+
+  constructor(
+    directory: string,
+    current: string,
+    installable: boolean,
+    fetcher: (url: string, options?: RequestInit) => Promise<Response>,
+    timing: Timing = {}
+  ) {
     this.directory = directory
     this.fetcher = fetcher
+    this.timing = {
+      idleTimeoutMs: timing.idleTimeoutMs ?? 20_000,
+      maxAttempts: Math.max(1, timing.maxAttempts ?? 6),
+      retryDelayMs: timing.retryDelayMs ?? 1200
+    }
     this.status = { current, installable, phase: 'idle', received: 0 }
   }
+
   state() { return { ...this.status } }
+
+  cancel(): UpdateState {
+    if (this.activeDownload && !this.activeDownload.cancelled) {
+      this.activeDownload.cancelled = true
+      this.activeDownload.controller.abort()
+    }
+    return this.state()
+  }
+
+  private async cleanupStaleParts(keepName?: string) {
+    if (!this.directory) return
+    const names = await readdir(this.directory).catch(() => [])
+    await Promise.all(names
+      .filter(name => name.endsWith('.part') && name !== keepName)
+      .map(name => rm(join(this.directory, name), { force: true }).catch(() => {})))
+  }
 
   async check() {
     if (['checking', 'downloading', 'installing'].includes(this.status.phase)) return this.state()
     this.available.clear()
     this.status = { current: this.status.current, installable: this.status.installable, phase: 'checking', received: 0 }
+    void this.cleanupStaleParts()
     try {
       const options: RequestInit = { cache: 'no-store', signal: AbortSignal.timeout(25_000) }
       const response = await this.fetcher('https://api.github.com/repos/' + repo + '/releases?per_page=100', {
@@ -89,34 +164,148 @@ export class ReleaseUpdate {
     this.status.total = asset.size
     this.status.phase = 'downloading'
     this.status.received = 0
+    this.status.speed = 0
+    this.status.retrying = undefined
     this.status.error = undefined
-    const tmp = join(this.directory, randomUUID() + '.part')
+    const download = { controller: new AbortController(), cancelled: false }
+    this.activeDownload = download
+    const tmpName = randomUUID() + '.part'
+    const tmp = join(this.directory, tmpName)
+    let file: Awaited<ReturnType<typeof open>> | undefined
     try {
       await mkdir(this.directory, { recursive: true, mode: 0o700 })
-      const response = await this.fetcher(asset.url, { signal: AbortSignal.timeout(15 * 60_000) })
-      if (!response.ok || !response.body) throw new Error('安装包下载失败（HTTP ' + response.status + '）。')
-      const hash = createHash('sha256')
-      const file = await open(tmp, 'wx', 0o600)
-      const reader = response.body.getReader()
-      try {
-        for (;;) {
-          const { value, done } = await reader.read()
-          if (done) break
-          this.status.received += value.length
-          if (this.status.received > asset.size) throw new Error('安装包大小不匹配。')
-          hash.update(value)
-          await file.writeFile(value)
+      await this.cleanupStaleParts(tmpName)
+      file = await open(tmp, 'wx', 0o600)
+      let hash = createHash('sha256')
+      let offset = 0
+      const samples: { at: number; bytes: number }[] = []
+      const recordSpeed = (bytes: number) => {
+        const now = Date.now()
+        samples.push({ at: now, bytes })
+        const cutoff = now - 2500
+        while (samples.length > 1 && samples[0].at < cutoff) samples.shift()
+        const span = Math.max(250, now - samples[0].at)
+        const totalBytes = samples.reduce((sum, item) => sum + item.bytes, 0)
+        this.status.speed = Math.round((totalBytes * 1000) / span)
+      }
+
+      for (let attempt = 0; attempt < this.timing.maxAttempts; attempt++) {
+        if (download.cancelled) throw new UpdateCancelledError()
+        if (attempt > 0) {
+          this.status.retrying = attempt
+          this.status.speed = 0
+          await waitAbortable(this.timing.retryDelayMs, download.controller.signal)
+          if (download.cancelled) throw new UpdateCancelledError()
         }
-      } finally { await reader.cancel().catch(() => {}); await file.close() }
-      if (this.status.received !== asset.size || hash.digest('hex') !== asset.digest) throw new Error('安装包 SHA-256 校验失败，请重新下载。')
+
+        const attemptController = new AbortController()
+        let stalled = false
+        let idleTimer: ReturnType<typeof setTimeout> | undefined
+        const resetIdle = () => {
+          clearTimeout(idleTimer)
+          idleTimer = setTimeout(() => {
+            stalled = true
+            attemptController.abort()
+          }, this.timing.idleTimeoutMs)
+        }
+        const onUserAbort = () => attemptController.abort()
+        download.controller.signal.addEventListener('abort', onUserAbort, { once: true })
+        resetIdle()
+
+        let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+        try {
+          const headers: Record<string, string> = {}
+          if (offset > 0) headers.Range = `bytes=${offset}-`
+          const response = await this.fetcher(asset.url, {
+            cache: 'no-store',
+            headers: offset > 0 ? headers : undefined,
+            signal: attemptController.signal
+          })
+          resetIdle()
+          if (response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429) {
+            await response.body?.cancel().catch(() => {})
+            throw Object.assign(new Error('安装包下载失败（HTTP ' + response.status + '）。'), { fatal: true })
+          }
+          if (!response.ok || !response.body) {
+            await response.body?.cancel().catch(() => {})
+            throw new Error('安装包下载失败（HTTP ' + response.status + '）。')
+          }
+
+          if (offset > 0) {
+            if (response.status === 206 && parseContentRange(response.headers.get('content-range'), offset, asset.size)) {
+              // Verified partial range — continue appending at exact offset.
+            } else if (response.status === 200) {
+              offset = 0
+              this.status.received = 0
+              hash = createHash('sha256')
+              samples.length = 0
+              await file.truncate(0)
+            } else {
+              await response.body.cancel().catch(() => {})
+              throw new Error('断点续传范围不匹配，正在重试。')
+            }
+          }
+
+          reader = response.body.getReader()
+          for (;;) {
+            const { value, done } = await reader.read()
+            if (done) break
+            if (!value?.length) continue
+            resetIdle()
+            this.status.retrying = undefined
+            if (offset + value.length > asset.size) {
+              throw Object.assign(new Error('安装包大小不匹配。'), { fatal: true })
+            }
+            await writeChunk(file, value, offset)
+            hash.update(value)
+            offset += value.length
+            this.status.received = offset
+            recordSpeed(value.length)
+          }
+
+          if (offset === asset.size) break
+          if (attempt + 1 >= this.timing.maxAttempts) {
+            throw new Error('安装包下载中断，请检查网络或切换代理后重试。')
+          }
+        } catch (error) {
+          if (download.cancelled) throw new UpdateCancelledError()
+          const fatal = Boolean((error as { fatal?: boolean } | null)?.fatal)
+          const effective = stalled ? new StallTimeoutError() : error
+          if (fatal || attempt + 1 >= this.timing.maxAttempts) throw effective
+        } finally {
+          clearTimeout(idleTimer)
+          download.controller.signal.removeEventListener('abort', onUserAbort)
+          await reader?.cancel().catch(() => {})
+        }
+      }
+
+      if (download.cancelled) throw new UpdateCancelledError()
+      if (offset !== asset.size || hash.digest('hex') !== asset.digest) {
+        throw new Error('安装包 SHA-256 校验失败，请重新下载。')
+      }
+      await file.close()
+      file = undefined
       const path = join(this.directory, 'Nagi-Update-x64.exe')
       await rename(tmp, path)
       this.status.phase = 'installing'
+      this.status.speed = undefined
+      this.status.retrying = undefined
       return path
     } catch (e) {
       this.status.phase = 'available'
-      this.status.error = (e as Error).message
+      this.status.speed = undefined
+      this.status.retrying = undefined
+      if (e instanceof UpdateCancelledError) {
+        this.status.received = 0
+        this.status.error = undefined
+      } else {
+        this.status.error = (e as Error).message
+      }
       throw e
-    } finally { await rm(tmp, { force: true }).catch(() => {}) }
+    } finally {
+      if (this.activeDownload === download) this.activeDownload = undefined
+      await file?.close().catch(() => {})
+      await rm(tmp, { force: true }).catch(() => {})
+    }
   }
 }

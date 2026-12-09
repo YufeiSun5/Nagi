@@ -14,9 +14,18 @@ const { app, net } = require('electron')
 Object.defineProperty(app, 'isPackaged', { value: true })
 Object.defineProperty(process, 'resourcesPath', { value: process.env.NAGI_TEST_RESOURCES })
 global.testChecks = 0
-net.fetch = async url => {
+net.fetch = async (url, options) => {
   if (url.endsWith('.exe')) {
     global.testDownload = url
+    if (global.testStallOnce) {
+      global.testStallOnce = false
+      const stream = new ReadableStream({
+        start(controller) {
+          options?.signal?.addEventListener('abort', () => controller.error(new Error('cancelled')), { once: true })
+        }
+      })
+      return new Response(stream, { status: 200 })
+    }
     return new Response('x')
   }
   global.testChecks++
@@ -45,6 +54,12 @@ try {
   assert.equal(await panel.getByText('Notes for 0.1.10').isVisible(), true)
   assert.equal(await panel.locator('.other-releases').getAttribute('open'), null)
   assert.equal(await panel.locator('.other-releases details').count(), 1)
+  await app.evaluate(() => { global.testStallOnce = true })
+  await panel.getByRole('button', { name: '安装 0.1.10 并重启' }).click()
+  await panel.getByRole('button', { name: '取消下载' }).waitFor()
+  await panel.getByRole('button', { name: '取消下载' }).click()
+  await panel.getByRole('button', { name: '关闭' }).waitFor()
+  assert.equal(await panel.getByRole('alert').count(), 0)
   await panel.locator('.other-releases > summary').click()
   await panel.getByText('Nagi 0.1.8', { exact: true }).click()
   await panel.getByRole('button', { name: '安装 0.1.8 并重启' }).click()

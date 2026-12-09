@@ -22,7 +22,7 @@ import { PACK_SHARE_TRANSPORTS } from '../packs/types'
 import { ProductImports } from './product-imports'
 import { noteToolName, noteText } from '../packs/tool-notes'
 import { LanPackShare } from '../packs/lan-share'
-import { ReleaseUpdate } from './release-update'
+import { ReleaseUpdate, UpdateCancelledError } from './release-update'
 import { spawn } from 'node:child_process'
 import { showPageMenu } from './page-menu'
 import { overviewSettingsLayout, overviewWindowOptions } from './overview-window'
@@ -638,9 +638,16 @@ async function run() {
   handle('check-update', host => { overviewOnly(host); return checkUpdates() })
   handle('install-update', async (host, version) => {
     overviewOnly(host)
-    pendingInstaller = await updater.prepare(z.string().regex(/^\d+\.\d+\.\d+$/).parse(version))
-    app.quit()
+    try {
+      pendingInstaller = await updater.prepare(z.string().regex(/^\d+\.\d+\.\d+$/).parse(version))
+      app.quit()
+      return true
+    } catch (error) {
+      if (error instanceof UpdateCancelledError) return false
+      throw error
+    }
   })
+  handle('cancel-update', host => { overviewOnly(host); return updater.cancel() })
   const productKey = z.string().regex(/^[a-z0-9][a-z0-9._-]*$/).max(64)
   const selectedPacks = z.array(productKey).nonempty()
   handle('project-tasks', host => { overviewOnly(host); return listProjectTasks(directory) })

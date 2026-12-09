@@ -45,6 +45,7 @@ const desktop: Desktop = {
   updateState: () => ipcRenderer.invoke('desk:update-state'),
   checkUpdate: () => ipcRenderer.invoke('desk:check-update'),
   installUpdate: version => ipcRenderer.invoke('desk:install-update', version),
+  cancelUpdate: () => ipcRenderer.invoke('desk:cancel-update'),
   subscribeUpdate: listener => {
     const handler = (_event: Electron.IpcRendererEvent, state: UpdateState) => listener(state)
     ipcRenderer.on('desk:update-change', handler)

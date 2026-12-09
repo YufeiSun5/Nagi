@@ -2,6 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import type { UpdateState } from '../shared/desktop'
 import { useI18n } from './i18n'
 
+function formatSize(bytes: number) {
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function formatSpeed(bytesPerSec: number) {
+  if (bytesPerSec < 1024) return `${bytesPerSec} B/s`
+  if (bytesPerSec < 1024 * 1024) return `${(bytesPerSec / 1024).toFixed(0)} KB/s`
+  return `${(bytesPerSec / (1024 * 1024)).toFixed(1)} MB/s`
+}
+
 export function useSoftwareUpdate(enabled: boolean) {
   const [state, setState] = useState<UpdateState>()
   useEffect(() => {
@@ -45,37 +56,73 @@ export function SoftwareUpdate({ state, close }: { state: UpdateState; close(): 
   const versions = state.versions ?? []
   const [latest, ...other] = versions
   const [pending, setPending] = useState('')
-  const [progress, setProgress] = useState(0)
+  const [cancelling, setCancelling] = useState(false)
+  const [progress, setProgress] = useState<{ pct: number; received: number; total: number; speed?: number; retrying?: number }>({
+    pct: 0, received: 0, total: 0
+  })
   const [error, setError] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => { dialog.current?.showModal() }, [])
   useEffect(() => {
     if (!pending) return
     let active = true
-    const timer = setInterval(() => {
+    const poll = () => {
       void window.nagi.updateState().then(next => {
-        if (active && next.total) setProgress(Math.min(100, Math.floor(next.received * 100 / next.total)))
+        if (!active) return
+        const total = next.total ?? 0
+        const pct = total > 0 ? Math.min(100, Math.floor(next.received * 100 / total)) : 0
+        setProgress({ pct, received: next.received, total, speed: next.speed, retrying: next.retrying })
       }).catch(() => {})
-    }, 500)
+    }
+    poll()
+    const timer = setInterval(poll, 350)
     return () => { active = false; clearInterval(timer) }
   }, [pending])
   async function install(version: string) {
     setError('')
-    setProgress(0)
+    setCancelling(false)
+    setProgress({ pct: 0, received: 0, total: 0 })
     setPending(version)
-    try { await window.nagi.installUpdate(version) }
-    catch (e) { setError((e as Error).message.replace(/^.*?Error: /, '')); setPending('') }
+    try {
+      const started = await window.nagi.installUpdate(version)
+      if (!started) setPending('')
+    } catch (e) {
+      setError((e as Error).message.replace(/^.*?Error: /, ''))
+      setPending('')
+    } finally {
+      setCancelling(false)
+    }
+  }
+  async function cancelDownload() {
+    if (!pending || cancelling) return
+    setCancelling(true)
+    try { await window.nagi.cancelUpdate() }
+    catch { /* Best-effort cancel. */ }
   }
   if (!latest) return null
   const notes = (item: typeof latest, isHero = false) => <>
     <div className="release-notes">{item.notes || t.updateNoNotes}</div>
-    {pending === item.version && <div className="update-progress" aria-hidden="true">
-      <i style={{ width: `${progress}%` }} />
-    </div>}
+    {pending === item.version && <>
+      <div className="update-progress" aria-hidden="true">
+        <i style={{ width: `${progress.pct}%` }} />
+      </div>
+      {(progress.total > 0 || progress.retrying) && <div className="update-progress-meta">
+        <span>{progress.total > 0 ? `${formatSize(progress.received)} / ${formatSize(progress.total)}` : ''}</span>
+        <span>
+          {progress.retrying
+            ? t.updateRetrying(progress.retrying)
+            : progress.speed !== undefined && progress.speed > 0 ? formatSpeed(progress.speed) : ''}
+        </span>
+      </div>}
+    </>}
     {state.installable && <button type="button" className={isHero ? 'pack-btn btn-hero' : 'pack-btn'} disabled={!!pending}
-      onClick={() => void install(item.version)}>{pending === item.version ? t.updateDownloading(progress) : t.updateInstallRestart(item.version)}</button>}
+      onClick={() => void install(item.version)}>{pending === item.version ? t.updateDownloading(progress.pct) : t.updateInstallRestart(item.version)}</button>}
   </>
-  return <dialog className="dialog" ref={dialog} aria-label={t.updateTitle} onCancel={e => { e.preventDefault(); if (!pending) close() }}>
+  return <dialog className="dialog" ref={dialog} aria-label={t.updateTitle} onCancel={e => {
+    e.preventDefault()
+    if (pending) void cancelDownload()
+    else close()
+  }}>
     <div className="dialog-header update-dialog-head">
       <div>
         <h2>{t.updateTitle}</h2>
@@ -93,7 +140,9 @@ export function SoftwareUpdate({ state, close }: { state: UpdateState; close(): 
       </details>}
       {error && <p role="alert" className="drawer-issue">{error}</p>}
       <div className="update-footer">
-        <button type="button" className="pack-btn btn-ghost" disabled={!!pending} onClick={close}>{t.close}</button>
+        {pending
+          ? <button type="button" className="pack-btn btn-ghost" disabled={cancelling} onClick={() => void cancelDownload()}>{t.updateCancelDownload}</button>
+          : <button type="button" className="pack-btn btn-ghost" onClick={close}>{t.close}</button>}
       </div>
     </div>
   </dialog>

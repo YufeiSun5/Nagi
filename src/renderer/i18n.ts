@@ -289,6 +289,8 @@ const zh = {
   updateLatestTag: '最新版',
   updateNoNotes: '此发行版未提供更新说明。',
   updateDownloading: (pct: number) => `下载中 ${pct}%`,
+  updateCancelDownload: '取消下载',
+  updateRetrying: (attempt: number) => `网络波动，正在断点续传（第 ${attempt} 次）…`,
   updateInstallRestart: (v: string) => `安装 ${v} 并重启`,
   updateOtherVersions: (n: number) => `其他可更新版本（${n}）`,
 
@@ -587,6 +589,8 @@ const en: Messages = {
   updateLatestTag: 'Latest',
   updateNoNotes: 'No release notes provided.',
   updateDownloading: (pct) => `Downloading ${pct}%`,
+  updateCancelDownload: 'Cancel Download',
+  updateRetrying: (attempt) => `Connection stalled, resuming (attempt ${attempt})…`,
   updateInstallRestart: (v) => `Install ${v} & Restart`,
   updateOtherVersions: (n) => `Other versions (${n})`,
 
@@ -882,6 +886,8 @@ const ja: Messages = {
   updateLatestTag: '最新版',
   updateNoNotes: 'このリリースに更新内容はありません。',
   updateDownloading: (pct) => `ダウンロード中 ${pct}%`,
+  updateCancelDownload: 'ダウンロードを中止',
+  updateRetrying: (attempt) => `接続が不安定なため再開中（${attempt}回目）…`,
   updateInstallRestart: (v) => `${v} を導入して再起動`,
   updateOtherVersions: (n) => `その他のバージョン（${n}）`,
 

@@ -9,7 +9,7 @@ export type { PackShareTransportStatus, PackSummary, ToolDisableRule }
 export const browserToolbarHeight = 90
 export type UpdateState = {
   versions?: { version: string; notes: string }[]
-  current: string; latest?: string; installable: boolean; received: number; total?: number; error?: string;
+  current: string; latest?: string; installable: boolean; received: number; total?: number; speed?: number; retrying?: number; error?: string;
   phase: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'installing' | 'error'
 }
 export const browserFrameInset = 5
@@ -150,7 +150,8 @@ export interface Desktop {
   lanShare(): Promise<LanShareState>
   updateState(): Promise<UpdateState>
   checkUpdate(): Promise<UpdateState>
-  installUpdate(version: string): Promise<void>
+  installUpdate(version: string): Promise<boolean>
+  cancelUpdate(): Promise<UpdateState>
   subscribeUpdate(listener: (state: UpdateState) => void): () => void
   setLanShare(role: LanRole, packId?: string): Promise<LanShareState>
   receiveLanPack(offerId: string, code: string): Promise<{ pack: PackSummary; counted: boolean }>

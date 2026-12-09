@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { ReleaseUpdate } from '../../src/main/release-update.ts'
+import { ReleaseUpdate, UpdateCancelledError } from '../../src/main/release-update.ts'
 
 const bytes = Buffer.from('Nagi release fixture')
 const name = 'Nagi-Setup-0.1.7-x64.exe'
@@ -69,4 +69,76 @@ test('hash mismatch leaves no installer and allows a clean retry', async t => {
   assert.deepEqual(await readFile(file), bytes)
   assert.equal(update.state().phase, 'installing')
   await assert.rejects(update.prepare())
+})
+
+test('resumes via HTTP Range after mid-stream stall and cleans stale part files', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'nagi-update-resume-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  await writeFile(join(directory, 'stale-orphan.part'), 'leftover')
+  const ranges = []
+  let calls = 0
+  const update = new ReleaseUpdate(directory, '0.1.6', true, async (request, options) => {
+    if (request !== url) return Response.json([feed])
+    calls++
+    const range = options?.headers && typeof options.headers === 'object' ? options.headers.Range : undefined
+    ranges.push(range ?? null)
+    if (calls === 1) {
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes.subarray(0, 10))
+          // Simulate a hung connection until aborted by idleTimeoutMs.
+          options?.signal?.addEventListener('abort', () => controller.error(new Error('aborted')), { once: true })
+        }
+      })
+      return new Response(stream, { status: 200 })
+    }
+    const start = Number(/^bytes=(\d+)-$/.exec(range ?? '')?.[1] ?? 0)
+    const slice = bytes.subarray(start)
+    return new Response(slice, {
+      status: 206,
+      headers: { 'content-range': `bytes ${start}-${bytes.length - 1}/${bytes.length}` }
+    })
+  }, { idleTimeoutMs: 60, maxAttempts: 4, retryDelayMs: 10 })
+
+  await update.check()
+  const file = await update.prepare()
+  assert.deepEqual(ranges, [null, 'bytes=10-'])
+  assert.deepEqual(await readFile(file), bytes)
+  assert.deepEqual(await readdir(directory), ['Nagi-Update-x64.exe'])
+})
+
+test('cancel aborts a stalled download cleanly without leaving part files or error state', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'nagi-update-cancel-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  let startedResolve
+  const started = new Promise(resolve => { startedResolve = resolve })
+  let cancelMode = true
+  const update = new ReleaseUpdate(directory, '0.1.6', true, async (request, options) => {
+    if (request !== url) return Response.json([feed])
+    if (cancelMode) {
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes.subarray(0, 5))
+          startedResolve()
+          options?.signal?.addEventListener('abort', () => controller.error(new Error('user-abort')), { once: true })
+        }
+      })
+      return new Response(stream, { status: 200 })
+    }
+    return new Response(bytes, { status: 200 })
+  }, { idleTimeoutMs: 5000, maxAttempts: 3, retryDelayMs: 10 })
+
+  await update.check()
+  const downloading = update.prepare()
+  await started
+  update.cancel()
+  await assert.rejects(downloading, error => error instanceof UpdateCancelledError)
+  assert.equal(update.state().phase, 'available')
+  assert.equal(update.state().error, undefined)
+  assert.equal(update.state().received, 0)
+  assert.deepEqual(await readdir(directory), [])
+
+  cancelMode = false
+  const file = await update.prepare()
+  assert.deepEqual(await readFile(file), bytes)
 })

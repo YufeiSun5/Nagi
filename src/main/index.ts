@@ -685,8 +685,19 @@ async function run() {
   function overviewOnly(host: BrowserWindow) {
     if (host !== window) throw new Error('请从静航总览的设置中操作。')
   }
-  const updater = new ReleaseUpdate(join(directory, 'updates'), app.getVersion(),
-    process.platform === 'win32' && process.arch === 'x64' && app.isPackaged, (url, options) => net.fetch(url, options))
+  const updaterPlatform = process.platform === 'darwin' ? 'darwin' : 'win32'
+  const updaterInstallable = app.isPackaged && (
+    (process.platform === 'win32' && process.arch === 'x64') ||
+    (process.platform === 'darwin' && process.arch === 'arm64')
+  )
+  const updater = new ReleaseUpdate(
+    join(directory, 'updates'),
+    app.getVersion(),
+    updaterInstallable,
+    (url, options) => net.fetch(url, options),
+    {},
+    updaterPlatform
+  )
   handle('update-state', host => { overviewOnly(host); return updater.state() })
   let checking: ReturnType<ReleaseUpdate['check']> | undefined
   const checkUpdates = () => {
@@ -696,12 +707,17 @@ async function run() {
     }).finally(() => { checking = undefined })
     return checking
   }
-  if (process.platform === 'win32') void checkUpdates()
+  if (process.platform === 'win32' || process.platform === 'darwin') void checkUpdates()
   handle('check-update', host => { overviewOnly(host); return checkUpdates() })
   handle('install-update', async (host, version) => {
     overviewOnly(host)
     try {
-      pendingInstaller = await updater.prepare(z.string().regex(/^\d+\.\d+\.\d+$/).parse(version))
+      const prepared = await updater.prepare(z.string().regex(/^\d+\.\d+\.\d+$/).parse(version))
+      if (process.platform === 'darwin') {
+        shell.showItemInFolder(prepared)
+        return true
+      }
+      pendingInstaller = prepared
       app.quit()
       return true
     } catch (error) {

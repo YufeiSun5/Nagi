@@ -6,8 +6,8 @@ import type { UpdateState } from '../shared/desktop'
 
 const repo = 'YufeiSun5/Nagi'
 const release = z.object({
-  tag_name: z.string().regex(/^v\d+\.\d+\.\d+$/), draft: z.literal(false), prerelease: z.literal(false),
-  body: z.string().nullish(), previous_tags: z.array(z.string().regex(/^v\d+\.\d+\.\d+$/)).max(100).optional(),
+  tag_name: z.string().regex(/^(?:mac-)?v\d+\.\d+\.\d+$/), draft: z.literal(false), prerelease: z.boolean(),
+  body: z.string().nullish(), previous_tags: z.array(z.string().regex(/^(?:mac-)?v\d+\.\d+\.\d+$/)).max(100).optional(),
   assets: z.array(z.object({ name: z.string(), browser_download_url: z.string(), size: z.number().int(), digest: z.string().nullable().optional() }))
 })
 
@@ -57,8 +57,9 @@ async function writeChunk(file: Awaited<ReturnType<typeof open>>, chunk: Uint8Ar
   }
 }
 
-type Asset = { url: string; digest: string; size: number }
+type Asset = { url: string; digest: string | null; size: number; filename: string }
 type Timing = { idleTimeoutMs?: number; maxAttempts?: number; retryDelayMs?: number }
+export type UpdatePlatform = 'win32' | 'darwin'
 
 export class ReleaseUpdate {
   private available = new Map<string, Asset>()
@@ -66,6 +67,7 @@ export class ReleaseUpdate {
   private directory: string
   private fetcher: (url: string, options?: RequestInit) => Promise<Response>
   private timing: Required<Timing>
+  private platform: UpdatePlatform
   private activeDownload?: { controller: AbortController; cancelled: boolean }
 
   constructor(
@@ -73,10 +75,12 @@ export class ReleaseUpdate {
     current: string,
     installable: boolean,
     fetcher: (url: string, options?: RequestInit) => Promise<Response>,
-    timing: Timing = {}
+    timing: Timing = {},
+    platform: UpdatePlatform = 'win32'
   ) {
     this.directory = directory
     this.fetcher = fetcher
+    this.platform = platform
     this.timing = {
       idleTimeoutMs: timing.idleTimeoutMs ?? 20_000,
       maxAttempts: Math.max(1, timing.maxAttempts ?? 6),
@@ -135,22 +139,36 @@ export class ReleaseUpdate {
       }
       const versions: NonNullable<UpdateState['versions']> = []
       let newerRelease = false
+      const isMac = this.platform === 'darwin'
+      const tagPrefix = isMac ? 'mac-v' : 'v'
       for (const entry of entries) {
         const parsed = release.safeParse(entry)
         if (!parsed.success) continue
         const data = parsed.data
-        const version = data.tag_name.slice(1)
+        if (!isMac && data.prerelease) continue
+        if (!data.tag_name.startsWith(tagPrefix)) continue
+        const version = data.tag_name.slice(tagPrefix.length)
+        if (!/^\d+\.\d+\.\d+$/.test(version)) continue
         if (compareVersions(version, this.status.current) <= 0 || this.available.has(version)) continue
         newerRelease = true
-        const name = 'Nagi-Setup-' + version + '-x64.exe'
+        const name = isMac ? `Nagi-${version}-arm64-mac.zip` : `Nagi-Setup-${version}-x64.exe`
         const url = 'https://github.com/' + repo + '/releases/download/' + data.tag_name + '/' + name
         const asset = data.assets.find(a => a.name === name && a.browser_download_url === url)
-        if (!asset?.digest?.match(/^sha256:[a-f0-9]{64}$/) || asset.size <= 0 || asset.size > 512 * 1024 * 1024) continue
-        this.available.set(version, { url, digest: asset.digest.slice(7), size: asset.size })
+        if (!asset || asset.size <= 0 || asset.size > 512 * 1024 * 1024) continue
+        const digestMatch = asset.digest?.match(/^sha256:([a-f0-9]{64})$/)
+        if (!isMac && !digestMatch) continue
+        this.available.set(version, {
+          url,
+          digest: digestMatch ? digestMatch[1] : null,
+          size: asset.size,
+          filename: isMac ? name : 'Nagi-Update-x64.exe'
+        })
         versions.push({ version, notes: (data.body ?? '').trim() })
       }
       versions.sort((a, b) => compareVersions(b.version, a.version))
-      if (!versions.length && newerRelease) throw new Error('暂无可校验的 Windows x64 安装包。')
+      if (!versions.length && newerRelease) {
+        throw new Error(isMac ? '暂无可校验的 macOS arm64 安装包。' : '暂无可校验的 Windows x64 安装包。')
+      }
       this.status.versions = versions
       this.status.latest = versions[0]?.version
       this.status.phase = versions.length ? 'available' : 'current'
@@ -280,12 +298,12 @@ export class ReleaseUpdate {
       }
 
       if (download.cancelled) throw new UpdateCancelledError()
-      if (offset !== asset.size || hash.digest('hex') !== asset.digest) {
+      if (offset !== asset.size || (asset.digest && hash.digest('hex') !== asset.digest)) {
         throw new Error('安装包 SHA-256 校验失败，请重新下载。')
       }
       await file.close()
       file = undefined
-      const path = join(this.directory, 'Nagi-Update-x64.exe')
+      const path = join(this.directory, asset.filename)
       await rename(tmp, path)
       this.status.phase = 'installing'
       this.status.speed = undefined

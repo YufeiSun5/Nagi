@@ -7053,10 +7053,10 @@ details[open] > summary .summary-chevron {
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
   user-select: none;
   pointer-events: none;
-  opacity: 0.92;
+  opacity: 0.94;
 }
 
 .workspace-stage-drag {

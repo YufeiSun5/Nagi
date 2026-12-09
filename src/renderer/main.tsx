@@ -16,7 +16,8 @@ import { InstalledPackGroups } from './InstalledPackGroups'
 import { SoftwareUpdate, UpdateCheck, useSoftwareUpdate } from './SoftwareUpdate'
 import { activityForSlot, ProjectTaskDrawer, ProjectTaskList, useProjectTasks, type SlotTaskActivity } from './ProjectTasks'
 import { overviewProjectTasks } from '../shared/project-tasks'
-import workspaceArt from './assets/workspace-art.svg'
+import workspaceArtDark from './assets/workspace-art-dark.svg'
+import workspaceArtLight from './assets/workspace-art-light.svg'
 
 const blank: DeskState = { slots: [], profiles: [], takeover: null }
 const windowsDesktop = window.nagi.windows
@@ -3476,7 +3477,7 @@ function App() {
               })} />
             {!splitActive && <ReadOnlyFrame key={previewKey(splitPage)} slotId={splitSlot.slot_id} page={splitPage} actualSize={actualSize} recording={recorder.recording} />}
           </> : <div className="workspace-stage-empty">
-            <img className="workspace-stage-wallpaper" src={workspaceArt} alt="" draggable={false} />
+            <img className="workspace-stage-wallpaper" src={isDark ? workspaceArtDark : workspaceArtLight} alt="" draggable={false} />
             {!drawerOpen && <div className="workspace-stage-drag drag-region" aria-hidden="true" />}
             <div className="workspace-stage-glass">
               <BrandMark size={18} />

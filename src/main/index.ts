@@ -180,16 +180,18 @@ async function run() {
     if (activeWindowLayout === nextLayout || window.isDestroyed()) return
     activeWindowLayout = nextLayout
     if (nextLayout === 'split') {
+      if (window.isMaximized()) window.unmaximize()
       preSplitBounds = window.getBounds()
       window.setMinimumSize(820, 540)
       const current = window.getBounds()
       if (current.width < 960) {
-        window.setBounds(splitWorkspaceBounds(current), true)
+        window.setBounds(splitWorkspaceBounds(current), process.platform === 'darwin')
       }
     } else {
       if (service.snapshot(true, window).takeover) {
         await service.release(window).catch(() => undefined)
       }
+      if (window.isMaximized()) window.unmaximize()
       const base = overviewWindowOptions()
       window.setMinimumSize(base.minWidth ?? 320, base.minHeight ?? 520)
       const restore = preSplitBounds ?? {
@@ -198,7 +200,7 @@ async function run() {
         width: base.width ?? 440,
         height: base.height ?? 780
       }
-      window.setBounds(restore, true)
+      window.setBounds(restore, process.platform === 'darwin')
       preSplitBounds = undefined
     }
   }
@@ -209,7 +211,7 @@ async function run() {
       : overviewWindowOptions()
     const host = new BrowserWindow({
       ...(seat ? { width: 1280, height: 860, minWidth: 740, minHeight: 520 } : overviewInit),
-      show: false, title: 'NAGI', backgroundColor: process.platform === 'darwin' ? '#00000000' : '#18202d',
+      show: false, title: 'NAGI', backgroundColor: process.platform === 'darwin' ? '#00000000' : (nativeTheme.shouldUseDarkColors ? '#0c0d0f' : '#eef0f4'),
       ...(process.platform === 'win32' ? { frame: false } : {}),
       ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const, vibrancy: 'under-window' as const,
         visualEffectState: 'active' as const, trafficLightPosition: { x: 16, y: seat ? 15 : 18 } } : {}),
@@ -1560,7 +1562,7 @@ async function run() {
   handle('open-settings-from-popover', (host, rawSection) => {
     const popover = popoverByWindow.get(host)
     if (popover) closeToolbarPopover(popover.parent)
-    const section = z.enum(['extensions', 'plugins', 'mcp', 'production', 'workspace']).optional().parse(rawSection) ?? 'extensions'
+    const section = z.enum(['extensions', 'plugins', 'mcp', 'production', 'workspace', 'ui', 'media']).optional().parse(rawSection) ?? 'extensions'
     if (!window.isDestroyed()) {
       window.show()
       window.focus()

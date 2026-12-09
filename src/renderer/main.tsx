@@ -1968,12 +1968,13 @@ function mergeTabOrder(slotId: string, pages: PageState[]): PageState[] {
   return orderedIds.map((id) => byId.get(id)!).filter(Boolean)
 }
 
-function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing, setEditing, run, onTakeover, onChoose, onNewTab, onCloseTab, onScreenshot, recordingControl, onClose }: {
+function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing, setEditing, run, onTakeover, onChoose, onNewTab, onCloseTab, onScreenshot, recordingControl, onClose, splitMode = false }: {
   slot: SlotState; page: PageState; active: DeskState['takeover']; editing?: string; setEditing(value?: string): void;
   actualSize: boolean; onToggleSize(): void;
   run: Run; onTakeover(address?: string, anchor?: AnchorRect): void; onChoose(pageId: string): void;
   onNewTab(): void; onCloseTab(pageId: string): void; onScreenshot(): Promise<void>; onClose(): void
   recordingControl: ReactNode
+  splitMode?: boolean
 }) {
   const { t } = useI18n()
   const [copied, setCopied] = useState(false)
@@ -2240,7 +2241,7 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
           <strong className="browser-seat" title={slotTitle(slot)}>{slotTitle(slot)}</strong>
         </>}
       </div>
-      {windowsDesktop && <WindowControls />}
+      {windowsDesktop && <WindowControls overview={splitMode} />}
     </div>
     <div className="browser-toolbar">
       <div className="browser-navigation">
@@ -2339,7 +2340,7 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
           <Icon name="return" />交还
         </button>
         <button className="icon-button toolbar-close" aria-label="收起窗口（席位继续后台运行）" title="收起窗口（席位继续后台运行）" onClick={onClose}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M6.5 12h11" />
           </svg>
         </button>
@@ -2352,7 +2353,7 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
         {viewportPill}
         <button className="toolbar-cta toolbar-return" title="收起交互窗口" onClick={() => run(window.nagi.release)}><Icon name="return" />交还</button>
         <button className="icon-button toolbar-close" aria-label="收起窗口（席位继续后台运行）" title="收起窗口（席位继续后台运行）" onClick={onClose}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M6.5 12h11" />
           </svg>
         </button>
@@ -2370,7 +2371,7 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
         <button ref={takeoverBtnRef} className="toolbar-cta toolbar-return toolbar-takeover" disabled={!page.ready || slot.controller !== 'codex'}
           onClick={(event) => onTakeover(undefined, rectOf(event.currentTarget))}><Icon name="expand" />接管</button>
         <button className="icon-button toolbar-close" aria-label="收起窗口（席位继续后台运行）" title="收起窗口（席位继续后台运行）" onClick={onClose}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M6.5 12h11" />
           </svg>
         </button>
@@ -3107,7 +3108,7 @@ function App() {
     const observer = new ResizeObserver(() => { void window.nagi.resize(area()).catch(fail) })
     observer.observe(node)
     return () => observer.disconnect()
-  }, [active?.page_id, seatContext])
+  }, [active?.page_id, seatContext, splitMode])
   const [savedShot, setSavedShot] = useState<ScreenshotSavedInfo | null>(null)
   useEffect(() => {
     if (!savedShot) return
@@ -3412,7 +3413,7 @@ function App() {
           }}>
             <Icon name="settings" />
           </button>
-          {windowsDesktop && <WindowControls overview />}
+          {windowsDesktop && !splitMode && <WindowControls overview />}
         </div>
       </header>
       {desk.wos_config_access && <p className="drawer-issue wos-config-access" role="status">
@@ -3488,6 +3489,7 @@ function App() {
           {splitSlot && splitPage ? <>
             <ControlLighting key={splitSlot.slot_id} busy={Boolean(splitSlot.automation_active)} />
             <BrowserToolbar key={'split-toolbar-' + splitSlot.slot_id} slot={splitSlot} page={splitPage} active={splitActive}
+              splitMode
               recordingControl={<SeatRecordControl slot={splitSlot} page={splitPage} splitMode recorder={recorder} />}
               actualSize={actualSize} onToggleSize={() => setActualSize((previous) => !previous)}
               editing={splitActive && editing?.pageId === splitPage.page_id ? editing.address : undefined}
@@ -3526,6 +3528,7 @@ function App() {
           </> : <div className="workspace-stage-empty">
             <img className="workspace-stage-wallpaper" src={isDark ? workspaceArtDark : workspaceArtLight} alt="" draggable={false} />
             {!drawerOpen && <div className="workspace-stage-drag drag-region" aria-hidden="true" />}
+            {windowsDesktop && <div className="workspace-stage-win-controls"><WindowControls overview /></div>}
             <div className="workspace-stage-glass">
               <BrandMark size={18} />
               <div className="workspace-stage-copy">
@@ -3626,7 +3629,9 @@ function App() {
           }}>{stopping ? '正在停止' : '停止席位'}</button>
       </div>
     </Modal>}
-    {recorder.saved && !recorder.recording && !pending && !stopId && <div role="status" className={active ? 'recording-toast browser-recording-toast' : 'recording-toast'}>
+    {recorder.saved && !recorder.recording && !pending && !stopId && <div role="status"
+      className={splitMode ? 'recording-toast split-recording-toast' : active ? 'recording-toast browser-recording-toast' : 'recording-toast'}
+      style={splitMode ? { width: Math.max(240, sidebarWidth - 24) } : undefined}>
       <div className="recording-toast-info">
         <strong>录制已保存</strong>
         <span title={recorder.saved.path}>{recorder.saved.filename} · {formatBytes(recorder.saved.bytes)}</span>
@@ -3639,7 +3644,9 @@ function App() {
         <button type="button" className="icon-button" aria-label="关闭录制提示" onClick={recorder.dismissSaved}><Icon name="close" /></button>
       </div>
     </div>}
-    {savedShot && !recorder.saved && !pending && !stopId && <div role="status" className={active || seatContext ? 'recording-toast browser-recording-toast' : 'recording-toast'}>
+    {savedShot && !recorder.saved && !pending && !stopId && <div role="status"
+      className={splitMode ? 'recording-toast split-recording-toast' : active || seatContext ? 'recording-toast browser-recording-toast' : 'recording-toast'}
+      style={splitMode ? { width: Math.max(240, sidebarWidth - 24) } : undefined}>
       <div className="recording-toast-info">
         <strong>{t.screenshotSaved}</strong>
         <span title={savedShot.path}>{savedShot.filename} · {savedShot.width}×{savedShot.height} · {formatBytes(savedShot.bytes)}</span>
@@ -3653,7 +3660,9 @@ function App() {
         <button type="button" className="icon-button" aria-label={t.closeNotice} onClick={() => setSavedShot(null)}><Icon name="close" /></button>
       </div>
     </div>}
-    {error && !pending && !stopId && <div role="alert" className={active ? 'error browser-error' : 'error'}><span>{error}</span>
+    {error && !pending && !stopId && <div role="alert"
+      className={splitMode ? 'error split-error' : active ? 'error browser-error' : 'error'}
+      style={splitMode ? { width: Math.max(240, sidebarWidth - 24) } : undefined}><span>{error}</span>
       <button className="icon-button" aria-label="关闭错误提示" onClick={() => setError('')}><Icon name="close" /></button></div>}
   </LanguageContext.Provider>
 }

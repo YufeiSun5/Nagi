@@ -533,12 +533,19 @@ button.icon-button:hover:not(:disabled) { color: var(--text); }
 
 .brand-mark { flex: none; display: block; transform: translateY(0.75px); }
 
-.windows .overview { overflow: visible; }
-.windows .overview .bar {
+.windows .overview:not(.workspace-sidebar) { overflow: visible; }
+.windows .overview:not(.workspace-sidebar) .bar {
   display: flex;
   width: 100vw;
   padding: 0 0 0 8px;
   gap: 8px;
+}
+.windows .workspace-sidebar { overflow-y: auto; }
+.windows .workspace-sidebar .bar {
+  display: flex;
+  width: 100%;
+  padding: 0 10px 0 12px;
+  gap: 6px;
 }
 .windows .bar-tools { margin-left: auto; }
 .windows .page-tabs { padding-inline: 8px 0; }
@@ -566,7 +573,8 @@ button.icon-button:hover:not(:disabled) { color: var(--text); }
 .windows .window-controls button:hover { background: var(--surface-hover); }
 .windows .window-controls button:last-child:hover { background: #c42b1c; color: white; }
 .windows .toolbar-close { display: none; }
-.windows .settings-drawer { top: var(--bar-height); height: calc(100% - var(--bar-height)); }
+.windows .workspace-stage .toolbar-close { display: inline-flex; }
+.windows .settings-drawer[data-beside="true"] { top: var(--bar-height); height: calc(100% - var(--bar-height)); }
 @container (max-width: 430px) {
   .windows .overview .bar-presence { font-size: 0; padding: 0; gap: 0; }
 }
@@ -5103,6 +5111,7 @@ button.project-task-chip.is-clickable:hover {
 }
 
 .browser-error { bottom: auto; top: 6px; left: 96px; }
+.split-error { left: 12px; right: auto; bottom: 14px; max-width: none; margin-inline: 0; }
 
 /* ── Personal Solo Chip & Chrome-style Floating Popovers ────────────────── */
 
@@ -5697,6 +5706,16 @@ body:has(.prompt-card) {
   left: auto;
   right: 18px;
   margin-inline: 0;
+}
+
+.split-recording-toast {
+  left: 12px;
+  right: auto;
+  bottom: 14px;
+  max-width: none;
+  margin-inline: 0;
+  flex-wrap: wrap;
+  row-gap: 6px;
 }
 
 .recording-toast-info {
@@ -6752,7 +6771,7 @@ details[open] > summary .summary-chevron {
   padding: 2px 4px 2px 3px;
   border-radius: 999px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--hairline-strong);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
 }
 
@@ -6836,7 +6855,7 @@ details[open] > summary .summary-chevron {
   gap: 10px;
   padding: 12px;
   border-radius: 12px;
-  border: 1.5px solid var(--border);
+  border: 1.5px solid var(--hairline-strong);
   background: var(--surface);
   text-align: left;
   cursor: pointer;
@@ -6924,10 +6943,10 @@ details[open] > summary .summary-chevron {
   min-height: 58px;
   padding: 8px 10px;
   border-radius: 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--hairline-strong);
   background: var(--surface);
   color: var(--text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
   font-size: 11px;
   line-height: 1.4;
   resize: vertical;
@@ -6959,8 +6978,8 @@ details[open] > summary .summary-chevron {
   padding: 7px 9px;
   border-radius: 7px;
   background: var(--surface-hover);
-  border: 1px solid var(--border);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  border: 1px solid var(--hairline-strong);
+  font-family: "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
   font-size: 11px;
   color: var(--text);
   word-break: break-all;
@@ -7085,6 +7104,25 @@ details[open] > summary .summary-chevron {
   z-index: 2;
 }
 
+.windows .workspace-stage-drag {
+  right: 104px;
+}
+
+.workspace-stage-win-controls {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 5;
+  display: flex;
+  align-items: stretch;
+  -webkit-app-region: no-drag;
+}
+
+.workspace-stage-win-controls .window-controls {
+  height: 44px;
+  margin-left: 0;
+}
+
 .workspace-stage-glass {
   position: relative;
   z-index: 2;
@@ -7139,7 +7177,7 @@ details[open] > summary .summary-chevron {
   gap: 4px;
   padding: 10px 8px;
   border-radius: 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--hairline-strong);
   background: var(--surface);
   color: var(--text);
   text-align: center;

@@ -86,8 +86,8 @@ try {
   assert.equal(await heading('kf36').locator('span').textContent(),'4 个 Toolset · 1 个工具')
 
   for (const [general,language,capabilities,shared,count] of [
-    ['常规与工作区','English','MCP Tools','Shared Core','4 toolsets · 1 tool'],
-    ['General','日本語','MCP Tools','共通基盤（Core）','4 Toolset · 1 ツール']
+    ['UI','English','MCP Tools','Shared Core','4 toolsets · 1 tool'],
+    ['UI','日本語','MCP Tools','共通基盤（Core）','4 Toolset · 1 ツール']
   ]) {
     await settings.getByRole('button',{name:general,exact:true}).click()
     await settings.getByRole('radio',{name:language,exact:true}).click()

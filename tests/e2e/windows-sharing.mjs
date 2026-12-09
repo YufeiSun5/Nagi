@@ -26,6 +26,12 @@ try {
   await writeFile(join(pack, 'manifest.json'), JSON.stringify({ apiVersion: 1, id: 'lan-example', name: 'LAN test fixture', version: '1.0.0' }))
   const sender = await instance('sender')
   const receiver = await instance('receiver')
+  // Default startup is split workspace mode with single top-right Windows controls.
+  await sender.page.locator('.workspace-split').waitFor()
+  assert.equal(await sender.page.locator('.window-controls').count(), 1)
+  assert.equal(await sender.page.locator('.workspace-sidebar .window-controls').count(), 0)
+  await sender.page.evaluate(() => window.nagi.savePreferences({ layout_mode: 'multi' }))
+  await sender.page.waitForFunction(() => !document.querySelector('.workspace-split'))
   const original = await sender.app.evaluate(({ BrowserWindow, screen }) => {
     const win = BrowserWindow.getAllWindows()[0]
     const area = screen.getDisplayMatching(win.getBounds()).workArea
@@ -66,7 +72,7 @@ try {
   await receiver.page.getByRole('button', { name: '局域网接收' }).click()
   await send.locator('summary').click()
   await send.getByRole('checkbox').check()
-  await send.getByRole('button', { name: '局域网分享' }).click()
+  await send.getByRole('button', { name: /局域网/ }).click()
   const pin = await send.locator('.lan-code strong').innerText()
   assert.match(pin, /^\d{4}$/)
   await receive.getByRole('radio', { name: /LAN test fixture/ }).waitFor()
@@ -97,7 +103,7 @@ try {
   await writeFile(join(pack, 'manifest.json'), JSON.stringify({ ...JSON.parse(originalManifest), entry: 'replacement.mjs',
     files: { 'replacement.mjs': createHash('sha256').update(entry).digest('hex') } }))
   await sender.page.getByRole('button', { name: '热重载' }).click()
-  await send.getByRole('button', { name: '局域网分享' }).click()
+  await send.getByRole('button', { name: /局域网/ }).click()
   await receive.getByRole('radio', { name: /LAN test fixture/ }).waitFor()
   await receive.getByRole('textbox').fill(await send.locator('.lan-code strong').innerText())
   await receive.getByRole('button', { name: '接收并安装' }).click()

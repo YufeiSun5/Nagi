@@ -31,7 +31,7 @@ export function overviewSettingsLayout(host: BrowserWindow) {
     if (!open) {
       layout = undefined
       restore()
-      return null
+      return { overviewWidth: host.getContentBounds().width }
     }
     if (!layout) {
       const bounds = host.getBounds()

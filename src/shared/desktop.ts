@@ -1,3 +1,4 @@
+import type { ProjectTask } from './project-tasks'
 import type { Area, Connection, DeskState, SlotState, StartRequest } from './contracts'
 import type { PackShareTransportStatus, PackSummary, ToolDisableRule } from '../packs/types'
 import type { LanRole, LanShareState } from '../packs/types'
@@ -119,6 +120,7 @@ export interface Desktop {
   windowAction(action: 'state' | 'minimize' | 'maximize' | 'close'): Promise<boolean>
   context(): Promise<DesktopContext>
   state(): Promise<DeskState>
+  projectTasks(): Promise<ProjectTask[]>
   subscribe(listener: (state: DeskState) => void): () => void
   preferences(): Promise<DesktopPreferences>
   settingsLayout(open: boolean): Promise<{ overviewWidth: number } | null>

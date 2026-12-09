@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { createRoot } from 'react-dom/client'
 import type { DeskState, PageState, Platform, SlotState } from '../shared/contracts'
 import { browserFrameInset, browserToolbarHeight, type BrowserAction, type BrowserExtension, type ChromeExtensionCandidate, type DesktopContext, type DesktopPreferences, type DesktopPreferencesPatch, type DownloadInfo, type InstalledExtensionInfo, type MediaFileInfo, type MediaKind, type PackShareTransportStatus, type PackSummary, type RecordingSavedInfo, type RecordingTarget, type ScreenshotSavedInfo, type SettingsSection, type ThemeMode, type ToolDisableRule, type UiLanguage, type WorkflowPlugin } from '../shared/desktop'
-import { overviewDefaultWidth, overviewSettingsWidth } from '../shared/overview-layout'
+import { overviewSettingsMinBesideWidth, overviewSettingsWidth } from '../shared/overview-layout'
 import './style.css'
 import { dictionaries, htmlLang, LanguageContext, useI18n } from './i18n'
 import { productForPack } from '../packs/product'
@@ -12,6 +12,7 @@ import { PackImportReview, type PendingPackImport } from './PackProductTransfer'
 import { ToolNoteEditor } from './ToolNoteEditor'
 import { InstalledPackGroups } from './InstalledPackGroups'
 import { SoftwareUpdate, UpdateCheck, useSoftwareUpdate } from './SoftwareUpdate'
+import { ProjectTaskDrawer, ProjectTaskList, useProjectTasks } from './ProjectTasks'
 
 const blank: DeskState = { slots: [], profiles: [], takeover: null }
 const windowsDesktop = window.nagi.windows
@@ -1510,8 +1511,8 @@ function SlotCard({ slot, preview, recordingSlotId, onView, onTakeover, onToggle
   </article>
 }
 
-function Gallery({ slots, launchingTemp, recordingSlotId, recordingActive, onLaunchTemp, onOpenProfile, onOpen, onTakeover, onToggleRecordSlot, onInspectExtensions, onStop }: {
-  slots: SlotState[]; launchingTemp: boolean; recordingSlotId?: string; recordingActive?: boolean;
+function Gallery({ slots, projectTasks, launchingTemp, recordingSlotId, recordingActive, onLaunchTemp, onOpenProfile, onOpen, onTakeover, onToggleRecordSlot, onInspectExtensions, onStop }: {
+  slots: SlotState[]; projectTasks: ReactNode; launchingTemp: boolean; recordingSlotId?: string; recordingActive?: boolean;
   onLaunchTemp(): void; onOpenProfile(): void;
   onOpen(slot: SlotState, page: PageState): void; onTakeover(slot: SlotState, page: PageState, anchor?: AnchorRect): void;
   onToggleRecordSlot(slot: SlotState, page: PageState): void;
@@ -1556,6 +1557,7 @@ function Gallery({ slots, launchingTemp, recordingSlotId, recordingActive, onLau
   }, [hasSeats, recordingActive])
 
   return <main className="desk">
+    {projectTasks}
     {slots.length ? <div className="grid">
       {slots.toSorted((left, right) => left.cell - right.cell).map((slot) => {
         const page = rootPage(slot)
@@ -2558,12 +2560,13 @@ function App() {
   const [desk, setDesk] = useState<DeskState>(blank)
   const [context, setContext] = useState<DesktopContext | undefined>(undefined)
   const update = useSoftwareUpdate(windowsDesktop && context === null)
+  const projectTasks = useProjectTasks(context === null)
+  const [projectRunId, setProjectRunId] = useState<string>()
   const [updatesOpen, setUpdatesOpen] = useState(false)
   const [preferences, setPreferences] = useState<DesktopPreferences>({ temporary_start_url: '', theme: 'system' })
   const [isDark, setIsDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
-  const [dialog, setDialog] = useState<'create' | 'settings' | null>(null)
+  const [dialog, setDialog] = useState<'create' | 'settings' | 'project-task' | null>(null)
   const [settingsOverviewWidth, setSettingsOverviewWidth] = useState<number>()
-  const [settingsExpanded, setSettingsExpanded] = useState(false)
   const [settingsReady, setSettingsReady] = useState(false)
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth)
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('extensions')
@@ -2583,24 +2586,22 @@ function App() {
   const seatContext = context && !('popover' in context) ? context : null
   const active = desk.takeover
   const settingsOpen = context === null && dialog === 'settings' && !active
-  const settingsBeside = settingsOpen && settingsReady && settingsOverviewWidth !== undefined && viewportWidth >= 760
-  const leftColumn = Math.min(settingsOverviewWidth ?? overviewDefaultWidth, Math.max(260, viewportWidth - 540))
-  const drawerWidth = settingsBeside ? Math.min(overviewSettingsWidth, viewportWidth - leftColumn) : overviewSettingsWidth
-  const overviewWidthExpr = settingsBeside
-    ? `min(100%, max(${leftColumn}px, calc(100% - ${drawerWidth}px)))`
-    : settingsOverviewWidth !== undefined && settingsExpanded
-      ? `min(100%, ${settingsOverviewWidth}px)`
-      : undefined
-  const openSettings = (section: SettingsSection = 'extensions', slotId = '') => {
+  const projectTaskOpen = context === null && dialog === 'project-task' && !active
+  const drawerOpen = settingsOpen || projectTaskOpen
+  const drawerSpace = settingsOverviewWidth === undefined ? 0 : viewportWidth - settingsOverviewWidth
+  const settingsBeside = drawerOpen && settingsReady && drawerSpace >= overviewSettingsMinBesideWidth
+  const drawerWidth = settingsBeside ? Math.min(overviewSettingsWidth, drawerSpace) : overviewSettingsWidth
+  const overviewWidthExpr = settingsOverviewWidth === undefined ? undefined : `min(100%, ${settingsOverviewWidth}px)`
+  const openDrawer = (kind: 'settings' | 'project-task') => {
     setError('')
+    const width = window.innerWidth
+    setSettingsOverviewWidth(previous => previous ?? width)
+    setDialog(kind)
+  }
+  const openSettings = (section: SettingsSection = 'extensions', slotId = '') => {
     setSettingsSlotId(slotId)
     setSettingsSection(section)
-    const willExpand = window.innerWidth < overviewDefaultWidth + overviewSettingsWidth
-    setSettingsExpanded(willExpand)
-    if (willExpand) {
-      setSettingsOverviewWidth((previous) => previous ?? Math.min(window.innerWidth, overviewDefaultWidth))
-    }
-    setDialog('settings')
+    openDrawer('settings')
   }
   const slot = desk.slots.find((item) => item.slot_id === (active?.slot_id ?? seatContext?.slotId))
   const selectedId = active?.page_id || viewPageId || seatContext?.pageId
@@ -2686,36 +2687,40 @@ function App() {
   useEffect(() => {
     if (context !== null) return
     let current = true
-    if (!settingsOpen) {
-      setSettingsReady(false)
-      void window.nagi.settingsLayout(false).catch(() => null).then(() => {
-        if (!current) return
-        setViewportWidth(window.innerWidth)
+    let restoredWidth: number | undefined
+    const onResize = () => {
+      const width = window.innerWidth
+      setViewportWidth(width)
+      if (restoredWidth !== undefined && Math.abs(width - restoredWidth) <= 1) {
+        restoredWidth = undefined
         setSettingsOverviewWidth(undefined)
-        setSettingsExpanded(false)
-      })
-      return () => { current = false }
+      }
     }
-    const onResize = () => setViewportWidth(window.innerWidth)
     window.addEventListener('resize', onResize)
-    const open = (overviewWidth: number) => {
-      if (!current) return
-      onResize()
-      setSettingsOverviewWidth(overviewWidth)
-      setSettingsReady(true)
+    if (drawerOpen) {
+      void window.nagi.settingsLayout(true).catch(() => null).then(() => {
+        if (!current) return
+        onResize()
+        setSettingsReady(true)
+      })
+    } else {
+      setSettingsReady(false)
+      void window.nagi.settingsLayout(false).catch(() => null).then(layout => {
+        if (!current) return
+        // Keep the cards pinned until the renderer observes the restored window size.
+        restoredWidth = layout?.overviewWidth ?? window.innerWidth
+        onResize()
+      })
     }
-    void window.nagi.settingsLayout(true)
-      .then((layout) => open(layout?.overviewWidth ?? overviewDefaultWidth))
-      .catch(() => open(overviewDefaultWidth))
     return () => {
       current = false
       window.removeEventListener('resize', onResize)
     }
-  }, [context, settingsOpen])
+  }, [context, drawerOpen])
   useEffect(() => {
     if (context !== null) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && settingsOpen && settingsBeside && !pending && !stopId && !event.defaultPrevented) {
+      if (event.key === 'Escape' && drawerOpen && settingsBeside && !pending && !stopId && !event.defaultPrevented) {
         event.preventDefault()
         setDialog(null)
       }
@@ -2726,7 +2731,7 @@ function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [context, settingsOpen, settingsBeside, pending, stopId])
+  }, [context, drawerOpen, settingsBeside, pending, stopId])
 
   function confirm() {
     if (!pending || !canConfirm || confirming) return
@@ -2937,6 +2942,10 @@ function App() {
           : 'macOS 拒绝了读取 WOS 项目配置。请在系统设置中检查静航的文件访问权限，再重试 WOS 操作。'}
       </p>}
       <Gallery slots={desk.slots}
+        projectTasks={<ProjectTaskList tasks={projectTasks} open={id => {
+          setProjectRunId(id)
+          openDrawer('project-task')
+        }} />}
         launchingTemp={launchingTemp}
         recordingSlotId={recorder.recordingSlotId}
         recordingActive={recorder.recording}
@@ -2969,6 +2978,9 @@ function App() {
       profiles={desk.profiles.filter((item) => !desk.slots.some((slot) => slot.profile_id === item.profile_id))}
       close={() => setDialog(null)} />}
     {updatesOpen && update?.phase === 'available' && <SoftwareUpdate state={update} close={() => setUpdatesOpen(false)} />}
+    {projectTaskOpen && settingsReady && settingsOverviewWidth !== undefined && <ProjectTaskDrawer
+      task={projectTasks.find(task => task.id === projectRunId)} slots={desk.slots} slotTitle={slotTitle}
+      beside={settingsBeside} width={drawerWidth} close={() => setDialog(null)} />}
     {settingsOpen && settingsReady && settingsOverviewWidth !== undefined && <SettingsDrawer slots={desk.slots} profiles={desk.profiles} beside={settingsBeside} drawerWidth={drawerWidth}
       openUpdates={() => { setDialog(null); setUpdatesOpen(true) }}
       preferences={preferences} initialSection={settingsSection} initialSlotId={settingsSlotId}

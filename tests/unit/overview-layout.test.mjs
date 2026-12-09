@@ -8,8 +8,8 @@ const besideWidth = overviewDefaultWidth + overviewSettingsWidth
 
 test('adds only the width missing for settings', () => {
   assert.deepEqual(planOverviewSettings(overview, display, true), { overviewWidth: overviewDefaultWidth, width: besideWidth, x: overview.x })
-  assert.deepEqual(planOverviewSettings({ ...overview, width: 860 }, display, true), {
-    overviewWidth: overviewDefaultWidth, width: besideWidth, x: overview.x
+  assert.deepEqual(planOverviewSettings({ ...overview, width: 570 }, display, true), {
+    overviewWidth: 570, width: 570 + overviewSettingsWidth, x: overview.x
   })
 })
 
@@ -28,7 +28,7 @@ test('reserves the native window frame outside the two content columns', () => {
 
 test('keeps an already wide window and a window in a native fixed state intact', () => {
   const wide = { ...overview, width: besideWidth + 100 }
-  assert.deepEqual(planOverviewSettings(wide, display, true), { overviewWidth: overviewDefaultWidth, width: wide.width, x: overview.x })
+  assert.deepEqual(planOverviewSettings(wide, display, true), { overviewWidth: wide.width, width: wide.width, x: overview.x })
   assert.deepEqual(planOverviewSettings(overview, display, false), { overviewWidth: overviewDefaultWidth, width: overview.width, x: overview.x })
 })
 
@@ -46,4 +46,8 @@ test('fills the available work area on small screens and clamps an off-screen or
     overviewWidth: overview.width, width: 1024, x: 0
   })
   assert.equal(planOverviewSettings({ ...overview, x: -10 }, display, true).x, 0)
+  const narrow = { ...small, width: 900 }
+  assert.deepEqual(planOverviewSettings(overview, narrow, true), {
+    overviewWidth: overview.width, width: overview.width, x: overview.x
+  })
 })

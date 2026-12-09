@@ -27,6 +27,7 @@ import { spawn } from 'node:child_process'
 import { showPageMenu } from './page-menu'
 import { overviewSettingsLayout, overviewWindowOptions } from './overview-window'
 import { RecordingManager } from './recordings'
+import { listProjectTasks } from './project-tasks'
 import { planSeatWindow } from './seat-window-bounds'
 
 import { macStartupPolicy } from './startup-policy'
@@ -626,6 +627,7 @@ async function run() {
   })
   const productKey = z.string().regex(/^[a-z0-9][a-z0-9._-]*$/).max(64)
   const selectedPacks = z.array(productKey).nonempty()
+  handle('project-tasks', host => { overviewOnly(host); return listProjectTasks(directory) })
   handle('tool-notes',host => { overviewOnly(host); return packs.notes.list() })
   handle('set-tool-note',(host,name,note) => { overviewOnly(host); return packs.setToolNote(noteToolName.parse(name),noteText.parse(note)) })
   handle('export-product',async (host,rawId,rawSelection) => {

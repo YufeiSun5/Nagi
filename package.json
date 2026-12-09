@@ -1,6 +1,6 @@
 {
   "name": "nagi",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "private": true,
   "description": "静航浏览器 · Local Chromium workspace for AI tools",
   "author": "Nagi",
@@ -78,7 +78,12 @@
     "npmRebuild": false,
     "win": {
       "icon": "build/icon.png",
-      "extraResources": [{ "from": "build/icon.png", "to": "nagi-icon.png" }]
+      "extraResources": [
+        {
+          "from": "build/icon.png",
+          "to": "nagi-icon.png"
+        }
+      ]
     },
     "nsis": {
       "artifactName": "Nagi-Setup-${version}-${arch}.${ext}"

@@ -7,6 +7,7 @@ const desktop: Desktop = {
   windowAction: action => ipcRenderer.invoke('desk:window-action', action),
   context: () => ipcRenderer.invoke('desk:context'),
   state: () => ipcRenderer.invoke('desk:state'),
+  projectTasks: () => ipcRenderer.invoke('desk:project-tasks'),
   subscribe: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, state: DeskState) => listener(state)
     ipcRenderer.on('desk:change', handler)

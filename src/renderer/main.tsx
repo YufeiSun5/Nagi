@@ -2138,13 +2138,14 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
       }
       const dx = Math.max(minDx, Math.min(maxDx, rawDx))
       selfEl.style.transform = `translate3d(${dx}px, 0, 0)`
-      const draggedCenter = selfRect.center + dx
+      const draggedLeft = selfRect.left + dx
+      const draggedRight = selfRect.left + selfRect.width + dx
       let nextIndex = index
       for (let i = 0; i < rects.length; i++) {
         if (i === index) continue
-        if (i < index && draggedCenter < rects[i].center) {
+        if (i < index && draggedLeft < rects[i].center) {
           nextIndex = Math.min(nextIndex, i)
-        } else if (i > index && draggedCenter > rects[i].center) {
+        } else if (i > index && draggedRight > rects[i].center) {
           nextIndex = Math.max(nextIndex, i)
         }
       }

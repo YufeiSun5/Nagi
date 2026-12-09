@@ -94,6 +94,7 @@ const desktop: Desktop = {
     return () => ipcRenderer.off('desk:open-settings', handler)
   },
   resizePopover: (height) => ipcRenderer.invoke('desk:resize-popover', height),
+  resolvePrompt: (confirmed, value) => ipcRenderer.invoke('desk:resolve-prompt', confirmed, value),
   downloads: () => ipcRenderer.invoke('desk:downloads'),
   subscribeDownloads: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, items: DownloadInfo[]) => listener(items)

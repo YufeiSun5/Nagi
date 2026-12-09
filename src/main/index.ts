@@ -5,7 +5,7 @@ import { userInfo } from 'node:os'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, screen, shell, Tray } from 'electron'
 import { z } from 'zod'
 import { pageTarget, slotTarget, startSchema, webUrl, type Area } from '../shared/contracts'
-import { browserChromeSize, browserPageBounds, browserToolbarHeight, type BrowserExtension, type DesktopContext, type DesktopPreferences, type DesktopPreferencesPatch, type DownloadInfo, type ExtensionSettingsPatch, type InstalledExtensionInfo, type RecordingCommandResult, type RecordingTarget } from '../shared/desktop'
+import { browserChromeSize, browserPageBounds, browserToolbarHeight, type BrowserExtension, type DesktopContext, type DesktopPreferences, type DesktopPreferencesPatch, type DownloadInfo, type ExtensionSettingsPatch, type InstalledExtensionInfo, type PromptDialogContext, type RecordingCommandResult, type RecordingTarget } from '../shared/desktop'
 import { Profiles } from '../slots/profiles'
 import { Slots } from '../slots/service'
 import { listenMcp } from '../mcp/server'
@@ -213,12 +213,24 @@ async function run() {
     | { popover: 'extensions'; slotId: string; pageId: string }
     | { popover: 'downloads' }
     | { popover: 'viewport'; slotId: string; pageId: string }
+    | PromptDialogContext
   type PopoverEntry = { window: BrowserWindow; parent: BrowserWindow; context: PopoverContext }
   const desktopWindows = new Map<BrowserWindow, SeatContext>([[window, null]])
   const seatWindows = new Map<string, { host: BrowserWindow; loaded: Promise<void>; attachToOverview: boolean }>()
   const extensionPopups = new Map<BrowserWindow, { window: BrowserWindow; extensionId: string }>()
   const toolbarPopovers = new Map<BrowserWindow, PopoverEntry>()
   const popoverByWindow = new Map<BrowserWindow, PopoverEntry>()
+  const promptDialogs = new Map<BrowserWindow, { parent: BrowserWindow; finish: (result: { confirmed: boolean; value?: string }) => void }>()
+  const activePromptByParent = new Map<BrowserWindow, BrowserWindow>()
+  const promptQueues = new WeakMap<BrowserWindow, Promise<unknown>>()
+  const PROMPT_WIDTH = 408
+  const centerPromptBounds = (host: BrowserWindow, width: number, height: number) => {
+    const hostBounds = host.getBounds()
+    const workArea = screen.getDisplayMatching(hostBounds).workArea
+    const x = Math.max(workArea.x + 12, Math.min(Math.round(hostBounds.x + (hostBounds.width - width) / 2), workArea.x + workArea.width - width - 12))
+    const y = Math.max(workArea.y + 12, Math.min(Math.round(hostBounds.y + (hostBounds.height - height) / 2), workArea.y + workArea.height - height - 12))
+    return { x, y, width, height }
+  }
   const closeToolbarPopover = (host: BrowserWindow) => {
     const active = toolbarPopovers.get(host)
     if (!active) return
@@ -265,7 +277,11 @@ async function run() {
   }
   const bridge = harness = new Harness()
   await bridge.listen()
-  const service = slots = new Slots(profiles, window, refresh, bridge, isolated ? process.env.NAGI_FIXTURE_ORIGIN : undefined)
+  const service = slots = new Slots(
+    profiles, window, refresh, bridge,
+    isolated ? process.env.NAGI_FIXTURE_ORIGIN : undefined,
+    join(__dirname, '../preload/web-dialog.js')
+  )
   const recordingDirectory = (() => {
     try {
       return join(app.getPath('downloads'), 'Nagi Recordings')
@@ -928,13 +944,16 @@ async function run() {
     tabClosures.add(host)
     try {
       if (!service.isPersonal(target.slot_id)) {
-        const { response } = await dialog.showMessageBox(host, {
-          type: 'warning', title: '关闭 AI 标签页',
+        const { confirmed } = await showNagiPrompt(host, {
+          tone: 'warning',
+          title: '关闭 AI 标签页',
           message: '关闭这个 AI 标签页？',
           detail: `「${(tab.state().title || '当前标签页').slice(0, 100)}」中的未保存内容可能丢失，自动化任务也可能中断。`,
-          buttons: ['取消', '关闭标签页'], defaultId: 0, cancelId: 0, noLink: true
+          cancelLabel: '取消',
+          confirmLabel: '关闭标签页',
+          confirmDanger: true
         })
-        if (response !== 1 || host.isDestroyed()) return null
+        if (!confirmed || host.isDestroyed()) return null
       }
       const next = await service.closeDesktopTab(host, target.slot_id, tab, windowArea(host))
       if (!host.isDestroyed() && !service.snapshot(true, host).slots.some((item) => item.slot_id === target.slot_id)) {
@@ -1145,11 +1164,194 @@ async function run() {
       z.number().finite().optional().parse(anchorX)
     )
   })
+  async function showNagiPrompt(
+    host: BrowserWindow,
+    options: Omit<PromptDialogContext, 'popover'>,
+    behavior: { modal?: boolean; signal?: AbortSignal } = {}
+  ): Promise<{ confirmed: boolean; value?: string }> {
+    const runPrompt = async (): Promise<{ confirmed: boolean; value?: string }> => {
+      if (host.isDestroyed() || behavior.signal?.aborted) return { confirmed: false }
+      closeExtensionPopup(host)
+      const context: PromptDialogContext = { popover: 'prompt', ...options }
+      const initialHeight = options.input ? 216 : 176
+      const bounds = centerPromptBounds(host, PROMPT_WIDTH, initialHeight)
+      const modal = behavior.modal ?? true
+      const prompt = new BrowserWindow({
+        parent: host,
+        modal,
+        width: bounds.width,
+        height: bounds.height,
+        x: bounds.x,
+        y: bounds.y,
+        title: options.title,
+        frame: false,
+        resizable: false,
+        movable: false,
+        minimizable: false,
+        maximizable: false,
+        fullscreenable: false,
+        skipTaskbar: true,
+        hasShadow: true,
+        roundedCorners: true,
+        show: false,
+        backgroundColor: nativeTheme.shouldUseDarkColors ? '#16181e' : '#ffffff',
+        webPreferences: {
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+          preload: join(__dirname, '../preload/index.js')
+        }
+      })
+      prompt.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+      prompt.webContents.on('will-navigate', (event) => event.preventDefault())
+      const entry: PopoverEntry = { window: prompt, parent: host, context }
+      popoverByWindow.set(prompt, entry)
+      activePromptByParent.set(host, prompt)
+      return new Promise<{ confirmed: boolean; value?: string }>((resolvePrompt) => {
+        let decided: { confirmed: boolean; value?: string } | undefined
+        let settled = false
+        const settle = (result: { confirmed: boolean; value?: string }) => {
+          if (settled) return
+          settled = true
+          host.off('closed', onParentClosed)
+          behavior.signal?.removeEventListener('abort', onAbort)
+          promptDialogs.delete(prompt)
+          popoverByWindow.delete(prompt)
+          if (activePromptByParent.get(host) === prompt) activePromptByParent.delete(host)
+          if (!result.confirmed && !behavior.signal?.aborted && !host.isDestroyed()) host.focus()
+          resolvePrompt(result)
+        }
+        const finish = (result: { confirmed: boolean; value?: string }) => {
+          if (decided !== undefined) return
+          decided = result
+          if (prompt.isDestroyed()) {
+            settle(result)
+            return
+          }
+          setImmediate(() => {
+            if (!prompt.isDestroyed()) prompt.close()
+          })
+        }
+        const onParentClosed = () => finish({ confirmed: false })
+        const onAbort = () => finish({ confirmed: false })
+        promptDialogs.set(prompt, { parent: host, finish })
+        host.once('closed', onParentClosed)
+        behavior.signal?.addEventListener('abort', onAbort, { once: true })
+        prompt.webContents.on('before-input-event', (_event, input) => {
+          if (input.type === 'keyDown' && input.key === 'Escape') finish({ confirmed: false })
+        })
+        prompt.on('closed', () => settle(decided ?? { confirmed: false }))
+        void loadWindow(prompt).then(() => {
+          if (decided !== undefined || prompt.isDestroyed() || host.isDestroyed() || behavior.signal?.aborted) {
+            finish({ confirmed: false })
+            return
+          }
+          prompt.show()
+          prompt.focus()
+        }).catch(() => finish({ confirmed: false }))
+      })
+    }
+    const previous = promptQueues.get(host) ?? Promise.resolve()
+    const next = previous.catch(() => undefined).then(runPrompt)
+    promptQueues.set(host, next)
+    return next
+  }
+
+  const webDialogSchema = z.object({
+    kind: z.enum(['alert', 'confirm', 'prompt']),
+    message: z.string().max(4000).optional().default(''),
+    defaultValue: z.string().max(2000).optional()
+  })
+  const activeWebDialogs = new WeakSet<Electron.WebContents>()
+  ipcMain.on('nagi:web-dialog', (event, rawPayload) => {
+    const sender = event.sender
+    const match = service.pageForWebContents(sender)
+    if (!match || activeWebDialogs.has(sender)) {
+      event.returnValue = null
+      return
+    }
+    const parsed = webDialogSchema.safeParse(rawPayload)
+    if (!parsed.success) {
+      event.returnValue = null
+      return
+    }
+    const { kind, message: rawMessage, defaultValue } = parsed.data
+    const text = rawMessage.trim()
+    const pageUrl = sender.getURL()
+    const siteHost = (() => {
+      try { return new URL(pageUrl).host || '' } catch { return '' }
+    })()
+    activeWebDialogs.add(sender)
+    const abort = new AbortController()
+    let finished = false
+    const respond = (accept: boolean, promptText?: string) => {
+      if (finished) return
+      finished = true
+      abort.abort()
+      activeWebDialogs.delete(sender)
+      sender.off('destroyed', onGone)
+      sender.off('render-process-gone', onGone)
+      match.page.endManagedDialog(respond)
+      try {
+        if (kind === 'alert') event.returnValue = undefined
+        else if (kind === 'confirm') event.returnValue = Boolean(accept)
+        else event.returnValue = accept ? (promptText ?? defaultValue ?? '') : null
+      } catch {
+        // Sender already gone.
+      }
+    }
+    const onGone = () => respond(false)
+    sender.once('destroyed', onGone)
+    sender.once('render-process-gone', onGone)
+    match.page.beginManagedDialog({ kind, message: text, url: pageUrl }, respond)
+
+    const seatHost = seatWindows.get(match.slot.slot_id)?.host
+    const seatVisible = Boolean(seatHost && !seatHost.isDestroyed() && seatHost.isVisible())
+    const targetHost = seatVisible
+      ? seatHost!
+      : (!window.isDestroyed() && window.isVisible() ? window : null)
+    if (!targetHost) return
+
+    const seatLabel = match.slot.automatic_title || match.slot.profile_id
+    const subtitle = seatVisible
+      ? (siteHost || undefined)
+      : ([seatLabel, siteHost].filter(Boolean).join(' · ') || undefined)
+    const title = kind === 'confirm' ? '网页确认' : kind === 'prompt' ? '网页输入' : '网页提示'
+    const compact = Boolean(text) && !text.includes('\n') && text.length <= 72
+    void showNagiPrompt(targetHost, {
+      tone: kind === 'confirm' ? 'warning' : 'info',
+      title,
+      subtitle,
+      message: compact ? text : title,
+      detail: compact ? undefined : (text || undefined),
+      cancelLabel: kind === 'alert' ? undefined : '取消',
+      confirmLabel: '确定',
+      confirmDanger: false,
+      input: kind === 'prompt' ? { defaultValue: defaultValue ?? '' } : undefined
+    }, { modal: seatVisible, signal: abort.signal }).then(({ confirmed, value }) => {
+      if (!abort.signal.aborted) respond(confirmed, value)
+    }).catch(() => {
+      if (!abort.signal.aborted) respond(false)
+    })
+  })
+
+  handle('resolve-prompt', (host, rawConfirmed, rawValue) => {
+    const prompt = promptDialogs.get(host)
+    if (!prompt) return
+    prompt.finish({
+      confirmed: z.boolean().parse(rawConfirmed),
+      value: z.string().max(4000).optional().parse(rawValue)
+    })
+  })
   handle('resize-popover', (host, rawHeight) => {
     const entry = popoverByWindow.get(host)
     if (!entry || host.isDestroyed()) return
-    const width = entry.context.popover === 'viewport' ? 236 : 356
+    const width = entry.context.popover === 'viewport' ? 236 : entry.context.popover === 'prompt' ? PROMPT_WIDTH : 356
     const height = Math.max(96, Math.min(440, Math.round(z.number().finite().parse(rawHeight))))
+    if (entry.context.popover === 'prompt' && !entry.parent.isDestroyed()) {
+      host.setBounds(centerPromptBounds(entry.parent, width, height))
+      return
+    }
     host.setContentSize(width, height)
   })
   handle('open-extension-popup', async (host, slot, page, extensionId, anchorX) => {
@@ -1326,7 +1528,13 @@ async function run() {
         void installDownload(id).then(async () => {
           const result = downloads.get(id)?.installation
           if (result?.state === 'failed' && !host.isDestroyed()) {
-            await dialog.showMessageBox(host, { type: 'error', message: '扩展安装失败', detail: result.message })
+            await showNagiPrompt(host, {
+              tone: 'error',
+              title: '扩展安装失败',
+              message: '扩展安装失败',
+              detail: result.message,
+              confirmLabel: '知道了'
+            })
           }
         }).catch(logError)
       }

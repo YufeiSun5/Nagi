@@ -351,16 +351,23 @@ try {
     mark('真实席位双页签切换、内容区像素、自动化页签和整窗火焰同步')
   } else if (process.argv.includes('--tab-download')) {
     await launch()
-    const confirmTabs = (responses) => app.evaluate(({ dialog }, answers) => {
-      globalThis.tabPrompts = []
-      const original = dialog.showMessageBox
-      dialog.showMessageBox = async (host, opts) => {
-        if (opts.title !== '关闭 AI 标签页') return original(host, opts)
-        globalThis.tabPrompts.push({ buttons: opts.buttons, defaultId: opts.defaultId, detail: opts.detail })
-        if (!answers.length) throw new Error('Unexpected confirmation')
-        return { response: answers.shift() }
-      }
-    }, responses)
+    const answerTabPrompt = async (trigger, confirm) => {
+      const opened = app.waitForEvent('window')
+      await trigger()
+      const promptWin = await opened
+      const dialog = promptWin.getByRole('dialog', { name: '关闭 AI 标签页' })
+      await dialog.waitFor()
+      const cancelBtn = dialog.getByRole('button', { name: '取消', exact: true })
+      const confirmBtn = dialog.getByRole('button', { name: '关闭标签页', exact: true })
+      await cancelBtn.waitFor()
+      await confirmBtn.waitFor()
+      const detail = (await dialog.locator('.prompt-detail').textContent()) ?? ''
+      const focused = await promptWin.evaluate(() => document.activeElement?.textContent?.trim())
+      const closed = promptWin.waitForEvent('close')
+      await (confirm ? confirmBtn : cancelBtn).click({ noWaitAfter: true }).catch(() => {})
+      await closed
+      return { detail, focused }
+    }
     const openWindow = async (seat, takeover) => {
       const opened = app.waitForEvent('window')
       await manager.evaluate(({ seat, takeover }) => window.nagi.openSeat(seat.slot_id, seat.pages[0].page_id, takeover), { seat, takeover })
@@ -375,16 +382,13 @@ try {
       return (await eventually(aiTabs, pages => pages?.[1]?.ready && pages[1].title.includes('Preview'), 'AI preview tab'))[1]
     }
     const preview = await openPreview()
-    await confirmTabs([0, 1, 1, 1])
     const view = await openWindow(ai, false)
     const previewClose = closeButton(view, preview.title)
-    await previewClose.click()
-    const [prompt] = await eventually(() => app.evaluate(() => globalThis.tabPrompts), prompts => prompts.length === 1, 'AI cancel prompt')
-    assert.deepEqual(prompt.buttons, ['取消', '关闭标签页'])
-    assert.equal(prompt.defaultId, 0)
+    const prompt = await answerTabPrompt(() => previewClose.click(), false)
+    assert.equal(prompt.focused, '取消')
     assert.ok(prompt.detail.includes(preview.title))
     assert.equal((await aiTabs()).length, 2)
-    await previewClose.click()
+    await answerTabPrompt(() => previewClose.click(), true)
     await previewClose.waitFor({ state: 'detached' })
     assert.deepEqual((await aiTabs()).map(page => page.page_id), [aiTarget.page_id])
     const nextPreview = await openPreview()
@@ -392,7 +396,7 @@ try {
     await view.getByRole('button', { name: '接管', exact: true }).click()
     await view.getByRole('dialog', { name: '确认接管' }).getByRole('button', { name: '确认接管', exact: true }).click()
     await view.getByRole('button', { name: '交还', exact: true }).waitFor()
-    await closeButton(view, nextPreview.title).click()
+    await answerTabPrompt(() => closeButton(view, nextPreview.title).click(), true)
     await eventually(() => view.evaluate(() => window.nagi.state()),
       result => result.takeover?.page_id === aiTarget.page_id && result.slots.find(slot => slot.slot_id === ai.slot_id)?.pages.length === 1,
       'AI active tab closes and next tab remains under human control')
@@ -403,7 +407,7 @@ try {
       return page.executeJavaScript('({ width: innerWidth, height: innerHeight })')
     }), ai.viewport)
     const aiClosed = view.waitForEvent('close')
-    await closeButton(view, ai.pages[0].title).click()
+    await answerTabPrompt(() => closeButton(view, ai.pages[0].title).click(), true)
     await aiClosed
     assert.equal(await aiTabs(), undefined)
     mark('AI 标签页查看和接管下均需确认，取消保留页面，关闭活动页切回相邻页，末页关闭窗口')

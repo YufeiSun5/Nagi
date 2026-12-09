@@ -61,11 +61,24 @@ export type WorkflowPlugin = {
   tools: string[]; status: 'ready' | 'previous_version_active' | 'unavailable'
 }
 export type SettingsSection = 'plugins' | 'extensions' | 'mcp' | 'workspace'
+export type PromptDialogContext = {
+  popover: 'prompt'
+  tone: 'info' | 'warning' | 'danger' | 'error'
+  title: string
+  subtitle?: string
+  message: string
+  detail?: string
+  cancelLabel?: string
+  confirmLabel: string
+  confirmDanger?: boolean
+  input?: { defaultValue?: string; placeholder?: string }
+}
 export type DesktopContext =
   | { slotId: string; pageId: string }
   | { popover: 'extensions'; slotId: string; pageId: string }
   | { popover: 'downloads' }
   | { popover: 'viewport'; slotId: string; pageId: string }
+  | PromptDialogContext
   | null
 export type ThemeMode = 'system' | 'light' | 'dark'
 export type UiLanguage = 'zh' | 'en' | 'ja'
@@ -180,6 +193,7 @@ export interface Desktop {
   openSettingsFromPopover(section?: SettingsSection): Promise<void>
   subscribeOpenSettings(listener: (section: SettingsSection) => void): () => void
   resizePopover(height: number): Promise<void>
+  resolvePrompt(confirmed: boolean, value?: string): Promise<void>
   downloads(): Promise<DownloadInfo[]>
   subscribeDownloads(listener: (items: DownloadInfo[]) => void): () => void
   downloadMenu(): Promise<void>

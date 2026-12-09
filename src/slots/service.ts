@@ -69,6 +69,7 @@ export class Slots {
   private readonly active = new Map<string, Slot>()
   private readonly instanceId = randomUUID()
   private readonly storageIds = new WeakMap<Electron.Session, string>()
+  private readonly dialogPreloadSessions = new WeakSet<Electron.Session>()
   private readonly presented = new Map<BaseWindow, { slot: Slot; page: Page }>()
   private readonly pendingPersonalPopups = new WeakMap<WebContents, Page>()
   private readonly deskTransitions = new Map<BaseWindow, Promise<unknown>>()
@@ -83,8 +84,30 @@ export class Slots {
     private readonly desk: BaseWindow,
     private readonly change: () => void,
     private readonly harness: Harness,
-    private readonly accountMarkerOrigin?: string
+    private readonly accountMarkerOrigin?: string,
+    private readonly webDialogPreloadPath?: string
   ) {}
+
+  private registerWebDialogPreload(browserSession: Electron.Session) {
+    if (!this.webDialogPreloadPath || this.dialogPreloadSessions.has(browserSession)) return
+    this.dialogPreloadSessions.add(browserSession)
+    browserSession.registerPreloadScript({
+      id: 'nagi-web-dialog',
+      type: 'frame',
+      filePath: this.webDialogPreloadPath,
+      matches: ['http://*/*', 'https://*/*'],
+      matchOriginAsFallback: true
+    })
+  }
+
+  pageForWebContents(contents: WebContents): { slot: SlotState; page: Page } | null {
+    for (const slot of this.active.values()) {
+      for (const page of slot.pages.values()) {
+        if (page.contents === contents) return { slot: this.state(slot), page }
+      }
+    }
+    return null
+  }
 
   setWosConfigAccess(state?: WosConfigAccess) {
     if (this.wosConfigAccess === state) return
@@ -323,6 +346,7 @@ export class Slots {
       viewport: { width: 1440, height: 900 }
     }
     const browserSession = session.fromPartition(partition)
+    this.registerWebDialogPreload(browserSession)
     const cleanUa = browserSession.getUserAgent().replace(/\s+Nagi\/\S+/g, '').replace(/\s+Electron\/\S+/g, '')
     browserSession.setUserAgent(cleanUa)
     if (!this.storageIds.has(browserSession)) this.storageIds.set(browserSession, randomUUID())
@@ -433,6 +457,7 @@ export class Slots {
     }
     const browserSession = session.fromPartition(request.ephemeral
       ? `temporary-${randomUUID()}` : partitionFor(profile.profile_id))
+    this.registerWebDialogPreload(browserSession)
     if (!this.storageIds.has(browserSession)) this.storageIds.set(browserSession, randomUUID())
     browserSession.setPermissionCheckHandler(() => false)
     browserSession.setPermissionRequestHandler((_contents, _permission, respond) => respond(false))

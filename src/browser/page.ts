@@ -122,6 +122,7 @@ export class Page {
   private readonly protectedRequests = new Set<string>()
   private readonly privateValues = new Set<string>()
   private pendingDialog: { kind: string; message: string; url: string } | null = null
+  private managedDialog: { resolve: (accept: boolean, promptText?: string) => void } | null = null
 
   constructor(
     session: Session,
@@ -140,7 +141,7 @@ export class Page {
     this.metricsViewport = { ...viewport }
     this.view = new WebContentsView(guest ? { webContents: guest } : {
       webPreferences: { session, sandbox: true, contextIsolation: true, nodeIntegration: false,
-        backgroundThrottling: false, webSecurity: true }
+        nodeIntegrationInSubFrames: true, backgroundThrottling: false, webSecurity: true }
     })
     this.contents = this.view.webContents
     // Native window.open guests retain their own throttling preference when wrapped.
@@ -171,6 +172,12 @@ export class Page {
       if (this.closing) return
       this.closing = true
       this.ready = false
+      if (this.managedDialog) {
+        const { resolve } = this.managedDialog
+        this.managedDialog = null
+        this.pendingDialog = null
+        resolve(false)
+      }
       onClose(this)
     }
     this.view.setBounds({ x: 0, y: 0, ...viewport })
@@ -181,7 +188,7 @@ export class Page {
         outlivesOpener: true,
         overrideBrowserWindowOptions: {
           webPreferences: { session, sandbox: true, contextIsolation: true, nodeIntegration: false,
-            backgroundThrottling: false, webSecurity: true }
+            nodeIntegrationInSubFrames: true, backgroundThrottling: false, webSecurity: true }
         },
         createWindow: (options) => {
           const nativeGuest = (options as typeof options & { webContents: WebContents }).webContents
@@ -504,8 +511,32 @@ export class Page {
 
   dialog() { return this.privateJournal ? null : this.pendingDialog }
 
+  beginManagedDialog(
+    dialog: { kind: 'alert' | 'confirm' | 'prompt'; message: string; url: string },
+    resolve: (accept: boolean, promptText?: string) => void
+  ) {
+    this.pendingDialog = this.privateJournal
+      ? { kind: dialog.kind, message: '', url: '' }
+      : { kind: dialog.kind, message: this.redact(dialog.message.slice(0, 1000)), url: safeUrl(dialog.url) }
+    this.managedDialog = { resolve }
+    this.record({ kind: 'dialog', message: this.pendingDialog.kind + ': ' + this.pendingDialog.message })
+  }
+
+  endManagedDialog(resolve: (accept: boolean, promptText?: string) => void) {
+    if (this.managedDialog?.resolve !== resolve) return
+    this.managedDialog = null
+    this.pendingDialog = null
+  }
+
   async resolveDialog(accept: boolean, promptText?: string) {
     if (!this.pendingDialog) throw new SlotError('dialog_not_found', 'No native JavaScript dialog is pending.')
+    if (this.managedDialog) {
+      const { resolve } = this.managedDialog
+      this.managedDialog = null
+      this.pendingDialog = null
+      resolve(accept, promptText)
+      return
+    }
     await this.command('Page.handleJavaScriptDialog', { accept, promptText })
   }
 

@@ -4,6 +4,15 @@ import { resolve } from 'node:path'
 
 export default defineConfig({
   main: { build: { lib: { entry: resolve('src/main/index.ts') } } },
-  preload: { build: { lib: { entry: resolve('src/preload/index.ts') } } },
+  preload: {
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve('src/preload/index.ts'),
+          'web-dialog': resolve('src/preload/web-dialog.ts')
+        }
+      }
+    }
+  },
   renderer: { root: 'src/renderer', plugins: [react()] }
 })

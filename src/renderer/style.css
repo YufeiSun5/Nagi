@@ -101,6 +101,16 @@
   --ok-soft: rgb(52 211 153 / 0.1);
   --ok-border: rgb(52 211 153 / 0.22);
 
+  --info: #60a5fa;
+  --info-text: #93c5fd;
+  --info-soft: rgb(96 165 250 / 0.13);
+  --info-border: rgb(96 165 250 / 0.28);
+
+  --warn: #f59e0b;
+  --warn-text: #fbbf24;
+  --warn-soft: rgb(245 158 11 / 0.13);
+  --warn-border: rgb(245 158 11 / 0.28);
+
   --danger: #e5484d;
   --danger-text: #fda4af;
   --danger-soft: rgb(229 72 77 / 0.13);
@@ -245,6 +255,16 @@
   --ok-text: #047857;
   --ok-soft: rgb(16 185 129 / 0.1);
   --ok-border: rgb(16 185 129 / 0.24);
+
+  --info: #2563eb;
+  --info-text: #1d4ed8;
+  --info-soft: rgb(37 99 235 / 0.09);
+  --info-border: rgb(37 99 235 / 0.22);
+
+  --warn: #d97706;
+  --warn-text: #b45309;
+  --warn-soft: rgb(217 119 6 / 0.1);
+  --warn-border: rgb(217 119 6 / 0.24);
 
   --danger: #dc2626;
   --danger-text: #b91c1c;
@@ -5062,6 +5082,175 @@ body:has(.popover-card) {
   border-radius: 12px;
   color: var(--text);
   overflow: hidden;
+}
+
+/* Custom Nagi Modal Prompt & Confirm Dialog */
+
+html:has(.prompt-card),
+body:has(.prompt-card) {
+  background: var(--dialog-bg);
+}
+
+.popover-card.prompt-card {
+  background: var(--dialog-bg);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 var(--specular);
+}
+
+.windows .popover-card.prompt-card {
+  border-radius: 8px;
+}
+
+.confirm-dialog {
+  width: min(408px, calc(100vw - 28px));
+  margin: auto;
+  padding: 0;
+  color: var(--text);
+  background: var(--dialog-bg);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 14px;
+  box-shadow: var(--shadow-dialog), inset 0 1px 0 var(--specular);
+  overflow: hidden;
+}
+
+.confirm-dialog::backdrop {
+  background: var(--backdrop);
+  backdrop-filter: blur(4px);
+}
+
+.prompt-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 20px 22px 18px;
+}
+
+.prompt-badge {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--warn-soft);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
+}
+
+.prompt-badge[data-tone="info"] {
+  background: var(--info-soft);
+  border-color: var(--info-border);
+  color: var(--info-text);
+}
+
+.prompt-badge[data-tone="danger"],
+.prompt-badge[data-tone="error"] {
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.prompt-badge svg {
+  width: 18px;
+  height: 18px;
+}
+
+.prompt-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  padding-top: 1px;
+}
+
+.prompt-subtitle {
+  font-size: 11px;
+  font-weight: 560;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.prompt-heading {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 640;
+  letter-spacing: -0.015em;
+  line-height: 1.42;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.prompt-detail {
+  margin: 0;
+  max-height: 196px;
+  overflow-y: auto;
+  font-size: 12.5px;
+  line-height: 1.58;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.prompt-input {
+  margin-top: 6px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-recessed);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.prompt-input:focus {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.prompt-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 22px 16px;
+  background: var(--popover-footer-bg);
+  border-top: 1px solid var(--hairline);
+}
+
+.prompt-actions button {
+  min-width: 72px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.prompt-actions button.btn-ghost {
+  background: var(--surface-subtle);
+  border: 1px solid var(--hairline-strong);
+  color: var(--text-soft);
+}
+
+.prompt-actions button.btn-ghost:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.prompt-actions button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--popover-footer-bg), 0 0 0 3.5px var(--hairline-strong);
+}
+
+.prompt-actions button.danger-button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--popover-footer-bg), 0 0 0 3.5px var(--danger-border), 0 6px 18px -4px rgb(225 29 72 / 0.45);
 }
 
 .popover-header {

@@ -2,7 +2,7 @@ import { noticeLabels } from '../browser/site-notice'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { DeskState, PageState, Platform, SlotState } from '../shared/contracts'
-import { browserFrameInset, browserToolbarHeight, type BrowserAction, type BrowserExtension, type ChromeExtensionCandidate, type DesktopContext, type DesktopPreferences, type DesktopPreferencesPatch, type DownloadInfo, type InstalledExtensionInfo, type MediaFileInfo, type MediaKind, type PackShareTransportStatus, type PackSummary, type RecordingSavedInfo, type RecordingTarget, type ScreenshotSavedInfo, type SettingsSection, type ThemeMode, type ToolDisableRule, type UiLanguage, type WorkflowPlugin } from '../shared/desktop'
+import { browserFrameInset, browserToolbarHeight, type BrowserAction, type BrowserExtension, type ChromeExtensionCandidate, type DesktopContext, type DesktopPreferences, type DesktopPreferencesPatch, type DownloadInfo, type InstalledExtensionInfo, type MediaFileInfo, type MediaKind, type PackShareTransportStatus, type PackSummary, type PromptDialogContext, type RecordingSavedInfo, type RecordingTarget, type ScreenshotSavedInfo, type SettingsSection, type ThemeMode, type ToolDisableRule, type UiLanguage, type WorkflowPlugin } from '../shared/desktop'
 import { overviewSettingsMinBesideWidth, overviewSettingsWidth } from '../shared/overview-layout'
 import './style.css'
 import { dictionaries, htmlLang, LanguageContext, useI18n } from './i18n'
@@ -345,7 +345,8 @@ const icons = {
   adaptive: <path d="M15 4h5v5M20 4l-6 6M9 20H4v-5M4 20l6-6"/>,
   fixedFrame: <><rect x="3.5" y="5.5" width="17" height="13" rx="2.2"/><rect x="7.5" y="9" width="9" height="6" rx="1"/></>,
   record: <><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/></>,
-  camera: <><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.4-2h5.2L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5Z"/><circle cx="12" cy="12.5" r="3"/></>
+  camera: <><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.4-2h5.2L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5Z"/><circle cx="12" cy="12.5" r="3"/></>,
+  info: <><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></>
 }
 
 function Icon({ name }: { name: keyof typeof icons }) {
@@ -374,6 +375,39 @@ function Modal({ title, close, children }: { title: string; close(): void; child
   return <dialog ref={ref} className="dialog" aria-label={title} onCancel={(event) => { event.preventDefault(); close() }}>
     <h2>{title}</h2>
     {children}
+  </dialog>
+}
+
+function ConfirmDialog({ title, message, detail, tone = 'danger', cancelLabel, confirmLabel, busy, onCancel, onConfirm }: {
+  title: string; message: string; detail?: string; tone?: 'warning' | 'danger' | 'error';
+  cancelLabel: string; confirmLabel: string; busy?: boolean;
+  onCancel(): void; onConfirm(): void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const dialog = ref.current
+    if (!dialog) return
+    if (!dialog.open) dialog.showModal()
+    cancelRef.current?.focus()
+  }, [])
+  return <dialog ref={ref} className="confirm-dialog" aria-label={title} onCancel={(event) => {
+    event.preventDefault()
+    if (!busy) onCancel()
+  }}>
+    <div className="prompt-body">
+      <span className="prompt-badge" data-tone={tone} aria-hidden="true">
+        <Icon name="warning" />
+      </span>
+      <div className="prompt-copy">
+        <h2 className="prompt-heading">{message}</h2>
+        {detail && <p className="prompt-detail">{detail}</p>}
+      </div>
+    </div>
+    <footer className="prompt-actions">
+      <button ref={cancelRef} type="button" className="btn-ghost" disabled={busy} onClick={onCancel}>{cancelLabel}</button>
+      <button type="button" className="danger-button" disabled={busy} onClick={onConfirm}>{confirmLabel}</button>
+    </footer>
   </dialog>
 }
 
@@ -461,6 +495,7 @@ function WorkflowSettings() {
       if (currentTicket.current) void window.nagi.cancelProductImport(currentTicket.current).catch(() => {})
     }
   }, [])
+  const [confirmUninstallPack, setConfirmUninstallPack] = useState<PackSummary | null>(null)
   const [refresh, setRefresh] = useState(0)
   const [busy, setBusy] = useState(true)
   const [issue, setIssue] = useState('')
@@ -550,15 +585,16 @@ function WorkflowSettings() {
   }
 
   async function onUninstallPack(pack: PackSummary) {
-    if (!window.confirm(t.packUninstallConfirm(pack.name))) return
     setBusy(true); setIssue(''); setNotice('')
     try {
       const next = await window.nagi.uninstallCapabilityPack(pack.id)
       setPackState(prev => prev ? { ...prev, packs: next } : prev)
       if (expandedPack === pack.id) setExpandedPack(null)
       setNotice(t.packUninstalled(pack.name))
+      setConfirmUninstallPack(null)
     } catch (error) {
       setIssue((error as Error).message.replace(/^.*?Error: /, ''))
+      setConfirmUninstallPack(null)
     } finally { setBusy(false) }
   }
 
@@ -659,7 +695,7 @@ function WorkflowSettings() {
               <button type="button" className="text-btn" disabled={busy || pack.status === 'unavailable'} onClick={() => void onExportPack(pack)}>
                 {t.packExport}
               </button>
-              <button type="button" className="text-btn text-btn-danger" disabled={busy} onClick={() => void onUninstallPack(pack)}>
+              <button type="button" className="text-btn text-btn-danger" disabled={busy} onClick={() => setConfirmUninstallPack(pack)}>
                 {t.packUninstall}
               </button>
             </div>}
@@ -745,6 +781,17 @@ function WorkflowSettings() {
     {packState && <PackShareExportCard packs={packState.packs} lan={lan} />}
     {review && <PackImportReview preview={review.preview} busy={reviewBusy} issue={reviewIssue}
       onCancel={() => void closeReview(false)} onConfirm={ids => void closeReview(true, ids)} />}
+    {confirmUninstallPack && <ConfirmDialog
+      title={t.packUninstallTitle}
+      message={t.packUninstallTitle}
+      detail={t.packUninstallConfirm(confirmUninstallPack.name)}
+      tone="danger"
+      cancelLabel={t.cancel}
+      confirmLabel={t.packUninstall}
+      busy={busy}
+      onCancel={() => setConfirmUninstallPack(null)}
+      onConfirm={() => void onUninstallPack(confirmUninstallPack)}
+    />}
     {!!packState?.transports.filter(tItem => tItem.kind !== 'lan-multicast').length && <>
       <div className="pref-heading"><span>{t.packSources}</span></div>
       <div className="pref-group">
@@ -2067,6 +2114,92 @@ function usePopoverAutoSize(ref: RefObject<HTMLDivElement | null>, dep: unknown)
   }, [ref, dep])
 }
 
+function PromptDialogView({ context }: { context: PromptDialogContext }) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const confirmRef = useRef<HTMLButtonElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [value, setValue] = useState(context.input?.defaultValue ?? '')
+  const [submitting, setSubmitting] = useState(false)
+
+  usePopoverAutoSize(rootRef, `${context.title}:${context.subtitle ?? ''}:${context.message}:${context.detail ?? ''}:${Boolean(context.input)}`)
+
+  useEffect(() => {
+    if (context.input) {
+      inputRef.current?.focus()
+      inputRef.current?.select()
+    } else if (context.cancelLabel) {
+      cancelRef.current?.focus()
+    } else {
+      confirmRef.current?.focus()
+    }
+  }, [context.cancelLabel, context.input])
+
+  const decide = (confirmed: boolean) => {
+    if (submitting) return
+    setSubmitting(true)
+    const payload = context.input && confirmed ? value : undefined
+    void window.nagi.resolvePrompt(confirmed, payload).catch(() => setSubmitting(false))
+  }
+
+  return <div
+    ref={rootRef}
+    className="popover-card prompt-card"
+    role="dialog"
+    aria-modal="true"
+    aria-label={context.title}
+    data-tone={context.tone}
+    onKeyDown={(event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        decide(false)
+      }
+    }}
+  >
+    <div className="prompt-body">
+      <span className="prompt-badge" data-tone={context.tone} aria-hidden="true">
+        <Icon name={context.tone === 'info' ? 'info' : 'warning'} />
+      </span>
+      <div className="prompt-copy">
+        {context.subtitle && <span className="prompt-subtitle" title={context.subtitle}>{context.subtitle}</span>}
+        <h2 className="prompt-heading">{context.message}</h2>
+        {context.detail && <p className="prompt-detail">{context.detail}</p>}
+        {context.input && <input
+          ref={inputRef}
+          type="text"
+          className="prompt-input"
+          value={value}
+          placeholder={context.input.placeholder}
+          disabled={submitting}
+          onChange={(event) => setValue(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              decide(true)
+            }
+          }}
+        />}
+      </div>
+    </div>
+    <footer className="prompt-actions">
+      {context.cancelLabel && <button
+        ref={cancelRef}
+        type="button"
+        className="btn-ghost"
+        disabled={submitting}
+        onClick={() => decide(false)}
+      >{context.cancelLabel}</button>}
+      <button
+        ref={confirmRef}
+        type="button"
+        className={context.confirmDanger ? 'danger-button' : 'primary'}
+        disabled={submitting}
+        onClick={() => decide(true)}
+      >{context.confirmLabel}</button>
+    </footer>
+  </div>
+}
+
 function ExtensionsPopover({ slotId, pageId }: { slotId: string; pageId: string }) {
   const rootRef = useRef<HTMLDivElement>(null)
   const [items, setItems] = useState<BrowserExtension[]>([])
@@ -2696,7 +2829,9 @@ function App() {
     const timer = setTimeout(() => setSavedShot(null), 9000)
     return () => clearTimeout(timer)
   }, [savedShot])
-  const windowTitle = slot ? `NAGI · ${slotTitle(slot)}` : 'NAGI'
+  const windowTitle = context && 'popover' in context && context.popover === 'prompt'
+    ? context.title
+    : slot ? `NAGI · ${slotTitle(slot)}` : 'NAGI'
   useEffect(() => { document.title = windowTitle }, [windowTitle])
   const language: UiLanguage = preferences.language ?? 'zh'
   const t = dictionaries[language]
@@ -2799,6 +2934,7 @@ function App() {
     {error && <button onClick={() => window.location.reload()}>重新加载窗口</button>}
   </main>
   if (context && 'popover' in context) {
+    if (context.popover === 'prompt') return <PromptDialogView context={context} />
     if (context.popover === 'extensions') return <ExtensionsPopover slotId={context.slotId} pageId={context.pageId} />
     if (context.popover === 'viewport') return <ViewportPopover slotId={context.slotId} />
     return <DownloadsPopover />

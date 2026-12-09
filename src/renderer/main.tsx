@@ -899,21 +899,6 @@ function WorkflowSettings() {
       onCancel={() => setConfirmUninstallPack(null)}
       onConfirm={() => void onUninstallPack(confirmUninstallPack)}
     />}
-    {!!packState?.transports.filter(tItem => tItem.kind !== 'lan-multicast').length && <>
-      <div className="pref-heading"><span>{t.packSources}</span></div>
-      <div className="pref-group">
-        <ul className="pack-list">{packState.transports.filter(tItem => tItem.kind !== 'lan-multicast').map(tr =>
-          <li key={tr.kind} className="pack-transport-row">
-            <div className="pref-info">
-              <strong>{tr.label}</strong>
-              <span>{tr.detail}</span>
-            </div>
-            <span className="pref-meta-text">
-              {tr.status === 'active' ? t.transportActive : t.transportPlanned}
-            </span>
-          </li>)}</ul>
-      </div>
-    </>}
     {issue && <p className="drawer-issue" role="alert">{issue}</p>}
   </section>
 }
@@ -3483,7 +3468,7 @@ function App() {
             {!splitActive && <ReadOnlyFrame key={previewKey(splitPage)} slotId={splitSlot.slot_id} page={splitPage} actualSize={actualSize} recording={recorder.recording} />}
           </> : <div className="workspace-stage-empty">
             <img className="workspace-stage-wallpaper" src={workspaceArt} alt="" draggable={false} />
-            <div className="workspace-stage-drag drag-region" aria-hidden="true" />
+            {!drawerOpen && <div className="workspace-stage-drag drag-region" aria-hidden="true" />}
             <div className="workspace-stage-glass">
               <BrandMark size={18} />
               <div className="workspace-stage-copy">

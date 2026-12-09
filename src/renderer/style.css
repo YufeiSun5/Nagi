@@ -4102,6 +4102,11 @@ button.project-task-chip.is-clickable:hover {
   gap: 14px;
   padding: 18px 22px 14px;
   border-bottom: 1px solid var(--hairline);
+  -webkit-app-region: no-drag;
+}
+
+.settings-close {
+  -webkit-app-region: no-drag;
 }
 
 .settings-topbar-copy {

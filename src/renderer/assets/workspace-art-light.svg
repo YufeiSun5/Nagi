@@ -1,164 +1,70 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" fill="none" role="img" aria-label="Nagi Liquid Glass Blue-Cyan Symmetrical Star Field">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" fill="none" role="img" aria-label="Nagi Editorial Art Magazine Blue-Cyan Star Pattern">
   <defs>
-    <!-- Pure Blue-Cyan Liquid Glass Gradients (Zero Purple) -->
-    <radialGradient id="lgAura" cx="50%" cy="50%" r="54%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22" />
-      <stop offset="55%" stop-color="#0EA5E9" stop-opacity="0.08" />
-      <stop offset="100%" stop-color="#0284C7" stop-opacity="0" />
-    </radialGradient>
-    <linearGradient id="glassBody" x1="0.15" y1="0.05" x2="0.85" y2="0.95" gradientUnits="objectBoundingBox">
-      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.72" />
-      <stop offset="32%" stop-color="#38BDF8" stop-opacity="0.46" />
-      <stop offset="68%" stop-color="#0EA5E9" stop-opacity="0.34" />
-      <stop offset="100%" stop-color="#0369A1" stop-opacity="0.44" />
+    <!-- Pure Blue-Cyan Editorial Ink Palette (Zero Purple, Zero Muddy Blur) -->
+    <linearGradient id="inkBlue1" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.58" />
+      <stop offset="100%" stop-color="#0284C7" stop-opacity="0.68" />
     </linearGradient>
-    <linearGradient id="glassBodySoft" x1="0.1" y1="0" x2="0.9" y2="1" gradientUnits="objectBoundingBox">
-      <stop offset="0%" stop-color="#CFFAFE" stop-opacity="0.56" />
-      <stop offset="48%" stop-color="#38BDF8" stop-opacity="0.32" />
-      <stop offset="100%" stop-color="#0284C7" stop-opacity="0.36" />
+    <linearGradient id="inkBlue2" x1="1" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0%" stop-color="#67E8F9" stop-opacity="0.52" />
+      <stop offset="100%" stop-color="#0EA5E9" stop-opacity="0.62" />
     </linearGradient>
-    <radialGradient id="glassCore" cx="38%" cy="32%" r="68%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92" />
-      <stop offset="28%" stop-color="#A5F3FC" stop-opacity="0.78" />
-      <stop offset="68%" stop-color="#0EA5E9" stop-opacity="0.56" />
-      <stop offset="100%" stop-color="#0369A1" stop-opacity="0.38" />
-    </radialGradient>
-    <linearGradient id="glassRim" x1="0.15" y1="0.05" x2="0.85" y2="0.95" gradientUnits="objectBoundingBox">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95" />
-      <stop offset="35%" stop-color="#7DD3FC" stop-opacity="0.72" />
-      <stop offset="70%" stop-color="#0284C7" stop-opacity="0.42" />
-      <stop offset="100%" stop-color="#CFFAFE" stop-opacity="0.86" />
-    </linearGradient>
-    <linearGradient id="microBlue" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
-      <stop offset="0%" stop-color="#67E8F9" stop-opacity="0.88" />
-      <stop offset="55%" stop-color="#0EA5E9" stop-opacity="0.76" />
-      <stop offset="100%" stop-color="#0284C7" stop-opacity="0.82" />
+    <linearGradient id="inkBlueSoft" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.34" />
     </linearGradient>
 
-    <path id="s" d="M0 -1 C0.085 -0.31, 0.31 -0.085, 1 0 C0.31 0.085, 0.085 0.31, 0 1 C-0.085 0.31, -0.31 0.085, -1 0 C-0.31 -0.085, -0.085 -0.31, 0 -1 Z" />
-    <filter id="softHalo" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="14" />
-    </filter>
-    <filter id="glassShadow" x="-25%" y="-25%" width="150%" height="150%">
-      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#0284C7" flood-opacity="0.16" />
-    </filter>
+    <!-- Crisp 4-point Nagi star & editorial motifs -->
+    <path id="s" d="M0 -1 C0.075 -0.28, 0.28 -0.075, 1 0 C0.28 0.075, 0.075 0.28, 0 1 C-0.075 0.28, -0.28 0.075, -1 0 C-0.28 -0.075, -0.075 -0.28, 0 -1 Z" />
+    <path id="sSharp" d="M0 -1 C0.04 -0.22, 0.22 -0.04, 1 0 C0.22 0.04, 0.04 0.22, 0 1 C-0.04 0.22, -0.22 0.04, -1 0 C-0.22 -0.04, -0.04 -0.22, 0 -1 Z" />
 
-    <!-- Reusable Liquid Glass Star Composite (Outer refracted shell + Specular rim + Inner luminous core) -->
-    <g id="lgStar">
-      <use href="#s" fill="url(#glassBody)" stroke="url(#glassRim)" stroke-width="0.014" />
-      <use href="#s" transform="scale(0.62)" fill="url(#glassCore)" stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="0.012" />
-      <use href="#s" transform="scale(0.28)" fill="#FFFFFF" fill-opacity="0.82" />
-    </g>
-    <g id="lgStarSoft">
-      <use href="#s" fill="url(#glassBodySoft)" stroke="url(#glassRim)" stroke-width="0.016" />
-      <use href="#s" transform="scale(0.56)" fill="url(#glassCore)" fill-opacity="0.85" />
-    </g>
+    <!-- Editorial composite tile: 240x225 symmetrical cell (6x4 grid = 1440x900) -->
+    <pattern id="editorialBlue" width="240" height="225" patternUnits="userSpaceOnUse">
+      <!-- Subtle architectural hairline guide -->
+      <path d="M120 0V225 M0 112.5H240" stroke="#0EA5E9" stroke-opacity="0.09" stroke-width="1" />
+      <circle cx="120" cy="112.5" r="76" stroke="#0284C7" stroke-opacity="0.11" stroke-width="1" />
+
+      <!-- Primary cell star (risograph offset + crisp solid + inner negative ring) -->
+      <use href="#s" transform="translate(125 117.5) scale(64)" fill="url(#inkBlueSoft)" />
+      <use href="#s" transform="translate(120 112.5) scale(62)" fill="url(#inkBlue1)" />
+      <use href="#s" transform="translate(120 112.5) scale(34)" fill="none" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="0.036" />
+      <circle cx="120" cy="112.5" r="4.2" fill="#FFFFFF" fill-opacity="0.88" />
+
+      <!-- Corner interlocking editorial outline stars (shared across tile boundaries) -->
+      <use href="#sSharp" transform="translate(0 0) scale(48)" fill="url(#inkBlue2)" />
+      <use href="#sSharp" transform="translate(240 0) scale(48)" fill="url(#inkBlue2)" />
+      <use href="#sSharp" transform="translate(0 225) scale(48)" fill="url(#inkBlue2)" />
+      <use href="#sSharp" transform="translate(240 225) scale(48)" fill="url(#inkBlue2)" />
+
+      <!-- Hollow hairline companion stars (4-way symmetrical inside every cell) -->
+      <use href="#s" transform="translate(60 56.25) scale(22)" fill="none" stroke="#0284C7" stroke-opacity="0.36" stroke-width="0.055" />
+      <use href="#s" transform="translate(180 56.25) scale(22)" fill="none" stroke="#0284C7" stroke-opacity="0.36" stroke-width="0.055" />
+      <use href="#s" transform="translate(60 168.75) scale(22)" fill="none" stroke="#0284C7" stroke-opacity="0.36" stroke-width="0.055" />
+      <use href="#s" transform="translate(180 168.75) scale(22)" fill="none" stroke="#0284C7" stroke-opacity="0.36" stroke-width="0.055" />
+
+      <!-- Crisp micro editorial sparkles -->
+      <use href="#s" transform="translate(60 56.25) scale(7.5)" fill="#0EA5E9" fill-opacity="0.62" />
+      <use href="#s" transform="translate(180 56.25) scale(7.5)" fill="#0EA5E9" fill-opacity="0.62" />
+      <use href="#s" transform="translate(60 168.75) scale(7.5)" fill="#0EA5E9" fill-opacity="0.62" />
+      <use href="#s" transform="translate(180 168.75) scale(7.5)" fill="#0EA5E9" fill-opacity="0.62" />
+
+      <!-- Edge midpoint micro-diamonds -->
+      <use href="#s" transform="translate(120 0) scale(13)" fill="#38BDF8" fill-opacity="0.58" />
+      <use href="#s" transform="translate(120 225) scale(13)" fill="#38BDF8" fill-opacity="0.58" />
+      <use href="#s" transform="translate(0 112.5) scale(13)" fill="#38BDF8" fill-opacity="0.58" />
+      <use href="#s" transform="translate(240 112.5) scale(13)" fill="#38BDF8" fill-opacity="0.58" />
+    </pattern>
+
+    <!-- Soft vignette mask so edges breathe subtly without breaking symmetry -->
+    <radialGradient id="editorialBreath" cx="50%" cy="50%" r="72%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96" />
+      <stop offset="78%" stop-color="#FFFFFF" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.70" />
+    </radialGradient>
+    <mask id="breathMask">
+      <rect width="1440" height="900" fill="url(#editorialBreath)" />
+    </mask>
   </defs>
 
-  <!-- Centered Symmetric Ambient Light -->
-  <rect width="1440" height="900" fill="url(#lgAura)" />
-
-  <!-- Subtle Symmetrical Precision Hairline Rings around (720, 450) -->
-  <circle cx="720" cy="450" r="245" stroke="#0EA5E9" stroke-opacity="0.18" stroke-width="1" />
-  <circle cx="720" cy="450" r="415" stroke="#38BDF8" stroke-opacity="0.16" stroke-width="1" stroke-dasharray="4 10" />
-  <circle cx="720" cy="450" r="590" stroke="#0284C7" stroke-opacity="0.12" stroke-width="1" />
-
-  <!-- Layer 1: Symmetrical Soft-Refracted Background Glass Stars (Full-bleed edges & corners) -->
-  <g filter="url(#softHalo)" opacity="0.52">
-    <use href="#s" transform="translate(720 450) rotate(45) scale(230)" fill="url(#glassBodySoft)" />
-    <use href="#s" transform="translate(0 0) scale(290)" fill="url(#glassBodySoft)" />
-    <use href="#s" transform="translate(1440 0) scale(290)" fill="url(#glassBodySoft)" />
-    <use href="#s" transform="translate(0 900) scale(290)" fill="url(#glassBodySoft)" />
-    <use href="#s" transform="translate(1440 900) scale(290)" fill="url(#glassBodySoft)" />
-    <use href="#s" transform="translate(720 0) scale(220)" fill="url(#glassBodySoft)" />
-    <use href="#s" transform="translate(720 900) scale(220)" fill="url(#glassBodySoft)" />
-    <use href="#s" transform="translate(0 450) scale(240)" fill="url(#glassBodySoft)" />
-    <use href="#s" transform="translate(1440 450) scale(240)" fill="url(#glassBodySoft)" />
-  </g>
-
-  <!-- Layer 2: Hero Center Liquid Glass Star (720, 450) -->
-  <g filter="url(#glassShadow)">
-    <use href="#lgStar" transform="translate(720 450) scale(195)" />
-  </g>
-
-  <!-- Layer 3: 4-Way Symmetrical Inner Ring (4 Diagonal + 4 Cardinal Stars) -->
-  <g filter="url(#glassShadow)">
-    <!-- 4 Diagonal Mid Stars (dx=±275, dy=±185) -->
-    <use href="#lgStar" transform="translate(445 265) scale(118)" />
-    <use href="#lgStar" transform="translate(995 265) scale(118)" />
-    <use href="#lgStar" transform="translate(445 635) scale(118)" />
-    <use href="#lgStar" transform="translate(995 635) scale(118)" />
-
-    <!-- 4 Cardinal Stars (N/S dy=±325, E/W dx=±415) -->
-    <use href="#lgStarSoft" transform="translate(720 125) scale(104)" />
-    <use href="#lgStarSoft" transform="translate(720 775) scale(104)" />
-    <use href="#lgStarSoft" transform="translate(305 450) scale(116)" />
-    <use href="#lgStarSoft" transform="translate(1135 450) scale(116)" />
-  </g>
-
-  <!-- Layer 4: 4-Way Symmetrical Outer Full-Bleed Frame Stars -->
-  <g filter="url(#glassShadow)">
-    <!-- 4 Outer Corner Stars (dx=±575, dy=±315) -->
-    <use href="#lgStar" transform="translate(145 135) scale(126)" />
-    <use href="#lgStar" transform="translate(1295 135) scale(126)" />
-    <use href="#lgStar" transform="translate(145 765) scale(126)" />
-    <use href="#lgStar" transform="translate(1295 765) scale(126)" />
-
-    <!-- 4 Edge Mid-Outer Stars (dx=±640, dy=±0 and dx=±275, dy=±435) -->
-    <use href="#lgStarSoft" transform="translate(80 450) scale(96)" />
-    <use href="#lgStarSoft" transform="translate(1360 450) scale(96)" />
-    <use href="#lgStarSoft" transform="translate(445 15) scale(86)" />
-    <use href="#lgStarSoft" transform="translate(995 15) scale(86)" />
-    <use href="#lgStarSoft" transform="translate(445 885) scale(86)" />
-    <use href="#lgStarSoft" transform="translate(995 885) scale(86)" />
-  </g>
-
-  <!-- Layer 5: 4-Way Symmetrical Sparkling Constellation (Many Crisp Stars) -->
-  <g>
-    <!-- Inner diamond accent stars (dx=±145, dy=±145) -->
-    <use href="#s" transform="translate(575 305) scale(34)" fill="url(#microBlue)" />
-    <use href="#s" transform="translate(865 305) scale(34)" fill="url(#microBlue)" />
-    <use href="#s" transform="translate(575 595) scale(34)" fill="url(#microBlue)" />
-    <use href="#s" transform="translate(865 595) scale(34)" fill="url(#microBlue)" />
-
-    <!-- Mid-band stars (dx=±495, dy=±155) -->
-    <use href="#s" transform="translate(225 295) scale(42)" fill="url(#microBlue)" />
-    <use href="#s" transform="translate(1215 295) scale(42)" fill="url(#microBlue)" />
-    <use href="#s" transform="translate(225 605) scale(42)" fill="url(#microBlue)" />
-    <use href="#s" transform="translate(1215 605) scale(42)" fill="url(#microBlue)" />
-
-    <!-- Upper/lower flank stars (dx=±160, dy=±345) -->
-    <use href="#s" transform="translate(560 105) scale(30)" fill="url(#microBlue)" />
-    <use href="#s" transform="translate(880 105) scale(30)" fill="url(#microBlue)" />
-    <use href="#s" transform="translate(560 795) scale(30)" fill="url(#microBlue)" />
-    <use href="#s" transform="translate(880 795) scale(30)" fill="url(#microBlue)" />
-
-    <!-- Outer flank stars (dx=±375, dy=±325) -->
-    <use href="#s" transform="translate(345 125) scale(26)" fill="url(#microBlue)" fill-opacity="0.82" />
-    <use href="#s" transform="translate(1095 125) scale(26)" fill="url(#microBlue)" fill-opacity="0.82" />
-    <use href="#s" transform="translate(345 775) scale(26)" fill="url(#microBlue)" fill-opacity="0.82" />
-    <use href="#s" transform="translate(1095 775) scale(26)" fill="url(#microBlue)" fill-opacity="0.82" />
-
-    <!-- Micro sparkle dust (exact 4-way mirror symmetry) -->
-    <use href="#s" transform="translate(650 205) scale(14)" fill="#38BDF8" fill-opacity="0.78" />
-    <use href="#s" transform="translate(790 205) scale(14)" fill="#38BDF8" fill-opacity="0.78" />
-    <use href="#s" transform="translate(650 695) scale(14)" fill="#38BDF8" fill-opacity="0.78" />
-    <use href="#s" transform="translate(790 695) scale(14)" fill="#38BDF8" fill-opacity="0.78" />
-
-    <use href="#s" transform="translate(470 450) scale(16)" fill="#0EA5E9" fill-opacity="0.75" />
-    <use href="#s" transform="translate(970 450) scale(16)" fill="#0EA5E9" fill-opacity="0.75" />
-
-    <use href="#s" transform="translate(185 450) scale(14)" fill="#38BDF8" fill-opacity="0.72" />
-    <use href="#s" transform="translate(1255 450) scale(14)" fill="#38BDF8" fill-opacity="0.72" />
-
-    <use href="#s" transform="translate(85 275) scale(18)" fill="#0EA5E9" fill-opacity="0.72" />
-    <use href="#s" transform="translate(1355 275) scale(18)" fill="#0EA5E9" fill-opacity="0.72" />
-    <use href="#s" transform="translate(85 625) scale(18)" fill="#0EA5E9" fill-opacity="0.72" />
-    <use href="#s" transform="translate(1355 625) scale(18)" fill="#0EA5E9" fill-opacity="0.72" />
-
-    <use href="#s" transform="translate(275 55) scale(15)" fill="#38BDF8" fill-opacity="0.72" />
-    <use href="#s" transform="translate(1165 55) scale(15)" fill="#38BDF8" fill-opacity="0.72" />
-    <use href="#s" transform="translate(275 845) scale(15)" fill="#38BDF8" fill-opacity="0.72" />
-    <use href="#s" transform="translate(1165 845) scale(15)" fill="#38BDF8" fill-opacity="0.72" />
-  </g>
+  <rect width="1440" height="900" fill="url(#editorialBlue)" mask="url(#breathMask)" />
 </svg>

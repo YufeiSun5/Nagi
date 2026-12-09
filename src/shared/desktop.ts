@@ -60,7 +60,7 @@ export type WorkflowPlugin = {
   id: string; name: string; number: string; version?: string
   tools: string[]; status: 'ready' | 'previous_version_active' | 'unavailable'
 }
-export type SettingsSection = 'plugins' | 'extensions' | 'mcp' | 'production' | 'workspace'
+export type SettingsSection = 'plugins' | 'extensions' | 'mcp' | 'production' | 'workspace' | 'ui' | 'media'
 export type ProductionUser = {id:string;username:string;enabled:boolean}
 export type ProductionUserAction = {op:'list'} | {op:'create';username:string;password:string} | {op:'enable'|'disable'|'revoke'|'sessions';id:string} | {op:'revoke-session';id:string;session:string}
 export type ProductionStatus = {origin:string;mcpUrl:string;online:boolean;lastConnected?:string;issue:string;
@@ -148,6 +148,7 @@ export interface Desktop {
   subscribe(listener: (state: DeskState) => void): () => void
   preferences(): Promise<DesktopPreferences>
   settingsLayout(open: boolean): Promise<{ overviewWidth: number } | null>
+  setWindowLayout(mode: LayoutMode): Promise<void>
   savePreferences(preferences: DesktopPreferencesPatch): Promise<DesktopPreferences>
   subscribePreferences(listener: (preferences: DesktopPreferences) => void): () => void
   resolvedTheme(): Promise<'light' | 'dark'>

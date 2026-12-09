@@ -6999,6 +6999,23 @@ details[open] > summary .summary-chevron {
   border-right: 1px solid var(--hairline);
 }
 
+.workspace-sidebar .bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.workspace-sidebar .bar-new-menu {
+  position: static;
+}
+
+.workspace-sidebar .bar-new-popover {
+  left: 12px;
+  right: 12px;
+  width: auto;
+  top: calc(var(--bar-height) + 2px);
+}
+
 .workspace-splitter {
   width: 4px;
   height: 100vh;

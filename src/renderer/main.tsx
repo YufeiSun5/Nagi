@@ -2,7 +2,7 @@ import { noticeLabels } from '../browser/site-notice'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { DeskState, PageState, Platform, SlotState } from '../shared/contracts'
-import { browserFrameInset, browserToolbarHeight, type BrowserAction, type BrowserExtension, type ChromeExtensionCandidate, type DesktopContext, type DesktopPreferences, type DesktopPreferencesPatch, type DownloadInfo, type InstalledExtensionInfo, type MediaFileInfo, type MediaKind, type PackShareTransportStatus, type PackSummary, type PromptDialogContext, type RecordingSavedInfo, type RecordingTarget, type ScreenshotSavedInfo, type SettingsSection, type ThemeMode, type ToolDisableRule, type UiLanguage, type WorkflowPlugin } from '../shared/desktop'
+import { browserFrameInset, browserToolbarHeight, type BrowserAction, type BrowserExtension, type ChromeExtensionCandidate, type DesktopContext, type DesktopPreferences, type DesktopPreferencesPatch, type DownloadInfo, type InstalledExtensionInfo, type LayoutMode, type MediaFileInfo, type MediaKind, type PackShareTransportStatus, type PackSummary, type PromptDialogContext, type RecordingSavedInfo, type RecordingTarget, type ScreenshotSavedInfo, type SettingsSection, type ThemeMode, type ToolDisableRule, type UiLanguage, type WorkflowPlugin } from '../shared/desktop'
 import { overviewSettingsMinBesideWidth, overviewSettingsWidth } from '../shared/overview-layout'
 import './style.css'
 import { ProductionSettings } from './ProductionSettings'
@@ -1231,14 +1231,30 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
     }
   }
 
+  async function saveLayoutMode(mode: LayoutMode) {
+    setSavingPref(true)
+    setIssue('')
+    try {
+      await onSavePreferences({ layout_mode: mode })
+      setSavedPref(true)
+    } catch {
+      setIssue('保存默认启动模式失败。')
+    } finally {
+      setSavingPref(false)
+    }
+  }
+
   const startExtensions = installed.filter(item => item.enabled && item.has_new_tab)
   const startExtension = startExtensions.find(item => item.id === preferences.personal_start_extension)
+  const defaultLayoutMode: LayoutMode = preferences.layout_mode ?? 'split'
   const sectionMeta = {
     plugins: { id: 'plugin-settings', title: t.navPlugins, desc: t.descPlugins },
     extensions: { id: 'extension-settings', title: t.navExtensions, desc: t.descExtensions },
     mcp: { id: 'mcp-settings', title: t.navMcp, desc: t.descMcp },
     production: { id: 'production-settings', title: t.navProduction, desc: t.descProduction },
-    workspace: { id: 'workspace-settings', title: t.navWorkspace, desc: t.descWorkspace }
+    workspace: { id: 'workspace-settings', title: t.navWorkspace, desc: t.descWorkspace },
+    ui: { id: 'ui-settings', title: 'UI', desc: '默认窗口模式、外观主题与界面语言' },
+    media: { id: 'media-settings', title: '截图与录制', desc: '查看、播放或管理已保存的截图与 MP4 录制文件' }
   }[section]
 
   const busyCount = slots.filter((slot) => slot.automation_active).length
@@ -1261,6 +1277,12 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
           </button>
           <button aria-pressed={section === 'workspace'} onClick={() => setSection('workspace')}>
             <Icon name="sliders" /><span>{t.navWorkspace}</span>
+          </button>
+          <button aria-pressed={section === 'ui'} onClick={() => setSection('ui')}>
+            <Icon name="windows" /><span>UI</span>
+          </button>
+          <button aria-pressed={section === 'media'} onClick={() => setSection('media')}>
+            <Icon name="record" /><span>截图与录制</span>
           </button>
           <span className="settings-group-caption settings-group-gap">{t.groupAi}</span>
           <button aria-pressed={section === 'plugins'} onClick={() => setSection('plugins')}>
@@ -1439,10 +1461,27 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
               </div>
             </div>
           </section>}
-          {section === 'workspace' && <section className="settings-section" aria-labelledby="workspace-settings">
+          {section === 'ui' && <section className="settings-section" aria-labelledby="ui-settings">
+            <div className="pref-heading">
+              <span>窗口模式</span>
+              {savedPref && <span className="status-dot" data-state="ready">{t.saved}</span>}
+            </div>
+            <div className="pref-group">
+              <div className="pref-row">
+                <div className="pref-info">
+                  <strong>默认启动模式</strong>
+                  <span>每次打开 Nagi 时的默认界面布局；顶栏按钮仅作本次临时切换</span>
+                </div>
+                <div className="segmented-control" role="radiogroup" aria-label="默认启动模式">
+                  <button type="button" role="radio" aria-checked={defaultLayoutMode === 'split'} disabled={savingPref}
+                    onClick={() => void saveLayoutMode('split')}>单窗分栏</button>
+                  <button type="button" role="radio" aria-checked={defaultLayoutMode === 'multi'} disabled={savingPref}
+                    onClick={() => void saveLayoutMode('multi')}>多窗口</button>
+                </div>
+              </div>
+            </div>
             <div className="pref-heading">
               <span>{t.appearance}</span>
-              {savedPref && <span className="status-dot" data-state="ready">{t.saved}</span>}
             </div>
             <div className="pref-group">
               <div className="pref-row">
@@ -1474,8 +1513,14 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
                 </div>
               </div>
             </div>
+          </section>}
+          {section === 'media' && <section className="settings-section" aria-labelledby="media-settings">
+            <MediaFilesSection onError={setIssue} />
+          </section>}
+          {section === 'workspace' && <section className="settings-section" aria-labelledby="workspace-settings">
             <div className="pref-heading">
               <span>{t.personalBrowser}</span>
+              {savedPref && <span className="status-dot" data-state="ready">{t.saved}</span>}
             </div>
             <div className="pref-group">
               {startExtensions.length > 0 && <div className="pref-row">
@@ -1510,7 +1555,6 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
                 </div>
               </form>
             </div>
-            <MediaFilesSection onError={setIssue} />
             <div className="pref-heading"><span>{t.runtimeOverview}</span></div>
             <div className="pref-group stat-strip">
               <div className="stat-cell">
@@ -2968,6 +3012,7 @@ function App() {
   const [pendingRecord, setPendingRecord] = useState<{ slot: SlotState; page: PageState; mode: 'seat_window' | 'page' } | null>(null)
   const [splitSlotId, setSplitSlotId] = useState('')
   const [sidebarWidth, setSidebarWidth] = useState(380)
+  const [tempLayoutMode, setTempLayoutMode] = useState<LayoutMode | null>(null)
   const [error, setError] = useState('')
   const [viewPageId, setViewPageId] = useState('')
   const [actualSize, setActualSize] = useState(false)
@@ -2977,7 +3022,7 @@ function App() {
   const recordMenu = useRef<HTMLDetailsElement>(null)
   const seatContext = context && !('popover' in context) ? context : null
   const active = desk.takeover
-  const splitMode = context === null && (preferences.layout_mode ?? 'multi') === 'split'
+  const splitMode = context === null && (tempLayoutMode ?? preferences.layout_mode ?? 'split') === 'split'
   const splitSlot = splitMode ? desk.slots.find((item) => item.slot_id === (active?.slot_id || splitSlotId)) : undefined
   const splitPage = splitSlot ? (splitSlot.pages.find((item) => item.page_id === (active?.page_id || viewPageId)) ?? rootPage(splitSlot)) : undefined
   const splitActive = splitMode && active && splitSlot && active.slot_id === splitSlot.slot_id ? active : null
@@ -3338,12 +3383,13 @@ function App() {
               <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>}
-          <button className="icon-button bar-settings" aria-label={splitMode ? '切换到多窗口模式' : '切换到单窗分栏模式'}
+          <button className="icon-button bar-settings" aria-label={splitMode ? '临时切换到多窗口模式' : '临时切换到单窗分栏模式'}
             aria-pressed={splitMode}
-            title={splitMode ? '切换到多窗口模式' : '切换到单窗分栏模式（左侧总览 + 右侧页面）'}
+            title={splitMode ? '临时切换到多窗口模式（下次打开仍按默认设置）' : '临时切换到单窗分栏模式（下次打开仍按默认设置）'}
             onClick={() => run(async () => {
-              const saved = await window.nagi.savePreferences({ layout_mode: splitMode ? 'multi' : 'split' })
-              setPreferences(saved)
+              const nextMode: LayoutMode = splitMode ? 'multi' : 'split'
+              setTempLayoutMode(nextMode)
+              await window.nagi.setWindowLayout(nextMode)
             })}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
               <rect x="3" y="4" width="18" height="16" rx="3" />
@@ -3475,7 +3521,7 @@ function App() {
                 setSplitSlotId('')
                 setViewPageId('')
               })} />
-            {!splitActive && <ReadOnlyFrame key={previewKey(splitPage)} slotId={splitSlot.slot_id} page={splitPage} actualSize={actualSize} recording={recorder.recording} />}
+            {!splitActive && <ReadOnlyFrame key={`${splitSlot.slot_id}:${splitPage.page_id}`} slotId={splitSlot.slot_id} page={splitPage} actualSize={actualSize} recording={recorder.recording} />}
           </> : <div className="workspace-stage-empty">
             <img className="workspace-stage-wallpaper" src={isDark ? workspaceArtDark : workspaceArtLight} alt="" draggable={false} />
             {!drawerOpen && <div className="workspace-stage-drag drag-region" aria-hidden="true" />}
@@ -3511,6 +3557,7 @@ function App() {
       preferences={preferences} initialSection={settingsSection} initialSlotId={settingsSlotId}
       onSavePreferences={async (next) => {
         const saved = await window.nagi.savePreferences(next)
+        if (next.layout_mode !== undefined) setTempLayoutMode(null)
         setPreferences(saved)
       }}
       close={() => setDialog(null)} />}

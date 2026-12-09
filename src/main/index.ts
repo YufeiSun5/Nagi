@@ -174,9 +174,37 @@ async function run() {
     return { x, y, width, height }
   }
   let preSplitBounds: Electron.Rectangle | undefined
+  let activeWindowLayout: 'multi' | 'split' = preferences.layout_mode ?? 'split'
+
+  async function applyWindowLayout(nextLayout: 'multi' | 'split') {
+    if (activeWindowLayout === nextLayout || window.isDestroyed()) return
+    activeWindowLayout = nextLayout
+    if (nextLayout === 'split') {
+      preSplitBounds = window.getBounds()
+      window.setMinimumSize(820, 540)
+      const current = window.getBounds()
+      if (current.width < 960) {
+        window.setBounds(splitWorkspaceBounds(current), true)
+      }
+    } else {
+      if (service.snapshot(true, window).takeover) {
+        await service.release(window).catch(() => undefined)
+      }
+      const base = overviewWindowOptions()
+      window.setMinimumSize(base.minWidth ?? 320, base.minHeight ?? 520)
+      const restore = preSplitBounds ?? {
+        x: window.getBounds().x,
+        y: window.getBounds().y,
+        width: base.width ?? 440,
+        height: base.height ?? 780
+      }
+      window.setBounds(restore, true)
+      preSplitBounds = undefined
+    }
+  }
 
   function createWindow(seat = false) {
-    const overviewInit = preferences.layout_mode === 'split'
+    const overviewInit = (preferences.layout_mode ?? 'split') === 'split'
       ? { ...splitWorkspaceBounds(), minWidth: 820, minHeight: 540 }
       : overviewWindowOptions()
     const host = new BrowserWindow({
@@ -320,7 +348,7 @@ async function run() {
   let preferenceWrite = Promise.resolve()
   function savePreferences(patch: DesktopPreferencesPatch) {
     const save = preferenceWrite.then(async () => {
-      const prevLayout = preferences.layout_mode ?? 'multi'
+      const prevLayout = preferences.layout_mode ?? 'split'
       const next = preferencesSchema.parse({
         temporary_start_url: patch.temporary_start_url ?? preferences.temporary_start_url,
         theme: patch.theme ?? preferences.theme,
@@ -341,30 +369,9 @@ async function run() {
         await unlink(temp).catch(() => undefined)
       }
       preferences = next
-      const nextLayout = next.layout_mode ?? 'multi'
-      if (prevLayout !== nextLayout && !window.isDestroyed()) {
-        if (nextLayout === 'split') {
-          preSplitBounds = window.getBounds()
-          window.setMinimumSize(820, 540)
-          const current = window.getBounds()
-          if (current.width < 960) {
-            window.setBounds(splitWorkspaceBounds(current), true)
-          }
-        } else {
-          if (service.snapshot(true, window).takeover) {
-            await service.release(window).catch(() => undefined)
-          }
-          const base = overviewWindowOptions()
-          window.setMinimumSize(base.minWidth ?? 320, base.minHeight ?? 520)
-          const restore = preSplitBounds ?? {
-            x: window.getBounds().x,
-            y: window.getBounds().y,
-            width: base.width ?? 440,
-            height: base.height ?? 780
-          }
-          window.setBounds(restore, true)
-          preSplitBounds = undefined
-        }
+      const nextLayout = next.layout_mode ?? 'split'
+      if (patch.layout_mode !== undefined && (prevLayout !== nextLayout || activeWindowLayout !== nextLayout)) {
+        await applyWindowLayout(nextLayout)
       }
       nativeTheme.themeSource = next.theme
       broadcastTheme()
@@ -890,10 +897,14 @@ async function run() {
   handle('settings-layout', (host, rawOpen) => {
     if (host !== window) throw new Error('Open settings in the seat overview.')
     const open = z.boolean().parse(rawOpen)
-    if (preferences.layout_mode === 'split') {
+    if (activeWindowLayout === 'split') {
       return { overviewWidth: host.getContentBounds().width, beside: false }
     }
     return setOverviewSettingsOpen(open)
+  })
+  handle('window-layout', (host, rawMode) => {
+    if (host !== window) throw new Error('Change layout in the seat overview.')
+    return applyWindowLayout(z.enum(['multi', 'split']).parse(rawMode))
   })
   handle('save-preferences', (host, raw) => {
     if (host !== window) throw new Error('Open settings in the seat overview.')
@@ -989,7 +1000,7 @@ async function run() {
   handle('view-frame', async (host, slot, page, thumbnail) => {
     const target = targetFor(host, slot, page)
     const isThumbnail = thumbnail === true
-    if (isThumbnail ? host !== window : !desktopWindows.get(host)) return null
+    if (isThumbnail ? host !== window : (!desktopWindows.get(host) && !(host === window && activeWindowLayout === 'split'))) return null
     if (!host.isVisible() || host.isMinimized()) return null
     if (isThumbnail) {
       if (readingThumbnail) return null
@@ -1101,7 +1112,7 @@ async function run() {
   const tabClosures = new WeakSet<BrowserWindow>()
   handle('close-tab', async (host, slot, page, region) => {
     const isSeatWindow = Boolean(desktopWindows.get(host))
-    const isSplitOverview = host === window && preferences.layout_mode === 'split'
+    const isSplitOverview = host === window && activeWindowLayout === 'split'
     if ((!isSeatWindow && !isSplitOverview) || tabClosures.has(host)) return null
     const target = targetFor(host, slot, page)
     const tab = service.page(target.slot_id, target.page_id)
@@ -1813,8 +1824,8 @@ async function run() {
       const display = screen.getDisplayMatching(source.getBounds())
       const dpr = Math.min(2, Math.max(1, display.scaleFactor || 1))
       return recordingManager.begin(host, source.webContents, {
-        windowSource: source === window && preferences.layout_mode !== 'split' ? undefined : source,
-        label: parsed.label ?? (host === window ? (preferences.layout_mode === 'split' ? 'Nagi' : '总览') : '席位窗口'),
+        windowSource: source === window && activeWindowLayout !== 'split' ? undefined : source,
+        label: parsed.label ?? (host === window ? (activeWindowLayout === 'split' ? 'Nagi' : '总览') : '席位窗口'),
         width: Math.max(1920, Math.round(bounds.width * dpr)),
         height: Math.max(1080, Math.round(bounds.height * dpr)),
         extension: parsed.extension

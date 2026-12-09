@@ -14,6 +14,7 @@ import { ToolNoteEditor } from './ToolNoteEditor'
 import { InstalledPackGroups } from './InstalledPackGroups'
 import { SoftwareUpdate, UpdateCheck, useSoftwareUpdate } from './SoftwareUpdate'
 import { activityForSlot, ProjectTaskDrawer, ProjectTaskList, useProjectTasks, type SlotTaskActivity } from './ProjectTasks'
+import { overviewProjectTasks } from '../shared/project-tasks'
 
 const blank: DeskState = { slots: [], profiles: [], takeover: null }
 const windowsDesktop = window.nagi.windows
@@ -2718,6 +2719,7 @@ function App() {
   const [context, setContext] = useState<DesktopContext | undefined>(undefined)
   const update = useSoftwareUpdate(windowsDesktop && context === null)
   const projectTasks = useProjectTasks(context === null)
+  const overviewTasks = overviewProjectTasks(projectTasks, Date.now())
   const [projectRunId, setProjectRunId] = useState<string>()
   const [focusedSlotId, setFocusedSlotId] = useState<string>()
   const focusSlotTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -3111,14 +3113,14 @@ function App() {
           : 'macOS 拒绝了读取 WOS 项目配置。请在系统设置中检查静航的文件访问权限，再重试 WOS 操作。'}
       </p>}
       <Gallery slots={desk.slots}
-        taskActivityForSlot={(slotId) => activityForSlot(projectTasks, slotId, language)}
+        taskActivityForSlot={(slotId) => activityForSlot(overviewTasks, slotId, language)}
         linkedSlotIds={new Set(projectTaskOpen ? (projectTasks.find(task => task.id === projectRunId)?.slotIds ?? []) : [])}
         focusedSlotId={focusedSlotId}
         onOpenTask={(id) => {
           setProjectRunId(id)
           openDrawer('project-task')
         }}
-        projectTasks={<ProjectTaskList tasks={projectTasks} slots={desk.slots} slotTitle={slotTitle}
+        projectTasks={<ProjectTaskList tasks={overviewTasks} slots={desk.slots} slotTitle={slotTitle}
           activeId={projectTaskOpen ? projectRunId : undefined}
           onFocusSeat={focusSeatCard}
           open={id => {

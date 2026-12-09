@@ -71,7 +71,7 @@ const zh = {
   navExtensions: '浏览器扩展',
   navWorkspace: '常规与工作区',
   navPlugins: 'MCP Tools',
-  navMcp: 'MCP 接入',
+  navMcp: '本机接入',
   navProduction:'MCP 用户管理',
   descProduction:'连接云端中转，管理用户与任务占用。',
 
@@ -380,7 +380,7 @@ const en: Messages = {
   navExtensions: 'Extensions',
   navWorkspace: 'General',
   navPlugins: 'MCP Tools',
-  navMcp: 'MCP Access',
+  navMcp: 'Local access',
   navProduction:'MCP Users',
   descProduction:'Connect to the relay and manage users and active tasks.',
 
@@ -679,7 +679,7 @@ const ja: Messages = {
   navExtensions: '拡張機能',
   navWorkspace: '一般',
   navPlugins: 'MCP Tools',
-  navMcp: 'MCP 接続',
+  navMcp: 'ローカル接続',
   navProduction:'MCP ユーザー管理',
   descProduction:'中継サーバーへの接続、ユーザーとタスクの管理。',
 

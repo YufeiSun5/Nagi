@@ -6,7 +6,8 @@ import { z } from 'zod'
 import type { RemoteActor } from '../mcp/production-tasks'
 import { ProductionIdentity } from './production-identity'
 
-const configSchema = z.object({origin:z.string().url(),token:z.string().regex(/^[a-f0-9]{64}$/)})
+const prefixSchema = z.union([z.literal(''), z.string().regex(/^\/nagi\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/)])
+const configSchema = z.object({origin:z.string().url(),token:z.string().regex(/^[a-f0-9]{64}$/),prefix:prefixSchema.default('')})
 const envelope = z.discriminatedUnion('kind',[
   z.object({kind:z.literal('mcp'),id:z.uuid(),bearer:z.string().max(256),
     rpc:z.object({jsonrpc:z.literal('2.0'),method:z.enum(['initialize','ping','notifications/initialized','tools/list','tools/call'])}).passthrough()}),
@@ -51,7 +52,7 @@ export class ProductionLink {
     }
   }
   state() {
-    return {origin:this.config?.origin ?? '',mcpUrl:this.config ? this.config.origin+'/mcp' : '',
+    return {origin:this.config?.origin ?? '',mcpUrl:this.config ? this.config.origin+this.config.prefix+'/mcp' : '',
       online:this.ws?.readyState===WebSocket.OPEN,lastConnected:this.seen,issue:this.issue}
   }
   async pair(input:string,code:string) {
@@ -60,9 +61,10 @@ export class ProductionLink {
     try {
       const origin=relayOrigin(input)
       const response=await fetch(origin+'/device/pair',{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
-        headers:{'Content-Type':'application/json'},body:JSON.stringify({code:z.string().min(12).max(128).parse(code)})})
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({code:z.string().min(12).max(128).parse(code),namedRoutes:true})})
       if (!response.ok) throw Error('Device pairing failed ('+response.status+')')
-      const config=configSchema.parse({origin,token:(await response.json()).token})
+      const reply=await response.json()
+      const config=configSchema.parse({origin,token:reply.token,prefix:reply.prefix})
       await mkdir(this.directory,{recursive:true,mode:0o700})
       const temp=this.file+'.'+randomUUID()
       try {
@@ -94,7 +96,7 @@ export class ProductionLink {
         const {id}=msg
         let reply
         try {
-          const origin=this.config!.origin
+          const origin=this.config!.origin+this.config!.prefix
           if(msg.kind==='auth') reply=await this.identity.auth(origin,msg.op,msg.p,msg.cookie)
           else {
             const actor=this.identity.actor(origin,msg.bearer)

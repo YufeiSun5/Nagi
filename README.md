@@ -102,13 +102,13 @@ Instead of tearing down pages or duplicating sessions when a human needs to step
 On a fresh Linux server with Docker Compose v2 and a public IPv4 address, allow inbound TCP 443 and run these commands. Replace the example IP with your server's public address.
 
 ```sh
-curl -fL -o nagi-relay.tar.gz https://github.com/YufeiSun5/Nagi/releases/download/v0.1.23/nagi-relay-0.1.23.tar.gz && tar -xzf nagi-relay.tar.gz
+curl -fL -o nagi-relay.tar.gz https://github.com/YufeiSun5/Nagi/releases/download/v0.1.24/nagi-relay-0.1.24.tar.gz && tar -xzf nagi-relay.tar.gz
 sh nagi-relay/setup.sh 203.0.113.10
 ```
 
 Pass an optional HTTPS port, for example `sh nagi-relay/setup.sh 203.0.113.10 9443`. Open TCP 9443 for clients and TCP 80 for certificate renewal. 已有 Nginx 的服务器也可指定端口。两种部署方式、配对步骤及证书续期见[云中转快速部署指南](cloud/relay/README.md)。
 
-Windows and Linux x64 instances can connect outbound to a cloud relay. Open **设置 → MCP 用户管理** to pair the instance, add users and copy its HTTPS MCP address. The production machine stores user accounts, verifies logins and coordinates editing. The cloud container forwards requests. Build the Linux archive with `npm run package:linux` and run Nagi in a graphical session. See the [deployment and recovery guide](cloud/relay/README.md).
+Windows and Linux x64 instances can share one cloud relay. Sign in at `/admin` to pair each Nagi, copy its MCP address, or pause forwarding for one device or all devices. In Nagi, open **设置 → MCP 用户管理** to configure the connection and add users. Each production machine stores its own accounts, verifies logins and coordinates editing. Run the Linux desktop in a graphical session. Existing deployments can follow the [upgrade and recovery guide](cloud/relay/README.md).
 
 ### Windows x64
 

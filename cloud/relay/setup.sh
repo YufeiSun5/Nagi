@@ -65,3 +65,5 @@ until [ "$(curl --noproxy '*' --connect-to "$ip:$port:127.0.0.1:$port" -fsS --ma
 done
 printf 'MCP URL: %s/mcp\nPairing code (valid for 10 minutes):\n' "$origin"
 compose exec -T relay node server.mjs pair-code
+printf 'Cloud administration: %s/admin\n' "$origin"
+compose exec -T relay node server.mjs admin-init

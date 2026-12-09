@@ -1,13 +1,13 @@
 # Nagi MCP 中转
 
-默认启动一个 Node.js 中转容器，后端只监听宿主机回环端口。云端持久化一次性配对码和设备凭据的摘要。账号、密码校验、授权、会话和写入回执都在生产机 Nagi。HTTPS 在入口终止，登录表单和令牌经中转传递，因此需要信任中转主机。每个 Compose 项目服务一台 Nagi。桌面主动连出，用户在 MCP 客户端填写同一个 HTTPS 地址，各自用浏览器登录。生产机的本机主令牌继续只用于回环接口。
+默认启动一个 Node.js 中转容器，后端只监听宿主机回环端口。云端保存管理员密码校验值、各设备的配对和暂停状态。账号、密码校验、授权、会话和写入回执都在生产机 Nagi。HTTPS 在入口终止，登录表单和令牌经中转传递，因此需要信任中转主机。同一个 IP 和端口可服务多台 Nagi。各台桌面主动连出，用户在 MCP 客户端填写目标设备的 MCP 地址，用该设备上的账号登录。生产机的本机主令牌继续只用于回环接口。
 
 ## 快速部署（公网 IP）
 
 准备一台有固定公网 IPv4 的 Linux 服务器，安装 Docker Engine、Docker Compose v2 和 curl。以下命令在**云服务器**执行。先下载发行包，解压到准备长期保留的目录：
 
 ```sh
-curl -fL -o nagi-relay.tar.gz https://github.com/YufeiSun5/Nagi/releases/download/v0.1.23/nagi-relay-0.1.23.tar.gz && tar -xzf nagi-relay.tar.gz
+curl -fL -o nagi-relay.tar.gz https://github.com/YufeiSun5/Nagi/releases/download/v0.1.24/nagi-relay-0.1.24.tar.gz && tar -xzf nagi-relay.tar.gz
 ```
 
 **新服务器**：在安全组放行入站 TCP **443**，确保本机 443 空闲。把示例 IP 换成自己的公网 IPv4，然后执行：
@@ -34,6 +34,34 @@ sudo sh nagi-relay/setup.sh --nginx 203.0.113.10 /usr/share/nginx/html 8443
 
 配对码过期时，在部署目录运行 `docker compose -p nagi-relay exec -T relay node server.mjs pair-code`。HTTPS 验证超时时，检查安全组和本机防火墙，再看 `docker compose -p nagi-relay logs --tail 30`。Nginx 模式可用 `systemctl list-timers nagi-relay-cert-renew.timer` 查看续期计划。
 
+## 将已有中转升级到 v0.1.24
+
+在现有中转的 Compose 目录执行以下命令。下例使用项目名 `nagi-relay` 和服务名 `relay`，可先用 `docker compose ls` 核对。升级默认设备时会沿用已有的地址、证书和配对登记。新增设备应使用 v0.1.24 或更新的桌面版。
+
+```sh
+set -eu
+umask 077
+backup=$(mktemp -d "$PWD/.relay-backup-XXXXXX")
+stage=$(mktemp -d)
+cid=$(docker compose -p nagi-relay ps -q relay)
+test -n "$cid"
+docker inspect --format '{{.Image}}' "$cid" > "$backup/image-id"
+docker exec "$cid" node --input-type=module -e 'import {DatabaseSync} from "node:sqlite"; import {join} from "node:path"; import {randomUUID} from "node:crypto"; const db=new DatabaseSync(join(process.env.NAGI_STATE_DIR||"/data","relay.sqlite")); const dest="/tmp/nagi-"+randomUUID()+".sqlite"; db.prepare("VACUUM INTO ?").run(dest); db.close(); console.log(dest)' > "$backup/snapshot-path"
+snapshot=$(cat "$backup/snapshot-path")
+docker cp "$cid:$snapshot" "$backup/relay.sqlite"
+docker exec "$cid" rm -f "$snapshot"
+tar -czf "$backup/service.tar.gz" Dockerfile .dockerignore package*.json ./*.mjs
+curl -fL -o "$stage/relay.tar.gz" https://github.com/YufeiSun5/Nagi/releases/download/v0.1.24/nagi-relay-0.1.24.tar.gz
+tar -xzf "$stage/relay.tar.gz" -C "$stage"
+cp "$stage"/nagi-relay/*.mjs "$stage/nagi-relay/Dockerfile" "$stage/nagi-relay/.dockerignore" "$stage"/nagi-relay/package*.json .
+docker compose -p nagi-relay up -d --build --no-deps relay
+docker compose -p nagi-relay exec -T relay node server.mjs admin-init
+```
+
+首次初始化时保存终端显示的管理员密码。浏览器打开现有 HTTPS 地址的 `/health` 应返回 `{"status":"ready"}`，再打开 `/admin` 登录，确认原设备已重新连接。已有管理员的密码会继续生效。上述操作只更新中转服务，现有 Nginx、Caddy、证书续期任务和自选端口均可沿用。
+
+若需要回退，先停止中转，在原目录恢复备份的服务文件，并在中转停止期间用同一份 `relay.sqlite` 快照恢复原数据卷、保持原文件属主，随后用原 Compose 项目重建启动。v0.1.23 的数据库结构与新版不同，回退需要同时恢复程序和快照。妥善保管仅供维护者读取的备份。
+
 ## 手动部署与域名接入
 
 在运行 Docker Compose 的 Linux 主机上，把本目录放在专用目录中。在首次启动前创建仅部署用户可读的配置。把示例主机名改为自己的域名。
@@ -58,7 +86,22 @@ docker compose -p nagi-relay ps
 
 签发和续期可以复用现有 80 端口的 `/.well-known/acme-challenge/` 静态目录。Certbot 5.4 或更新版本支持 `certonly --webroot --webroot-path <站点根目录> --ip-address <公网IP> --required-profile shortlived`。设置定时续期并在证书变化后重新加载 Nginx。客户端与生产机需要能访问 TCP 8443，签发机构需要能访问公网 TCP 80。[Let’s Encrypt IP 证书说明](https://letsencrypt.org/2026/03/11/shorter-certs-certbot)
 
-### 获取设备配对码
+### 云端管理与多台 Nagi
+
+浏览器打开 `https://公网IP:端口/admin`。新安装时，安装脚本会在云服务器终端一次性显示管理员账号和随机生成的 43 字符密码，请保存到密码管理器。已有部署更新容器后，可在部署目录初始化管理员，也可指定账号名：
+
+```sh
+docker compose -p nagi-relay exec -T relay node server.mjs admin-init
+```
+
+默认管理员名为 `admin`，自定义名称作为最后一个参数。忘记密码时，由有服务器权限的维护者执行 `docker compose -p nagi-relay exec -T relay node server.mjs admin-reset admin`。此命令生成新密码，原管理会话随即失效。管理员仅管理转发，生产机账号由各台 Nagi 管理。
+
+- 第一台可沿用默认设备及原有 `/mcp` 地址。增加生产机时，在管理页点「添加 Nagi」，输入便于识别的名称。每台设备有独立的 MCP 地址和一次性配对码。
+- 已有设备在对应行点「获取配对码」。新码取代该设备尚未使用的旧码，十分钟内有效。到目标 Nagi 展开「设置 → MCP 用户管理 → 云端连接」完成配对。重新配对已有设备会替换它原先的连接。
+- 「暂停转发」立即断开该设备并阻止重连。其他设备继续服务。「暂停全部转发」适用于整个中转，包括之后添加的设备。恢复全局转发后，之前单独暂停的设备仍需单独恢复。已派发的写操作请在生产机核对回执。
+- 在桌面添加的用户保存在该生产机。首次登录修改临时密码，之后可重复登录。管理会话空闲 30 分钟或登录满 8 小时后需要重新验证。
+
+### 获取默认设备配对码
 
 取得仅使用一次、十分钟有效的配对码：
 

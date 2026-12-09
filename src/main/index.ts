@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { appendFile, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
-import { join, resolve, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { userInfo } from 'node:os'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, screen, shell, Tray } from 'electron'
 import { z } from 'zod'
@@ -25,7 +25,7 @@ import { ProductImports } from './product-imports'
 import { noteToolName, noteText } from '../packs/tool-notes'
 import { LanPackShare } from '../packs/lan-share'
 import { ReleaseUpdate, UpdateCancelledError } from './release-update'
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { showPageMenu } from './page-menu'
 import { overviewSettingsLayout, overviewWindowOptions } from './overview-window'
 import { RecordingManager } from './recordings'
@@ -62,6 +62,7 @@ const lock = app.requestSingleInstanceLock({ windowMode })
 let desk: BrowserWindow | undefined
 let tray: Tray | undefined
 let pendingInstaller: string | undefined
+let pendingMacUpdate: { zipPath: string; stagingDir: string; stagedApp: string; targetApp: string } | undefined
 let slots: Slots | undefined
 let recordings: RecordingManager | undefined
 let stopWindowRecorders: ((host?: BrowserWindow) => Promise<void>) | undefined
@@ -824,8 +825,28 @@ async function run() {
     try {
       const prepared = await updater.prepare(z.string().regex(/^\d+\.\d+\.\d+$/).parse(version))
       if (process.platform === 'darwin') {
-        shell.showItemInFolder(prepared)
-        return true
+        const targetApp = dirname(dirname(dirname(process.execPath)))
+        if (!targetApp.endsWith('.app')) {
+          shell.showItemInFolder(prepared)
+          return true
+        }
+        const stagingDir = await mkdtemp(join(directory, 'updates', 'mac-stage-'))
+        try {
+          await new Promise<void>((resolveExec, rejectExec) => {
+            execFile('/usr/bin/ditto', ['-x', '-k', prepared, stagingDir], (err) => {
+              if (err) rejectExec(err)
+              else resolveExec()
+            })
+          })
+          const stagedApp = join(stagingDir, 'Nagi.app')
+          await stat(join(stagedApp, 'Contents', 'MacOS', 'Nagi'))
+          pendingMacUpdate = { zipPath: prepared, stagingDir, stagedApp, targetApp }
+          app.quit()
+          return true
+        } catch (extractError) {
+          await rm(stagingDir, { recursive: true, force: true }).catch(() => undefined)
+          throw extractError
+        }
       }
       pendingInstaller = prepared
       app.quit()
@@ -2119,6 +2140,40 @@ if (!lock) {
       await slots?.shutdown()
       await harness?.close()
       if (readyFile) await unlink(readyFile).catch(() => undefined)
+      if (pendingMacUpdate) {
+        try {
+          const { zipPath, stagingDir, stagedApp, targetApp } = pendingMacUpdate
+          const script = [
+            'pid="$1"; staged="$2"; target="$3"; stage_dir="$4"; zip_file="$5"',
+            'i=0',
+            'while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 75 ]; do sleep 0.2; i=$((i + 1)); done',
+            'backup="${target}.old.$$"',
+            'if mv "$target" "$backup" 2>/dev/null; then',
+            '  if mv "$staged" "$target" 2>/dev/null || ditto "$staged" "$target" 2>/dev/null; then',
+            '    rm -rf "$backup" "$stage_dir" "$zip_file"',
+            '    xattr -dr com.apple.quarantine "$target" 2>/dev/null || true',
+            '    open -n "$target" || open -a "$target"',
+            '  else',
+            '    rm -rf "$target" 2>/dev/null',
+            '    mv "$backup" "$target" 2>/dev/null',
+            '    open -n "$target" || open -a "$target"',
+            '  fi',
+            'else',
+            '  rm -rf "$stage_dir" 2>/dev/null',
+            '  open -R "$zip_file"',
+            'fi'
+          ].join('\n')
+          const child = spawn('/bin/sh', ['-c', script, 'nagi-mac-updater', String(process.pid), stagedApp, targetApp, stagingDir, zipPath], {
+            detached: true,
+            stdio: 'ignore'
+          })
+          await new Promise<void>((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject) })
+          child.unref()
+        } catch (error) {
+          dialog.showErrorBox('无法完成 Nagi 自动更新', String(error))
+          app.relaunch()
+        }
+      }
       if (pendingInstaller) {
         try {
           const child = spawn(pendingInstaller, ['/S', '--updated', '--force-run'], { detached: true, windowsHide: true, stdio: 'ignore' })

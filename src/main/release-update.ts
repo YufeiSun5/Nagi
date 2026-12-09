@@ -178,7 +178,7 @@ export class ReleaseUpdate {
 
   async prepare(version = this.status.latest): Promise<string> {
     const asset = version && this.available.get(version)
-    if (!asset || !this.status.installable || this.status.phase !== 'available') throw new Error('请先在 Windows 正式版中检查更新。')
+    if (!asset || !this.status.installable || this.status.phase !== 'available') throw new Error('请先在正式版中检查更新。')
     this.status.total = asset.size
     this.status.phase = 'downloading'
     this.status.received = 0

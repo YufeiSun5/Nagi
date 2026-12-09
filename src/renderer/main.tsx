@@ -2054,6 +2054,7 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
       const r = el.getBoundingClientRect()
       return { el, left: r.left, width: r.width, center: r.left + r.width / 2 }
     })
+    const selfEl = event.currentTarget
     const selfRect = rects[index]
     const firstRect = rects[0]
     const lastRect = rects[rects.length - 1]
@@ -2065,6 +2066,9 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
     const pointerId = event.pointerId
     let active = false
     let toIndex = index
+
+    event.preventDefault()
+    try { selfEl.setPointerCapture(pointerId) } catch { /* ignore */ }
 
     const applyNeighborShifts = (targetIdx: number) => {
       for (let i = 0; i < rects.length; i++) {
@@ -2084,10 +2088,11 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
         active = true
         suppressTabClickRef.current = true
         strip.dataset.reordering = 'true'
-        selfRect.el.dataset.dragging = 'true'
+        strip.style.setProperty('-webkit-app-region', 'no-drag')
+        selfEl.dataset.dragging = 'true'
       }
       const dx = Math.max(minDx, Math.min(maxDx, rawDx))
-      selfRect.el.style.transform = `translate3d(${dx}px, 0, 0)`
+      selfEl.style.transform = `translate3d(${dx}px, 0, 0)`
       const draggedCenter = selfRect.center + dx
       let nextIndex = index
       for (let i = 0; i < rects.length; i++) {
@@ -2106,20 +2111,24 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
 
     const onEnd = (endEvent: PointerEvent) => {
       if (endEvent.pointerId !== pointerId) return
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onEnd)
-      window.removeEventListener('pointercancel', onEnd)
+      selfEl.removeEventListener('pointermove', onMove)
+      selfEl.removeEventListener('pointerup', onEnd)
+      selfEl.removeEventListener('pointercancel', onEnd)
+      try {
+        if (selfEl.hasPointerCapture(pointerId)) selfEl.releasePointerCapture(pointerId)
+      } catch { /* ignore */ }
       if (!active) return
       delete strip.dataset.reordering
-      delete selfRect.el.dataset.dragging
+      strip.style.removeProperty('-webkit-app-region')
+      delete selfEl.dataset.dragging
       for (const item of rects) item.el.style.transform = ''
       commitTabMove(index, toIndex)
       setTimeout(() => { suppressTabClickRef.current = false }, 0)
     }
 
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onEnd)
-    window.addEventListener('pointercancel', onEnd)
+    selfEl.addEventListener('pointermove', onMove)
+    selfEl.addEventListener('pointerup', onEnd)
+    selfEl.addEventListener('pointercancel', onEnd)
   }
 
   return <header className="browser-shell" data-mode={active ? 'human' : 'view'} data-owner={slot.personal ? 'personal' : 'ai'}>

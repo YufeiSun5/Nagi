@@ -7,7 +7,7 @@
 准备一台有固定公网 IPv4 的 Linux 服务器，安装 Docker Engine、Docker Compose v2 和 curl。以下命令在**云服务器**执行。先下载发行包，解压到准备长期保留的目录：
 
 ```sh
-curl -fL -o nagi-relay.tar.gz https://github.com/YufeiSun5/Nagi/releases/download/v0.1.24/nagi-relay-0.1.24.tar.gz && tar -xzf nagi-relay.tar.gz
+curl -fL -o nagi-relay.tar.gz https://github.com/YufeiSun5/Nagi/releases/download/v0.1.25/nagi-relay-0.1.25.tar.gz && tar -xzf nagi-relay.tar.gz
 ```
 
 **新服务器**：在安全组放行入站 TCP **443**，确保本机 443 空闲。把示例 IP 换成自己的公网 IPv4，然后执行：
@@ -34,7 +34,7 @@ sudo sh nagi-relay/setup.sh --nginx 203.0.113.10 /usr/share/nginx/html 8443
 
 配对码过期时，在部署目录运行 `docker compose -p nagi-relay exec -T relay node server.mjs pair-code`。HTTPS 验证超时时，检查安全组和本机防火墙，再看 `docker compose -p nagi-relay logs --tail 30`。Nginx 模式可用 `systemctl list-timers nagi-relay-cert-renew.timer` 查看续期计划。
 
-## 将已有中转升级到 v0.1.24
+## 将已有中转升级到 v0.1.25
 
 在现有中转的 Compose 目录执行以下命令。下例使用项目名 `nagi-relay` 和服务名 `relay`，可先用 `docker compose ls` 核对。升级默认设备时会沿用已有的地址、证书和配对登记。新增设备应使用 v0.1.24 或更新的桌面版。
 
@@ -51,7 +51,7 @@ snapshot=$(cat "$backup/snapshot-path")
 docker cp "$cid:$snapshot" "$backup/relay.sqlite"
 docker exec "$cid" rm -f "$snapshot"
 tar -czf "$backup/service.tar.gz" Dockerfile .dockerignore package*.json ./*.mjs
-curl -fL -o "$stage/relay.tar.gz" https://github.com/YufeiSun5/Nagi/releases/download/v0.1.24/nagi-relay-0.1.24.tar.gz
+curl -fL -o "$stage/relay.tar.gz" https://github.com/YufeiSun5/Nagi/releases/download/v0.1.25/nagi-relay-0.1.25.tar.gz
 tar -xzf "$stage/relay.tar.gz" -C "$stage"
 cp "$stage"/nagi-relay/*.mjs "$stage/nagi-relay/Dockerfile" "$stage/nagi-relay/.dockerignore" "$stage"/nagi-relay/package*.json .
 docker compose -p nagi-relay up -d --build --no-deps relay

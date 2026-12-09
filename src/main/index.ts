@@ -64,6 +64,7 @@ let tray: Tray | undefined
 let pendingInstaller: string | undefined
 let slots: Slots | undefined
 let recordings: RecordingManager | undefined
+let stopWindowRecorders: ((host?: BrowserWindow) => Promise<void>) | undefined
 let listener: Awaited<ReturnType<typeof listenMcp>> | undefined
 let quitting = false
 let harness: Harness | undefined
@@ -286,7 +287,7 @@ async function run() {
   )
   const recordingDirectory = (() => {
     try {
-      return join(app.getPath('downloads'), 'Nagi Recordings')
+      return join(isolated && process.env.NAGI_DOWNLOADS_DIR ? resolve(process.env.NAGI_DOWNLOADS_DIR) : app.getPath('downloads'), 'Nagi Recordings')
     } catch {
       return join(directory, 'recordings')
     }
@@ -449,6 +450,11 @@ async function run() {
       pendingRecordingCommands.set(request_id, { resolve: resolveCmd, reject: rejectCmd, timer })
       host.webContents.send('desk:recording-command', { ...command, request_id })
     })
+  }
+
+  stopWindowRecorders = async host => {
+    await Promise.allSettled(recordingManager.sessionsForWindow(host).map(({owner, id}) =>
+      dispatchRecordingCommand(owner, {action:'stop', recording_id:id})))
   }
 
   const packs = new PackRegistry(directory)
@@ -888,7 +894,8 @@ async function run() {
         event.preventDefault()
         if (closing) return
         closing = true
-        void service.release(host).catch(logError).finally(() => { if (!host.isDestroyed()) host.destroy() })
+        void stopWindowRecorders?.(host).then(() => service.release(host)).catch(logError)
+          .finally(() => { if (!host.isDestroyed()) host.destroy() })
       })
       host.on('closed', () => {
         closeExtensionPopup(host)
@@ -1643,21 +1650,36 @@ async function run() {
       extension: z.enum(['mp4', 'webm']).optional()
     }),
     z.object({
-      kind: z.literal('page'),
+      kind: z.enum(['page', 'seat_window']),
       slotId: z.string().min(1),
       pageId: z.string().min(1),
       label: z.string().max(64).optional(),
       extension: z.enum(['mp4', 'webm']).optional()
     })
   ])
-  handle('recording-start', (host, rawTarget) => {
+  handle('recording-start', async (host, rawTarget) => {
     if (popoverByWindow.has(host)) throw new Error('请在主窗口或席位窗口中录制。')
     const parsed = recordingTargetSchema.parse(rawTarget)
-    if (parsed.kind === 'window') {
-      const bounds = host.getContentBounds()
-      const display = screen.getDisplayMatching(host.getBounds())
+    if (parsed.kind !== 'page') {
+      let source = host
+      if (parsed.kind === 'seat_window') {
+        overviewOnly(host)
+        const target = targetFor(host, parsed.slotId, parsed.pageId)
+        let seat = seatWindows.get(target.slot_id)
+        if (!seat || seat.host.isDestroyed()) {
+          await openSeatWindow(target.slot_id, target.page_id, false, host, 'inactive')
+          seat = seatWindows.get(target.slot_id)
+        }
+        if (!seat || seat.host.isDestroyed()) throw new Error('席位窗口不可用。')
+        source = seat.host
+        if (source.isMinimized()) source.restore()
+        if (!source.isVisible()) source.showInactive()
+      }
+      const bounds = source.getContentBounds()
+      const display = screen.getDisplayMatching(source.getBounds())
       const dpr = Math.min(2, Math.max(1, display.scaleFactor || 1))
-      return recordingManager.begin(host, host.webContents, {
+      return recordingManager.begin(host, source.webContents, {
+        windowSource: source === window ? undefined : source,
         label: parsed.label ?? (host === window ? '总览' : '席位窗口'),
         width: Math.max(1920, Math.round(bounds.width * dpr)),
         height: Math.max(1080, Math.round(bounds.height * dpr)),
@@ -1682,21 +1704,11 @@ async function run() {
     const targetPage = service.page(target.slot_id, target.page_id)
     if (!targetPage.ready || targetPage.contents.isDestroyed()) return null
     recordingFrameReads.add(target.page_id)
-    let timer: ReturnType<typeof setTimeout> | undefined
     try {
-      const captured = await Promise.race([
-        targetPage.contents.capturePage(undefined, { stayHidden: true }),
-        new Promise<null>((resolveTimeout) => { timer = setTimeout(() => resolveTimeout(null), 1500) })
-      ])
-      if (captured && !captured.isEmpty()) {
-        return captured.toJPEG(92)
-      }
-      const { data } = await targetPage.screenshot()
-      return nativeImage.createFromBuffer(Buffer.from(data, 'base64')).toJPEG(92)
+      return await targetPage.thumbnail(2560)
     } catch {
       return null
     } finally {
-      if (timer) clearTimeout(timer)
       recordingFrameReads.delete(target.page_id)
     }
   })
@@ -1712,7 +1724,7 @@ async function run() {
     if (!bytes) throw new Error('无效的视频数据分片。')
     return recordingManager.append(host, id, bytes)
   })
-  handle('recording-finish', (host, rawId) => recordingManager.finish(host, z.string().uuid().parse(rawId)))
+  handle('recording-finish', (host, rawId, duration) => recordingManager.finish(host, z.string().uuid().parse(rawId), z.number().finite().nonnegative().parse(duration)))
   handle('recording-cancel', (host, rawId) => recordingManager.cancel(host, z.string().uuid().parse(rawId)))
   handle('recording-action', (_host, rawAction, rawPath) =>
     recordingManager.action(
@@ -1851,6 +1863,7 @@ if (!lock) {
     quitting = true
     listener?.close()
     void (async () => {
+      await stopWindowRecorders?.()
       await recordings?.dispose()
       await slots?.shutdown()
       await harness?.close()

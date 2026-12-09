@@ -1,6 +1,6 @@
 {
   "name": "nagi",
-  "version": "0.1.24",
+  "version": "0.1.25",
   "private": true,
   "description": "静航浏览器 · Local Chromium workspace for AI tools",
   "author": "Nagi",
@@ -27,6 +27,7 @@
   "dependencies": {
     "@babel/parser": "7.29.14",
     "@modelcontextprotocol/sdk": "1.32.2",
+    "mediabunny": "1.66.5",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "ws": "8.23.0",

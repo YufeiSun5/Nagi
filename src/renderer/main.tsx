@@ -502,6 +502,12 @@ function WorkflowSettings() {
   const [busy, setBusy] = useState(true)
   const [issue, setIssue] = useState('')
   const [notice, setNotice] = useState('')
+  const [reloadPhase, setReloadPhase] = useState<'idle' | 'loading' | 'done'>('idle')
+  useEffect(() => {
+    if (reloadPhase !== 'done') return
+    const timer = setTimeout(() => setReloadPhase('idle'), 1800)
+    return () => clearTimeout(timer)
+  }, [reloadPhase])
   useEffect(() => {
     let current = true
     setBusy(true)
@@ -612,12 +618,14 @@ function WorkflowSettings() {
   }
 
   async function onReloadPacks() {
+    setReloadPhase('loading')
     setBusy(true); setIssue(''); setNotice('')
     try {
       const next = await window.nagi.reloadCapabilityPacks()
       setPackState(prev => prev ? { ...prev, packs: next } : prev)
-      setNotice(t.packReloaded)
+      setReloadPhase('done')
     } catch (error) {
+      setReloadPhase('idle')
       setIssue((error as Error).message.replace(/^.*?Error: /, ''))
     } finally { setBusy(false) }
   }
@@ -633,14 +641,15 @@ function WorkflowSettings() {
   const lan = useLanShare()
 
   return <section className="settings-section" aria-labelledby="plugin-settings">
-    <div className="pref-heading">
+    <div className="pref-heading pack-heading">
       <span>{t.installedPacks}{packState ? ` (${packState.packs.length})` : ''}</span>
       <div className="pack-head-actions">
-        {notice && <span className="status-dot" data-state="ready" role="status">{notice}</span>}
         <button type="button" className="text-btn" onClick={() => void window.nagi.openPacksDirectory()
           .catch(() => setIssue(t.openPacksDirFailed))}>{t.openDir}</button>
-        <button type="button" className="text-btn" disabled={busy} onClick={() => void onReloadPacks()}>
-          {busy ? t.refreshing : t.hotReload}
+        <button type="button" className="icon-button pack-reload-button" disabled={busy} data-phase={reloadPhase}
+          aria-label={reloadPhase === 'loading' ? t.refreshing : reloadPhase === 'done' ? t.packReloaded : t.hotReload}
+          title={reloadPhase === 'done' ? t.packReloaded : t.hotReload} onClick={() => void onReloadPacks()}>
+          <Icon name={reloadPhase === 'done' ? 'check' : 'reload'} />
         </button>
         <button
           type="button"
@@ -657,6 +666,7 @@ function WorkflowSettings() {
         </button>
       </div>
     </div>
+    {notice && <p className="pack-action-notice"><span className="status-dot" data-state="ready" role="status">{notice}</span></p>}
     <LanReceivePanel lan={lan} onInstalled={() => setRefresh(v => v + 1)} onReview={reviewImport} />
     <div className="pref-group">
       {notesIssue && <p className="drawer-issue pack-note-load-issue" role="alert">{notesIssue}</p>}
@@ -1816,11 +1826,12 @@ function ControlLighting({ busy, surface = 'window' }: { busy: boolean; surface?
   </div>
 }
 
-function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing, setEditing, run, onTakeover, onChoose, onNewTab, onCloseTab, onScreenshot, onClose }: {
+function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing, setEditing, run, onTakeover, onChoose, onNewTab, onCloseTab, onScreenshot, recordingControl, onClose }: {
   slot: SlotState; page: PageState; active: DeskState['takeover']; editing?: string; setEditing(value?: string): void;
   actualSize: boolean; onToggleSize(): void;
   run: Run; onTakeover(address?: string, anchor?: AnchorRect): void; onChoose(pageId: string): void;
   onNewTab(): void; onCloseTab(pageId: string): void; onScreenshot(): Promise<void>; onClose(): void
+  recordingControl: ReactNode
 }) {
   const { t } = useI18n()
   const [copied, setCopied] = useState(false)
@@ -2012,6 +2023,7 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
               contextMenu()
             }
           }}>{isBlank ? '空白页' : page.url}</span>
+        {recordingControl}
         {!isBlank && <button className="icon-button" aria-label={t.screenshotPage}
           title={capturing ? t.screenshotCapturing : t.screenshotPageTitle(vpW, vpH)}
           disabled={!page.ready || capturing}
@@ -2500,6 +2512,8 @@ type ActiveRecRef = {
   stopPump?: () => void
   writeQueue: Promise<void>
   stopped: Promise<void>
+  captureStarted: number
+  error?: unknown
 }
 
 function useWindowRecorder(onError: (problem: unknown) => void) {
@@ -2536,6 +2550,7 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
     entries.delete(current.id)
     syncList()
     try {
+      const duration = Math.max(0, performance.now() - current.captureStarted)
       current.stopPump?.()
       if (current.recorder.state !== 'inactive') {
         current.recorder.stop()
@@ -2543,7 +2558,8 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
       await current.stopped
       current.stream.getTracks().forEach((track) => track.stop())
       await current.writeQueue
-      const info = await window.nagi.finishRecording(current.id)
+      if (current.error) throw current.error
+      const info = await window.nagi.finishRecording(current.id, duration)
       setSaved(info)
       return info
     } catch (problem) {
@@ -2564,6 +2580,7 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
     let stopPump: (() => void) | undefined
     try {
       const { mimeType, extension } = pickRecordingMime()
+      if (!mimeType) throw new Error('当前环境没有可用的视频录制编码器。')
       const session = await window.nagi.startRecording({ ...target, extension })
       sessionId = session.id
       if (session.capture_mode === 'canvas' && target.kind === 'page') {
@@ -2591,7 +2608,12 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
           }
           return true
         }
-        await drawOnce()
+        let ready = await drawOnce()
+        for (let retry = 0; !ready && retry < 4; retry++) {
+          await new Promise(resolve => setTimeout(resolve, 100))
+          ready = await drawOnce()
+        }
+        if (!ready) throw new Error('无法读取网页画面，请在页面加载完成后重试。')
         stream = canvas.captureStream(15)
         const loop = async () => {
           if (pumpStopped) return
@@ -2604,7 +2626,7 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
           audio: false,
           video: {
             mandatory: {
-              chromeMediaSource: 'tab',
+              chromeMediaSource: session.capture_mode === 'window' ? 'desktop' : 'tab',
               chromeMediaSourceId: session.source_id,
               maxFrameRate: 30,
               maxWidth: session.width,
@@ -2614,22 +2636,25 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
         }
         stream = await navigator.mediaDevices.getUserMedia(constraints)
       }
-      const recorder = new MediaRecorder(stream, {
+      const recorderOptions = {
         ...(mimeType ? { mimeType } : {}),
-        videoBitsPerSecond: session.capture_mode === 'canvas' ? 10_000_000 : 8_000_000
-      })
+        videoBitsPerSecond: session.capture_mode === 'canvas' ? 10_000_000 : 8_000_000,
+        videoKeyFrameIntervalDuration: 2000
+      }
+      const recorder = new MediaRecorder(stream, recorderOptions)
       let resolveStop!: () => void
       const stopped = new Promise<void>((resolve) => { resolveStop = resolve })
       const entry: ActiveRecRef = {
         id: session.id,
-        slotId: target.kind === 'page' ? target.slotId : undefined,
+        slotId: target.kind !== 'window' ? target.slotId : undefined,
         label: target.label ?? '画面',
         startedAt: Date.now(),
         recorder,
         stream,
         stopPump,
         writeQueue: Promise.resolve(),
-        stopped
+        stopped,
+        captureStarted: performance.now()
       }
       recorder.ondataavailable = (event) => {
         if (!event.data || event.data.size <= 0) return
@@ -2637,17 +2662,24 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
         entry.writeQueue = entry.writeQueue.then(async () => {
           const bytes = new Uint8Array(await chunkBlob.arrayBuffer())
           await window.nagi.writeRecordingChunk(session.id, bytes)
-        }).catch((problem) => onError(problem))
+        }).catch((problem) => {
+          entry.error = problem
+          if (entriesRef.current.has(session.id)) void stop(session.id)
+        })
       }
       recorder.onstop = () => resolveStop()
+      recorder.onerror = () => {
+        entry.error = new Error('视频编码中断。')
+        if (entriesRef.current.has(session.id)) void stop(session.id)
+      }
       const track = stream.getVideoTracks()[0]
       if (track) {
         track.onended = () => {
           if (entriesRef.current.has(session.id)) void stop(session.id)
         }
       }
-      entriesRef.current.set(session.id, entry)
       recorder.start(400)
+      entriesRef.current.set(session.id, entry)
       syncList()
       return {
         recording_id: session.id,
@@ -2952,6 +2984,12 @@ function App() {
     {slot && page && (seatContext || active) ? <>
       <ControlLighting key={slot.slot_id} busy={Boolean(slot.automation_active)} />
       <BrowserToolbar key={'toolbar-' + slot.slot_id} slot={slot} page={page} active={active}
+        recordingControl={<button className="icon-button" disabled={recorder.busy}
+          title={recorder.recording ? t.stopRecording : t.recordSeatHint}
+          aria-label={recorder.recording ? t.stopRecording : t.recordSeatWindow}
+          aria-pressed={recorder.recording}
+          onClick={() => recorder.recording ? void recorder.stop() : void recorder.start({kind: 'window', label: slotTitle(slot)})}>
+          <Icon name={recorder.recording ? 'stop' : 'record'} /></button>}
         actualSize={actualSize} onToggleSize={() => setActualSize((previous) => !previous)}
         editing={active && editing?.pageId === page.page_id ? editing.address : undefined}
         setEditing={(address) => setEditing(address !== undefined ? { pageId: page.page_id, address } : undefined)}
@@ -3058,17 +3096,17 @@ function App() {
               {desk.slots.toSorted((a, b) => a.cell - b.cell).map((item) => {
                 const itemRoot = rootPage(item)
                 if (!itemRoot?.ready) return null
-                return <button key={item.slot_id} type="button" className="bar-new-item" role="menuitem" disabled={recorder.busy}
-                  onClick={() => {
-                    if (recordMenu.current) recordMenu.current.open = false
-                    void recorder.start({ kind: 'page', slotId: item.slot_id, pageId: itemRoot.page_id, label: slotTitle(item) })
-                  }}>
-                  <span className="bar-new-icon" data-owner="ai"><Icon name="fixedFrame" /></span>
-                  <span className="bar-new-copy">
-                    <strong>录制 {slotTitle(item)}</strong>
-                    <span>后台纯净 {item.viewport.width}×{item.viewport.height} MP4</span>
-                  </span>
-                </button>
+                return <div key={item.slot_id} role="group" aria-label={slotTitle(item)}>
+                  {(['seat_window', 'page'] as const).map(kind => <button key={kind} type="button" className="bar-new-item" role="menuitem" disabled={recorder.busy}
+                    onClick={() => {
+                      if (recordMenu.current) recordMenu.current.open = false
+                      void recorder.start({kind, slotId: item.slot_id, pageId: itemRoot.page_id, label: slotTitle(item)})
+                    }}>
+                    <span className="bar-new-icon" data-owner="ai"><Icon name={kind === 'page' ? 'fixedFrame' : 'windows'} /></span>
+                    <span className="bar-new-copy"><strong>{kind === 'page' ? t.recordPageOnly : t.recordSeatWindow} · {slotTitle(item)}</strong>
+                      <span>{kind === 'page' ? `${item.viewport.width} × ${item.viewport.height}` : t.recordSeatHint}</span></span>
+                  </button>)}
+                </div>
               })}
               <div className="menu-divider" role="separator" />
               <button type="button" className="bar-new-item" role="menuitem" onClick={() => {

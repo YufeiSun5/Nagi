@@ -5564,6 +5564,7 @@ body:has(.prompt-card) {
 .toolbar-record-popover {
   width: 268px;
 }
+.bar-record-menu .bar-new-popover { max-height: calc(100vh - 60px); overflow-y: auto; }
 
 .record-menu-icon {
   color: var(--danger-text);
@@ -5678,8 +5679,17 @@ body:has(.prompt-card) {
 
 /* ── Capability Packs & LAN Sharing (Flat Minimalist Hierarchy) ───────── */
 
+.pref-heading.pack-heading { flex-wrap: wrap; gap: 6px 10px; }
+.pack-heading > span { flex: none; }
+.pack-action-notice { margin: 0 0 8px; }
+.pack-action-notice .status-dot { white-space: normal; overflow-wrap: anywhere; }
+.pack-head-actions .pack-reload-button { inline-size: 30px; block-size: 30px; flex: 0 0 30px; padding: 0; }
+.pack-reload-button[data-phase="loading"] svg { animation: nagi-spin 0.85s linear infinite; }
+.pack-reload-button[data-phase="done"] { color: var(--ok-text); }
 .pack-head-actions {
   display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
 }

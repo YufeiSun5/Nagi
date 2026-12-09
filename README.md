@@ -102,7 +102,7 @@ Instead of tearing down pages or duplicating sessions when a human needs to step
 On a fresh Linux server with Docker Compose v2 and a public IPv4 address, allow inbound TCP 443 and run these commands. Replace the example IP with your server's public address.
 
 ```sh
-curl -fL -o nagi-relay.tar.gz https://github.com/YufeiSun5/Nagi/releases/download/v0.1.24/nagi-relay-0.1.24.tar.gz && tar -xzf nagi-relay.tar.gz
+curl -fL -o nagi-relay.tar.gz https://github.com/YufeiSun5/Nagi/releases/download/v0.1.25/nagi-relay-0.1.25.tar.gz && tar -xzf nagi-relay.tar.gz
 sh nagi-relay/setup.sh 203.0.113.10
 ```
 

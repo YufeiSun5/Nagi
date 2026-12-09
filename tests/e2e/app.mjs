@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { execFile, execFileSync } from 'node:child_process'
 import { promisify } from 'node:util'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -297,6 +297,113 @@ try {
     }
     assert.equal(front(), foreground)
     mark('隔离应用通过真实窗口交互，前台应用保持不变')
+  } else if (process.argv.includes('--recording')) {
+    await launch()
+    const overview = await app.browserWindow(manager)
+    await overview.evaluate(win => win.showInactive())
+    await manager.evaluate(() => window.nagi.savePreferences({theme:'dark'}))
+    await manager.locator('button.bar-settings[aria-expanded]').click()
+    await manager.getByRole('button',{name:'MCP Tools',exact:true}).click()
+    const reload = manager.locator('.pack-reload-button')
+    const before = await reload.boundingBox()
+    await reload.click()
+    await manager.locator('.pack-reload-button[data-phase="done"]').waitFor()
+    assert.deepEqual(await reload.boundingBox(),before)
+    assert.equal(await manager.locator('.pack-action-notice').count(),0)
+    assert.equal(await manager.getByRole('button',{name:'MCP 本机接入',exact:true}).count(),1)
+    const layout=await manager.locator('.pack-heading').evaluate(el=>{
+      const bounds=el.getBoundingClientRect(),title=el.firstElementChild.getBoundingClientRect()
+      return {width:bounds.width,titleHeight:title.height,
+        fits:[...el.querySelectorAll('button')].every(b=>b.getBoundingClientRect().right<=bounds.right+1)}
+    })
+    assert.ok(layout.fits && layout.titleHeight<28,JSON.stringify(layout))
+    await manager.locator('.settings-drawer').screenshot({path:join(evidence,'toolset-reload.png')})
+    await manager.locator('.pack-reload-button[data-phase="idle"]').waitFor()
+    assert.deepEqual(await reload.boundingBox(),before)
+    await manager.locator('.settings-close').click()
+    mark('热重载提示、完整工具栏及 MCP 本机接入',layout)
+    const a = target(await readySlot((await start('Recording', 'web', fixture.origin + '/tab-paint-a')).slot_id))
+    await click(a,'a')
+    await eventually(() => manager.evaluate(() => window.nagi.state()),
+      desk => desk.slots.find(s => s.slot_id === a.slot_id)?.pages.some(p => p.title === 'Tab B' && p.ready), 'second tab')
+    const pageRun = (await call('start_recording',{target:'page',...a})).body
+    assert.ok(pageRun.recording_id, JSON.stringify(pageRun))
+    await delay(850)
+    await readPage("document.body.style.background = '#91643d'",'/tab-paint-a')
+    await delay(1000)
+    const pageMovie = (await call('stop_recording',{recording_id:pageRun.recording_id})).body
+    await readPage("document.body.style.background = '#547896'",'/tab-paint-a')
+    const opened = app.waitForEvent('window')
+    await manager.locator('.bar-record-menu summary').click()
+    await manager.getByRole('menuitem',{name:/录制整个席位窗口|Record seat window/}).click()
+    const seat = await opened
+    await manager.locator('.record-pill-bar').waitFor({timeout:15000})
+    const tabs = seat.locator('.tab-label')
+    await tabs.first().click()
+    await delay(1000)
+    const action = call('click_and_observe',{...a,selector:'button',ui:{selector:'output',text:'finished'}})
+    await seat.locator('.tab-ai-flame').waitFor()
+    await tabs.nth(1).click()
+    await action
+    await delay(900)
+    await seat.getByRole('button',{name:'接管',exact:true}).click()
+    await seat.getByRole('dialog',{name:'确认接管'}).getByRole('button',{name:'确认接管',exact:true}).click()
+    await tabs.first().click()
+    await delay(800)
+    await manager.locator('.record-pill-bar').click()
+    await manager.locator('.recording-toast-info').waitFor()
+    const path = await manager.locator('.recording-toast-info [title]').getAttribute('title')
+    const playerReady = app.waitForEvent('window')
+    await app.evaluate(async ({BrowserWindow}) => {
+      const player=new BrowserWindow({show:false, webPreferences:{backgroundThrottling:false}})
+      await player.loadURL('about:blank')
+    })
+    const player = await playerReady
+    for (const [label,file] of [['page',pageMovie.path],['window',path]]) {
+      assert.ok(file)
+      await copyFile(file,join(evidence,label+'.mp4'))
+      const frames = await player.evaluate(async data => {
+        const url = URL.createObjectURL(new Blob([Uint8Array.fromBase64(data)],{type:'video/mp4'}))
+        const v = document.createElement('video')
+        v.muted = true
+        const event = name => new Promise((ok,fail) => { v.addEventListener(name,ok,{once:true});v.onerror=()=>fail(Error(v.error?.message)) })
+        const loaded = event('loadedmetadata')
+        v.src=url
+        try {
+          await loaded
+          if(!Number.isFinite(v.duration) || v.duration<=0) throw Error('Invalid video duration')
+          const canvas=document.createElement('canvas')
+          canvas.width=320;canvas.height=180
+          const ctx=canvas.getContext('2d')
+          const samples=[]
+          for(let i=1;i<18;i++){
+            const sought=event('seeked')
+            v.currentTime=v.duration*i/18; await sought
+            ctx.drawImage(v,0,0,320,180)
+            const center=[...ctx.getImageData(160,100,1,1).data].slice(0,3)
+            const pixels=ctx.getImageData(0,0,320,180).data
+            let flame=0
+            for(let j=0;j<pixels.length;j+=4){
+              if(pixels[j]>185 && pixels[j]>pixels[j+1]*1.3 && pixels[j+1]>pixels[j+2]*1.25)flame++
+            }
+            samples.push({center,flame})
+          }
+          v.currentTime=0; await v.play()
+          await new Promise(ok=>setTimeout(ok,400))
+          return {duration:v.duration,played:v.currentTime,samples}
+        } finally { v.pause();v.removeAttribute('src');v.load();URL.revokeObjectURL(url) }
+      },(await readFile(file)).toString('base64'))
+      const hasColor=color=>frames.samples.some(({center})=>center.every((v,i)=>Math.abs(v-color[i])<18))
+      assert.ok(hasColor([84,120,150]),JSON.stringify(frames))
+      assert.ok(hasColor([145,100,61]),JSON.stringify(frames))
+      assert.ok(frames.played>0.15)
+      if(label==='window'){
+        assert.ok(frames.samples.at(-1).center.every((v,i)=>Math.abs(v-[84,120,150][i])<18),JSON.stringify(frames))
+        assert.ok(Math.max(...frames.samples.map(s=>s.flame))>Math.min(...frames.samples.map(s=>s.flame))+15,JSON.stringify(frames))
+      } else assert.ok(Math.abs(frames.duration-pageMovie.duration_ms/1000)<0.05)
+      mark(label+' recording loads, plays and seeks',{duration:frames.duration,played:frames.played})
+    }
+    await call('stop_slot',{slot_id:a.slot_id})
   } else if (process.argv.includes('--tab-paint')) {
     await launch()
     const overview = await app.browserWindow(manager)

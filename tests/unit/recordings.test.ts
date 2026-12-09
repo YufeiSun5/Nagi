@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { RecordingManager } from '../../src/main/recordings.ts'
+import { FilePathSource, Input, MP4 } from 'mediabunny'
 
 function fakeHost() {
   return {
@@ -32,14 +33,18 @@ test('streams chunks to a timestamped mp4 file and finishes cleanly', async () =
     })
     assert.equal(started.capture_mode, 'tab')
     assert.equal(started.source_id, 'src-abc')
-    assert.match(started.filename, /^Nagi-WOS-4-5-席位-1-\d{8}-\d{6}-[0-9a-f]{4}\.mp4$/)
-    await manager.append(owner, started.id, new Uint8Array([0x00, 0x00, 0x00, 0x18]))
-    await manager.append(owner, started.id, new Uint8Array([0x66, 0x74, 0x79, 0x70]))
+    assert.match(started.filename, /^Nagi-WOS-4-5-席位-1-\d{8}-\d{6}-[0-9a-f]{8}\.mp4$/)
+    const input = await readFile('docs/assets/project-overview.webm')
+    await manager.append(owner, started.id, input.subarray(0, 24))
+    await manager.append(owner, started.id, input.subarray(24))
     const saved = await manager.finish(owner, started.id)
-    assert.equal(saved.bytes, 8)
+    assert.equal(saved.bytes, (await stat(saved.path)).size)
     assert.equal(saved.path, started.path)
-    const content = await readFile(saved.path)
-    assert.deepEqual([...content], [0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70])
+    const movie = new Input({formats:[MP4], source:new FilePathSource(saved.path)})
+    try {
+      assert.ok(saved.duration_ms > 0)
+      assert.ok(Math.abs((await movie.getDurationFromMetadata())! * 1000 - saved.duration_ms) < 5)
+    } finally { movie.dispose() }
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -79,8 +84,8 @@ test('supports canvas capture mode without requiring cross-partition media sourc
     assert.equal(started.capture_mode, 'canvas')
     assert.equal(started.source_id, '')
     await manager.append(owner, started.id, new Uint8Array([1, 2, 3, 4]))
-    const saved = await manager.finish(owner, started.id)
-    assert.equal(saved.bytes, 4)
+    await assert.rejects(() => manager.finish(owner, started.id))
+    await assert.rejects(() => stat(started.path))
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

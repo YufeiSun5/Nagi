@@ -93,10 +93,11 @@ export type DesktopPreferencesPatch = Omit<Partial<DesktopPreferences>, 'persona
 export type ExtensionSettingsPatch = { enabled?: boolean; pinned?: boolean }
 export type RecordingTarget =
   | { kind: 'window'; label?: string; extension?: 'mp4' | 'webm' }
+  | { kind: 'seat_window'; slotId: string; pageId: string; label?: string; extension?: 'mp4' | 'webm' }
   | { kind: 'page'; slotId: string; pageId: string; label?: string; extension?: 'mp4' | 'webm' }
 export type RecordingSessionInfo = {
   id: string
-  capture_mode: 'tab' | 'canvas'
+  capture_mode: 'tab' | 'canvas' | 'window'
   source_id: string
   width: number
   height: number
@@ -222,7 +223,7 @@ export interface Desktop {
   startRecording(target: RecordingTarget): Promise<RecordingSessionInfo>
   recordingFrame(slotId: string, pageId: string): Promise<Uint8Array | null>
   writeRecordingChunk(id: string, chunk: Uint8Array): Promise<void>
-  finishRecording(id: string): Promise<RecordingSavedInfo>
+  finishRecording(id: string, durationMs: number): Promise<RecordingSavedInfo>
   cancelRecording(id: string): Promise<void>
   recordingAction(action: 'reveal' | 'open' | 'folder', path?: string): Promise<void>
   captureScreenshot(slotId: string, pageId: string): Promise<ScreenshotSavedInfo>

@@ -97,7 +97,7 @@ export function useDirectP2P() {
 
       pc.onconnectionstatechange = () => {
         if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
-          setError('点对点连接已中断（可能受对称型 NAT 限制），小包可改用单口令秒传。')
+          setError(t.p2pErrDisconnectedSend)
           teardownPeer()
         }
       }
@@ -117,7 +117,7 @@ export function useDirectP2P() {
             dc.bufferedAmountLowThreshold = P2P_CHUNK_BYTES * 2
             let offset = 0
             while (offset < target.data.byteLength) {
-              if (dc.readyState !== 'open') throw new Error('传输通道已关闭。')
+              if (dc.readyState !== 'open') throw new Error(t.p2pErrChannelClosed)
               if (dc.bufferedAmount > P2P_CHUNK_BYTES * 8) {
                 await new Promise<void>((resolve) => {
                   const done = () => { dc.removeEventListener('bufferedamountlow', done); resolve() }
@@ -136,7 +136,7 @@ export function useDirectP2P() {
             }
             dc.send(JSON.stringify({ type: 'eof' }))
           } catch (err) {
-            setError((err as Error).message || '直连发送失败。')
+            setError((err as Error).message || t.p2pErrSendFailed)
             teardownPeer()
           }
         })()
@@ -157,7 +157,7 @@ export function useDirectP2P() {
       await pc.setLocalDescription(offer)
       await waitForIceGathering(pc)
       const sdp = pc.localDescription?.sdp
-      if (!sdp) throw new Error('未能生成 P2P 连接描述。')
+      if (!sdp) throw new Error(t.p2pErrNoOffer)
       const token = await encodeSignalToken('offer', {
         sdp,
         meta: {
@@ -239,7 +239,7 @@ export function useDirectP2P() {
   async function applyAnswer(rawAnswer: string) {
     const pc = pcRef.current
     if (!pc) {
-      setError('当前没有活跃的 P2P 分享会话。')
+      setError(t.p2pErrNoSession)
       return
     }
     setBusy(true)
@@ -275,7 +275,7 @@ export function useDirectP2P() {
   ) {
     const tokenKind = detectP2PTokenKind(rawToken)
     if (!tokenKind || tokenKind === 'answer') {
-      setError('请粘贴有效的分享口令 (nagi-share-v1:...) 或 P2P 邀请码 (nagi-p2p-offer-v1:...)。')
+      setError(t.p2pErrInvalidToken)
       return
     }
     setBusy(true)
@@ -318,7 +318,7 @@ export function useDirectP2P() {
 
       pc.onconnectionstatechange = () => {
         if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
-          setError('点对点连接已断开（可能受对称型 NAT 限制），请重试或改用单口令/本地导入。')
+          setError(t.p2pErrDisconnectedRecv)
           teardownPeer()
         }
       }
@@ -337,7 +337,7 @@ export function useDirectP2P() {
               const msg = JSON.parse(msgEvent.data) as { type?: string; meta?: P2PBundleMeta }
               if (msg.type === 'meta' && msg.meta) {
                 if (msg.meta.bytes <= 0 || msg.meta.bytes > P2P_MAX_BYTES) {
-                  throw new Error('声明的文件体积超出安全上限。')
+                  throw new Error(t.p2pErrTooLarge)
                 }
                 meta = msg.meta
                 setProgress(0)
@@ -373,7 +373,7 @@ export function useDirectP2P() {
                 })()
               }
             } catch (err) {
-              setError((err as Error).message || '直连接收数据异常。')
+              setError((err as Error).message || t.p2pErrRecvData)
               teardownPeer()
             }
             return
@@ -382,7 +382,7 @@ export function useDirectP2P() {
             const part = new Uint8Array(msgEvent.data)
             receivedBytes += part.byteLength
             if (receivedBytes > meta.bytes || receivedBytes > P2P_MAX_BYTES) {
-              setError('接收数据超过声明大小，已中止。')
+              setError(t.p2pErrOverflow)
               teardownPeer()
               return
             }
@@ -399,7 +399,7 @@ export function useDirectP2P() {
       await pc.setLocalDescription(answer)
       await waitForIceGathering(pc)
       const localSdp = pc.localDescription?.sdp
-      if (!localSdp) throw new Error('未能生成 P2P 回执码。')
+      if (!localSdp) throw new Error(t.p2pErrNoAnswer)
       const token = await encodeSignalToken('answer', { sdp: localSdp })
       setAnswerToken(token)
       setStatus(t.p2pStatusConnecting)

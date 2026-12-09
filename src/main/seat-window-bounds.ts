@@ -8,7 +8,8 @@ function besideOverview(frame: Size, workArea: Area, chrome: Size, overview: Are
   const overviewLeft = Math.max(workArea.x, Math.min(overview.x, right))
   const overviewRight = Math.max(workArea.x, Math.min(overview.x + overview.width, right))
   const widthAtFullHeight = frame.width * Math.min(1, (workArea.height - chrome.height) / frame.height)
-  const usableWidth = Math.min(320, Math.max(1, Math.round(widthAtFullHeight))) + chrome.width
+  const minDockWidth = frame.width >= frame.height ? 520 : 320
+  const usableWidth = Math.min(minDockWidth, Math.max(1, Math.round(widthAtFullHeight))) + chrome.width
   if (right - overviewRight >= usableWidth) {
     return { ...workArea, x: overviewRight, width: right - overviewRight }
   }

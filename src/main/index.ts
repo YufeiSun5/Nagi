@@ -180,6 +180,12 @@ async function run() {
     if (activeWindowLayout === nextLayout || window.isDestroyed()) return
     activeWindowLayout = nextLayout
     if (nextLayout === 'split') {
+      for (const seat of [...seatWindows.values()]) {
+        if (!seat.host.isDestroyed()) {
+          await service.release(seat.host).catch(() => undefined)
+          seat.host.destroy()
+        }
+      }
       if (window.isMaximized()) window.unmaximize()
       preSplitBounds = window.getBounds()
       window.setMinimumSize(820, 540)
@@ -239,6 +245,94 @@ async function run() {
     return host
   }
   const window = desk = createWindow()
+  const mainCopy = {
+    zh: {
+      trayOpen: (name: string) => `打开 ${name}`,
+      trayQuit: '退出',
+      closeAiTabTitle: '关闭 AI 标签页',
+      closeAiTabMessage: '关闭这个 AI 标签页？',
+      closeAiTabDetail: (title: string) => `「${title}」中的未保存内容可能丢失，自动化任务也可能中断。`,
+      currentTab: '当前标签页',
+      cancel: '取消',
+      closeTabBtn: '关闭标签页',
+      webAlert: '网页提示',
+      webConfirm: '网页确认',
+      webPrompt: '网页输入',
+      ok: '确定',
+      blankPage: '空白页',
+      previewTab: '预览',
+      mainPageTab: '主页面',
+      aiAutoTag: '  [AI 自动化中]',
+      extOpenPopup: '打开扩展面板',
+      extOptions: '扩展设置与授权',
+      extUnpin: '从工具栏取消固定',
+      extPin: '固定到工具栏',
+      extPinnedSuffix: ' · 已固定',
+      extEnabledSuffix: ' · 已启用',
+      extInstallFailed: '扩展安装失败',
+      gotIt: '知道了',
+      copyUrl: '复制网址',
+      editUrl: '修改网址…'
+    },
+    en: {
+      trayOpen: (name: string) => `Open ${name}`,
+      trayQuit: 'Quit',
+      closeAiTabTitle: 'Close AI Tab',
+      closeAiTabMessage: 'Close this AI tab?',
+      closeAiTabDetail: (title: string) => `Unsaved changes in "${title}" may be lost and automation tasks may be interrupted.`,
+      currentTab: 'Current tab',
+      cancel: 'Cancel',
+      closeTabBtn: 'Close Tab',
+      webAlert: 'Page Notice',
+      webConfirm: 'Page Confirmation',
+      webPrompt: 'Page Prompt',
+      ok: 'OK',
+      blankPage: 'Blank Page',
+      previewTab: 'Preview',
+      mainPageTab: 'Main Page',
+      aiAutoTag: '  [AI Active]',
+      extOpenPopup: 'Open Extension Popup',
+      extOptions: 'Extension Options',
+      extUnpin: 'Unpin from Toolbar',
+      extPin: 'Pin to Toolbar',
+      extPinnedSuffix: ' · Pinned',
+      extEnabledSuffix: ' · Enabled',
+      extInstallFailed: 'Extension Install Failed',
+      gotIt: 'Got It',
+      copyUrl: 'Copy URL',
+      editUrl: 'Edit URL…'
+    },
+    ja: {
+      trayOpen: (name: string) => `${name} を開く`,
+      trayQuit: '終了',
+      closeAiTabTitle: 'AI タブを閉じる',
+      closeAiTabMessage: 'この AI タブを閉じますか？',
+      closeAiTabDetail: (title: string) => `「${title}」の未保存の内容が失われ、自動タスクが中断される場合があります。`,
+      currentTab: '現在のタブ',
+      cancel: 'キャンセル',
+      closeTabBtn: 'タブを閉じる',
+      webAlert: 'ページ通知',
+      webConfirm: 'ページ確認',
+      webPrompt: 'ページ入力',
+      ok: 'OK',
+      blankPage: '空白ページ',
+      previewTab: 'プレビュー',
+      mainPageTab: 'メインページ',
+      aiAutoTag: '  [AI 動作中]',
+      extOpenPopup: '拡張機能パネルを開く',
+      extOptions: '拡張機能の設定',
+      extUnpin: 'ツールバーから固定解除',
+      extPin: 'ツールバーに固定',
+      extPinnedSuffix: ' · 固定済み',
+      extEnabledSuffix: ' · 有効',
+      extInstallFailed: '拡張機能のインストール失敗',
+      gotIt: '了解',
+      copyUrl: 'URL をコピー',
+      editUrl: 'URL を編集…'
+    }
+  } as const
+  const mt = () => mainCopy[preferences.language ?? 'zh']
+  let refreshTrayMenu = () => {}
   if (process.platform === 'win32') {
     const icon = nativeImage.createFromPath(app.isPackaged
       ? join(process.resourcesPath, 'nagi-icon.png') : join(app.getAppPath(), 'build/icon.png'))
@@ -250,11 +344,15 @@ async function run() {
     }
     tray.setToolTip(app.getName())
     tray.on('click', showOverview)
-    tray.setContextMenu(Menu.buildFromTemplate([
-      { label: '打开 ' + app.getName(), click: showOverview },
-      { type: 'separator' },
-      { label: '退出', click: () => app.quit() }
-    ]))
+    refreshTrayMenu = () => {
+      const copy = mt()
+      tray?.setContextMenu(Menu.buildFromTemplate([
+        { label: copy.trayOpen(app.getName()), click: showOverview },
+        { type: 'separator' },
+        { label: copy.trayQuit, click: () => app.quit() }
+      ]))
+    }
+    refreshTrayMenu()
     window.on('minimize', () => window.hide())
   }
   const setOverviewSettingsOpen = overviewSettingsLayout(window)
@@ -377,7 +475,10 @@ async function run() {
       }
       nativeTheme.themeSource = next.theme
       broadcastTheme()
-      if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('desk:preferences-changed', next)
+      refreshTrayMenu()
+      for (const target of [...desktopWindows.keys(), ...popoverByWindow.keys()]) {
+        if (!target.isDestroyed() && !target.webContents.isDestroyed()) target.webContents.send('desk:preferences-changed', next)
+      }
       return { ...next }
     })
     preferenceWrite = save.then(() => undefined, () => undefined)
@@ -892,10 +993,7 @@ async function run() {
     if (await shell.openPath(packs.rootDirectory)) throw new Error('无法打开 Toolset 目录。')
   })
   handle('resolved-theme', () => resolvedTheme())
-  handle('preferences', (host) => {
-    if (host !== window) throw new Error('Open settings in the seat overview.')
-    return { ...preferences }
-  })
+  handle('preferences', () => ({ ...preferences }))
   handle('settings-layout', (host, rawOpen) => {
     if (host !== window) throw new Error('Open settings in the seat overview.')
     const open = z.boolean().parse(rawOpen)
@@ -1121,13 +1219,14 @@ async function run() {
     tabClosures.add(host)
     try {
       if (!service.isPersonal(target.slot_id)) {
+        const copy = mt()
         const { confirmed } = await showNagiPrompt(host, {
           tone: 'warning',
-          title: '关闭 AI 标签页',
-          message: '关闭这个 AI 标签页？',
-          detail: `「${(tab.state().title || '当前标签页').slice(0, 100)}」中的未保存内容可能丢失，自动化任务也可能中断。`,
-          cancelLabel: '取消',
-          confirmLabel: '关闭标签页',
+          title: copy.closeAiTabTitle,
+          message: copy.closeAiTabMessage,
+          detail: copy.closeAiTabDetail((tab.state().title || copy.currentTab).slice(0, 100)),
+          cancelLabel: copy.cancel,
+          confirmLabel: copy.closeTabBtn,
           confirmDanger: true
         })
         if (!confirmed || host.isDestroyed()) return null
@@ -1494,7 +1593,8 @@ async function run() {
     const subtitle = seatVisible
       ? (siteHost || undefined)
       : ([seatLabel, siteHost].filter(Boolean).join(' · ') || undefined)
-    const title = kind === 'confirm' ? '网页确认' : kind === 'prompt' ? '网页输入' : '网页提示'
+    const copy = mt()
+    const title = kind === 'confirm' ? copy.webConfirm : kind === 'prompt' ? copy.webPrompt : copy.webAlert
     const compact = Boolean(text) && !text.includes('\n') && text.length <= 72
     void showNagiPrompt(targetHost, {
       tone: kind === 'confirm' ? 'warning' : 'info',
@@ -1502,8 +1602,8 @@ async function run() {
       subtitle,
       message: compact ? text : title,
       detail: compact ? undefined : (text || undefined),
-      cancelLabel: kind === 'alert' ? undefined : '取消',
-      confirmLabel: '确定',
+      cancelLabel: kind === 'alert' ? undefined : copy.cancel,
+      confirmLabel: copy.ok,
       confirmDanger: false,
       input: kind === 'prompt' ? { defaultValue: defaultValue ?? '' } : undefined
     }, { modal: seatVisible, signal: abort.signal }).then(({ confirmed, value }) => {
@@ -1581,11 +1681,12 @@ async function run() {
       const done = (value: string | null) => {
         if (!settled) { settled = true; resolveChoice(value) }
       }
+      const copy = mt()
       const items: Electron.MenuItemConstructorOptions[] = slotState.pages.map((item, idx) => {
-        const rawTitle = item.url === 'about:blank' ? '空白页' : item.title || (!item.url ? '空白页' : idx ? '预览' : '主页面')
+        const rawTitle = item.url === 'about:blank' ? copy.blankPage : item.title || (!item.url ? copy.blankPage : idx ? copy.previewTab : copy.mainPageTab)
         const clipped = rawTitle.length > 36 ? rawTitle.slice(0, 35) + '…' : rawTitle
         const isAi = Boolean(slotState.automation_active && slotState.automation_page_id === item.page_id)
-        const label = `${String(idx + 1).padStart(2, '0')} · ${clipped}${isAi ? '  [AI 自动化中]' : ''}`
+        const label = `${String(idx + 1).padStart(2, '0')} · ${clipped}${isAi ? copy.aiAutoTag : ''}`
         return {
           label,
           type: 'checkbox',
@@ -1617,6 +1718,7 @@ async function run() {
       if (!ext.store_id) return
       void updateExtension(ext.store_id, { pinned: !ext.pinned }).catch(logError)
     }
+    const copy = mt()
     let template: Electron.MenuItemConstructorOptions[]
     if (extensionId) {
       const ext = list.find((item) => item.id === extensionId)
@@ -1624,30 +1726,30 @@ async function run() {
       template = [
         { label: `${ext.name}  v${ext.version}`, enabled: false },
         { type: 'separator' },
-        ...(ext.has_popup ? [{ label: '打开扩展面板', click: () => openPopup(ext) }] : []),
-        ...(ext.has_options ? [{ label: '扩展设置与授权', click: () => openOptions(ext) }] : []),
+        ...(ext.has_popup ? [{ label: copy.extOpenPopup, click: () => openPopup(ext) }] : []),
+        ...(ext.has_options ? [{ label: copy.extOptions, click: () => openOptions(ext) }] : []),
         ...(ext.store_id ? [
           { type: 'separator' as const },
-          { label: ext.pinned ? '从工具栏取消固定' : '固定到工具栏', click: () => togglePin(ext) }
+          { label: ext.pinned ? copy.extUnpin : copy.extPin, click: () => togglePin(ext) }
         ] : [])
       ]
     } else {
       template = list.map((ext) => {
         const submenu: Electron.MenuItemConstructorOptions[] = [
-          ...(ext.has_popup ? [{ label: '打开扩展面板', click: () => openPopup(ext) }] : []),
-          ...(ext.has_options ? [{ label: '扩展设置与授权', click: () => openOptions(ext) }] : []),
+          ...(ext.has_popup ? [{ label: copy.extOpenPopup, click: () => openPopup(ext) }] : []),
+          ...(ext.has_options ? [{ label: copy.extOptions, click: () => openOptions(ext) }] : []),
           ...(ext.store_id ? [
             ...((ext.has_popup || ext.has_options) ? [{ type: 'separator' as const }] : []),
-            { label: '固定到工具栏', type: 'checkbox' as const, checked: Boolean(ext.pinned), click: () => togglePin(ext) }
+            { label: copy.extPin, type: 'checkbox' as const, checked: Boolean(ext.pinned), click: () => togglePin(ext) }
           ] : [])
         ]
         if (submenu.length > 0) {
           return {
-            label: `${ext.name}  v${ext.version}${ext.pinned ? ' · 已固定' : ''}`,
+            label: `${ext.name}  v${ext.version}${ext.pinned ? copy.extPinnedSuffix : ''}`,
             submenu
           }
         }
-        return { label: `${ext.name}  v${ext.version} · 已启用`, enabled: false }
+        return { label: `${ext.name}  v${ext.version}${copy.extEnabledSuffix}`, enabled: false }
       })
     }
     return new Promise<void>((resolve) => {
@@ -1706,12 +1808,13 @@ async function run() {
         void installDownload(id).then(async () => {
           const result = downloads.get(id)?.installation
           if (result?.state === 'failed' && !host.isDestroyed()) {
+            const copy = mt()
             await showNagiPrompt(host, {
               tone: 'error',
-              title: '扩展安装失败',
-              message: '扩展安装失败',
+              title: copy.extInstallFailed,
+              message: copy.extInstallFailed,
               detail: result.message,
-              confirmLabel: '知道了'
+              confirmLabel: copy.gotIt
             })
           }
         }).catch(logError)
@@ -1734,13 +1837,14 @@ async function run() {
     const initial = currentAddress(host, slot, page)
     const blank = !initial && service.page(targetFor(host, slot, page).slot_id, targetFor(host, slot, page).page_id).contents.getURL() === 'about:blank'
     if (!initial && !blank) return null
+    const copy = mt()
     return new Promise<string | null>((resolve) => {
       let selected: string | null = null
       Menu.buildFromTemplate([
-        { label: '复制网址', enabled: Boolean(initial), click: () => {
+        { label: copy.copyUrl, enabled: Boolean(initial), click: () => {
           try { const address = currentAddress(host, slot, page); if (address) clipboard.writeText(address) } catch { /* Page closed. */ }
         } },
-        { label: '修改网址…', click: () => {
+        { label: copy.editUrl, click: () => {
           try { selected = currentAddress(host, slot, page) } catch { /* Page closed. */ }
         } }
       ]).popup({ window: host, callback: () => resolve(selected) })

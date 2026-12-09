@@ -24,6 +24,7 @@ const windowsDesktop = window.nagi.windows
 document.documentElement.classList.toggle('windows', windowsDesktop)
 
 function WindowControls({ overview = false }: { overview?: boolean }) {
+  const { t } = useI18n()
   const [maximized, setMaximized] = useState(false)
   useEffect(() => {
     const update = () => { void window.nagi.windowAction('state').then(setMaximized) }
@@ -31,22 +32,24 @@ function WindowControls({ overview = false }: { overview?: boolean }) {
     window.addEventListener('resize', update)
     return () => window.removeEventListener('resize', update)
   }, [])
-  const maximizeLabel = maximized ? '还原窗口' : '最大化窗口'
-  return <div className="window-controls" role="group" aria-label="窗口控制">
-    <button aria-label="最小化窗口" title={overview ? '最小化到系统托盘' : '最小化'} onClick={() => void window.nagi.windowAction('minimize')}>
+  const maximizeLabel = maximized ? t.winRestore : t.winMaximize
+  return <div className="window-controls" role="group" aria-label={t.winControls}>
+    <button aria-label={t.winMinimize} title={overview ? t.winMinimizeTray : t.winMinimizeTip} onClick={() => void window.nagi.windowAction('minimize')}>
       <svg viewBox="0 0 16 16"><path d="M3 8.5h10" /></svg>
     </button>
     <button aria-label={maximizeLabel} title={maximizeLabel} onClick={() => void window.nagi.windowAction('maximize').then(setMaximized)}>
       <svg viewBox="0 0 16 16">{maximized ? <path d="M5.5 4.5v-2h8v8h-2m-9-6h9v9h-9z" /> : <rect x="3.5" y="3.5" width="9" height="9" />}</svg>
     </button>
-    <button aria-label="关闭当前窗口" title="关闭" onClick={() => void window.nagi.windowAction('close')}>
+    <button aria-label={t.winClose} title={t.winCloseTip} onClick={() => void window.nagi.windowAction('close')}>
       <svg viewBox="0 0 16 16"><path d="m3.5 3.5 9 9m0-9-9 9" /></svg>
     </button>
   </div>
 }
-const platformLabels = { web: '网页', wos: 'WOS 4.5' }
-function slotTitle(slot: SlotState) {
-  return slot.automatic_title ? `${platformLabels[slot.platform]}席位 ${slot.cell + 1}` : slot.profile_id
+function slotTitle(slot: SlotState, lang: UiLanguage = 'zh') {
+  if (!slot.automatic_title) return slot.profile_id
+  const d = dictionaries[lang]
+  const plat = slot.platform === 'wos' ? d.platformWos : d.platformWeb
+  return lang === 'zh' ? `${plat}${d.seatLabel} ${slot.cell + 1}` : `${plat} ${d.seatLabel} ${slot.cell + 1}`
 }
 
 function hostLabel(url?: string) {
@@ -58,11 +61,12 @@ function hostLabel(url?: string) {
   }
 }
 
-function actualAccountLabel(slot: SlotState) {
+function actualAccountLabel(slot: SlotState, lang: UiLanguage = 'zh') {
+  const d = dictionaries[lang]
   if (slot.wos_identity_status === 'mismatch') {
-    return slot.actual_account ? `${slot.actual_account}（账号不匹配）` : '账号不匹配'
+    return slot.actual_account ? `${slot.actual_account} (${d.accountMismatch})` : d.accountMismatch
   }
-  return slot.actual_account ?? '尚未核实'
+  return slot.actual_account ?? d.unverified
 }
 
 const authenticationIssueLabels = {
@@ -73,12 +77,13 @@ const authenticationIssueLabels = {
   duplicate_login: '平台报告重复登录'
 }
 
-function activityLabel(slot: SlotState, ready?: boolean) {
-  if (slot.automation_active) return '自动操作'
-  if (slot.controller === 'human') return slot.personal ? '个人浏览' : '协同操作'
-  if (slot.controller === 'handover') return '正在交接'
-  if (!ready) return '未就绪'
-  return '待命'
+function activityLabel(slot: SlotState, ready?: boolean, lang: UiLanguage = 'zh') {
+  const d = dictionaries[lang]
+  if (slot.automation_active) return d.aiAutomating
+  if (slot.controller === 'human') return slot.personal ? d.personalBrowser : d.sharedControl
+  if (slot.controller === 'handover') return d.handingOver
+  if (!ready) return d.notReady
+  return d.standby
 }
 
 function BrandMark({ size = 18 }: { size?: number }) {
@@ -120,8 +125,8 @@ function waitForReadyPage(slotId: string, pageId: string, timeoutMs = 15000): Pr
   })
 }
 
-function CreateSlot({ profiles, close }: {
-  profiles: DeskState['profiles']; close(): void
+function CreateSlot({ profiles, close, onOpenStarted }: {
+  profiles: DeskState['profiles']; close(): void; onOpenStarted(slotId: string, pageId: string): Promise<void>
 }) {
   const { t } = useI18n()
   const [mode, setMode] = useState<'new' | 'saved'>('new')
@@ -146,9 +151,10 @@ function CreateSlot({ profiles, close }: {
 
   const filteredProfiles = query.trim() ? profiles.filter((item) => {
     const q = query.trim().toLowerCase()
+    const platText = item.platform === 'wos' ? t.platformWos : t.platformWeb
     return item.profile_id.toLowerCase().includes(q)
       || item.platform.toLowerCase().includes(q)
-      || platformLabels[item.platform].toLowerCase().includes(q)
+      || platText.toLowerCase().includes(q)
   }) : profiles
 
   function selectPlatform(next: Platform) {
@@ -166,7 +172,7 @@ function CreateSlot({ profiles, close }: {
       const page = rootPage(started)
       if (openNow && page) {
         const ready = page.ready || await waitForReadyPage(started.slot_id, page.page_id)
-        if (ready) await window.nagi.openSeat(started.slot_id, page.page_id, true)
+        if (ready) await onOpenStarted(started.slot_id, page.page_id)
       }
       close()
     } catch (error) {
@@ -190,7 +196,7 @@ function CreateSlot({ profiles, close }: {
     setFormError('')
     try {
       const targetUrl = normalizeAddress(String(fields.get('url') ?? ''))
-      if (!targetUrl) throw new Error('请输入起始网址')
+      if (!targetUrl) throw new Error(t.enterStartUrlErr)
       const width = Number(fields.get('width') || (platform === 'wos' ? 1920 : 1440))
       const height = Number(fields.get('height') || (platform === 'wos' ? 1080 : 900))
       const started = await window.nagi.start({
@@ -203,7 +209,7 @@ function CreateSlot({ profiles, close }: {
       const page = rootPage(started)
       if (openNow && page) {
         const ready = page.ready || await waitForReadyPage(started.slot_id, page.page_id)
-        if (ready) await window.nagi.openSeat(started.slot_id, page.page_id, true)
+        if (ready) await onOpenStarted(started.slot_id, page.page_id)
       }
       close()
     } catch (error) {
@@ -220,25 +226,25 @@ function CreateSlot({ profiles, close }: {
           <h2>{t.startAiSlot}</h2>
           <p className="dialog-subtitle">{t.startAiSlotDesc}</p>
         </div>
-        <button type="button" className="icon-button soft-close" aria-label="关闭弹窗" disabled={busy} onClick={close}><Icon name="close" /></button>
+        <button type="button" className="icon-button soft-close" aria-label={t.closeDialog} disabled={busy} onClick={close}><Icon name="close" /></button>
       </div>
-      {profiles.length > 0 && <div className="segmented-control" role="tablist" aria-label="创建方式">
-        <button type="button" role="tab" aria-selected={mode === 'new'} onClick={() => setMode('new')}>新建席位</button>
+      {profiles.length > 0 && <div className="segmented-control" role="tablist" aria-label={t.createModeAria}>
+        <button type="button" role="tab" aria-selected={mode === 'new'} onClick={() => setMode('new')}>{t.createModeNew}</button>
         <button type="button" role="tab" aria-selected={mode === 'saved'} onClick={() => {
           setMode('saved')
           if (!saved && profiles[0]) setSaved(profiles[0].profile_id)
-        }}>已有资料 ({profiles.length})</button>
+        }}>{t.createModeSaved(profiles.length)}</button>
       </div>}
       {mode === 'saved' && profiles.length > 0 ? <div className="saved-profile-panel">
         {profiles.length > 4 && <div className="profile-search">
           <Icon name="search" />
-          <input type="text" value={query} autoFocus placeholder="搜索资料名称或平台…"
-            aria-label="搜索已保存资料"
+          <input type="text" value={query} autoFocus placeholder={t.searchProfilesPlaceholder}
+            aria-label={t.searchProfilesAria}
             onChange={(event) => setQuery(event.target.value)} />
-          {query && <button type="button" className="icon-button profile-search-clear" aria-label="清空搜索"
+          {query && <button type="button" className="icon-button profile-search-clear" aria-label={t.clearSearch}
             onClick={() => setQuery('')}><Icon name="close" /></button>}
         </div>}
-        {filteredProfiles.length > 0 ? <div className="saved-profile-list" role="radiogroup" aria-label="选择已保存资料">
+        {filteredProfiles.length > 0 ? <div className="saved-profile-list" role="radiogroup" aria-label={t.selectSavedProfileAria}>
           {filteredProfiles.map((item) => {
             const selected = saved === item.profile_id
             const launching = launchingId === item.profile_id
@@ -259,36 +265,36 @@ function CreateSlot({ profiles, close }: {
               <div className="saved-profile-meta">
                 <strong title={item.profile_id}>{item.profile_id}</strong>
                 <span className="saved-profile-sub">
-                  <span className="saved-profile-badge">{platformLabels[item.platform]}</span>
+                  <span className="saved-profile-badge">{item.platform === 'wos' ? t.platformWos : t.platformWeb}</span>
                   <span className="saved-profile-host">{item.viewport.width}×{item.viewport.height}</span>
                 </span>
               </div>
               <button type="button" className="saved-profile-go" disabled={busy}
                 onClick={(event) => { event.stopPropagation(); void launchSaved(item.profile_id) }}>
-                {launching ? '启动中…' : '启动'}
+                {launching ? t.launchingBtn : t.launchBtn}
               </button>
             </div>
           })}
         </div> : <div className="saved-profile-empty">
-          <span>未找到包含「{query}」的资料</span>
-          <button type="button" className="btn-ghost" onClick={() => setQuery('')}>清空筛选</button>
+          <span>{t.noMatchingProfiles(query)}</span>
+          <button type="button" className="btn-ghost" onClick={() => setQuery('')}>{t.clearFilter}</button>
         </div>}
       </div> : <div className="create-form-fields">
-        <label>席位名称<input name="profile" placeholder="例如：工作账号、资料整理" required maxLength={64} autoFocus /></label>
-        <label>起始网址<input name="url" type="text" placeholder="例如：github.com 或 https://..." required /></label>
+        <label>{t.slotNameLabel}<input name="profile" placeholder={t.slotNamePlaceholder} required maxLength={64} autoFocus /></label>
+        <label>{t.startUrlLabel}<input name="url" type="text" placeholder={t.createStartUrlPlaceholder} required /></label>
         <details className="advanced-options">
-          <summary>更多设置（平台与窗口尺寸）</summary>
+          <summary>{t.moreSettingsSummary}</summary>
           <div className="advanced-body">
             <div className="field-block">
-              <span className="field-label">运行平台</span>
-              <div className="segmented-control segmented-compact" role="radiogroup" aria-label="平台">
-                <button type="button" role="radio" aria-checked={platform === 'web'} onClick={() => selectPlatform('web')}>常规网页</button>
-                <button type="button" role="radio" aria-checked={platform === 'wos'} onClick={() => selectPlatform('wos')}>WOS 4.5</button>
+              <span className="field-label">{t.platformLabel}</span>
+              <div className="segmented-control segmented-compact" role="radiogroup" aria-label={t.platformLabel}>
+                <button type="button" role="radio" aria-checked={platform === 'web'} onClick={() => selectPlatform('web')}>{t.platformRegularWeb}</button>
+                <button type="button" role="radio" aria-checked={platform === 'wos'} onClick={() => selectPlatform('wos')}>{t.platformWos}</button>
               </div>
             </div>
             <div className="dimensions" key={platform}>
-              <label>视口宽度<input name="width" type="number" min={320} max={2560} readOnly={platform === 'wos'} defaultValue={platform === 'wos' ? 1920 : 1440} required /></label>
-              <label>视口高度<input name="height" type="number" min={240} max={1600} readOnly={platform === 'wos'} defaultValue={platform === 'wos' ? 1080 : 900} required /></label>
+              <label>{t.viewportWidthLabel}<input name="width" type="number" min={320} max={2560} readOnly={platform === 'wos'} defaultValue={platform === 'wos' ? 1920 : 1440} required /></label>
+              <label>{t.viewportHeightLabel}<input name="height" type="number" min={240} max={1600} readOnly={platform === 'wos'} defaultValue={platform === 'wos' ? 1080 : 900} required /></label>
             </div>
           </div>
         </details>
@@ -298,12 +304,12 @@ function CreateSlot({ profiles, close }: {
         <label className="inline-toggle">
           <input type="checkbox" checked={openNow} onChange={(event) => setOpenNow(event.target.checked)} />
           <span className="inline-toggle-track" aria-hidden="true" />
-          <span>启动后打开窗口</span>
+          <span>{t.openWindowAfterStart}</span>
         </label>
         <div className="actions">
-          <button type="button" className="btn-ghost" disabled={busy} onClick={close}>取消</button>
+          <button type="button" className="btn-ghost" disabled={busy} onClick={close}>{t.cancel}</button>
           <button className="btn-hero" disabled={busy || (mode === 'saved' && filteredProfiles.length === 0)}>
-            {busy ? '正在启动…' : openNow ? '启动并打开' : '后台启动'}
+            {busy ? t.launchingEllipsis : openNow ? t.launchAndOpen : t.launchInBackground}
           </button>
         </div>
       </div>
@@ -471,8 +477,8 @@ function SeatRecordControl({ slot, page, splitMode, recorder }: {
     <div className="seat-record-modes" role="radiogroup" aria-label={t.recordConfirmTitle}>
       <button type="button" role="radio" aria-checked={mode === 'window'}
         className={mode === 'window' ? 'seat-record-mode active' : 'seat-record-mode'}
-        title={splitMode ? '录制整个 Nagi 窗口（左侧总览 + 右侧网页）' : t.recordSeatHint} onClick={() => setMode('window')}>
-        {splitMode ? '整个 Nagi' : t.recordModeWindowShort}
+        title={splitMode ? t.recordWholeNagiTip : t.recordSeatHint} onClick={() => setMode('window')}>
+        {splitMode ? t.recordWholeNagiShort : t.recordModeWindowShort}
       </button>
       <button type="button" role="radio" aria-checked={mode === 'page'}
         className={mode === 'page' ? 'seat-record-mode active' : 'seat-record-mode'}
@@ -501,6 +507,7 @@ function TakeoverConfirm({ anchor, title, error, confirming, canConfirm, onCance
   anchor?: AnchorRect; title?: string; error: string; confirming: boolean; canConfirm: boolean;
   onCancel(): void; onConfirm(): void
 }) {
+  const { t } = useI18n()
   const dialogRef = useRef<HTMLDialogElement>(null)
   const confirmBtnRef = useRef<HTMLButtonElement>(null)
 
@@ -541,21 +548,21 @@ function TakeoverConfirm({ anchor, title, error, confirming, canConfirm, onCance
     return () => window.removeEventListener('resize', align)
   }, [anchor, error])
 
-  return <dialog ref={dialogRef} className="confirm-popover" aria-label="确认接管"
+  return <dialog ref={dialogRef} className="confirm-popover" aria-label={t.confirmTakeoverTitle}
     onCancel={(event) => { event.preventDefault(); if (!confirming) onCancel() }}
     onClick={(event) => { if (event.target === event.currentTarget && !confirming) onCancel() }}>
     <div className="confirm-popover-body">
       <div className="confirm-popover-row">
         <button type="button" className="confirm-popover-cancel" disabled={confirming} autoFocus onClick={onCancel}>
-          取消
+          {t.cancel}
         </button>
         <button ref={confirmBtnRef} type="button" className="confirm-popover-go"
           disabled={confirming || !canConfirm} onClick={onConfirm}>
-          {confirming ? '正在接管' : '确认接管'}
+          {confirming ? t.confirmingTakeover : t.confirmTakeoverTitle}
         </button>
       </div>
       <p className="confirm-popover-note">
-        {title ? '你和 AI 可以继续操作同一个页面' : '席位已结束'}
+        {title ? t.takeoverSharedHint : t.seatEnded}
       </p>
       {error && <p className="drawer-issue" role="alert">{error}</p>}
     </div>
@@ -1238,7 +1245,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
       await onSavePreferences({ layout_mode: mode })
       setSavedPref(true)
     } catch {
-      setIssue('保存默认启动模式失败。')
+      setIssue(t.layoutSaveFailed)
     } finally {
       setSavingPref(false)
     }
@@ -1253,8 +1260,8 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
     mcp: { id: 'mcp-settings', title: t.navMcp, desc: t.descMcp },
     production: { id: 'production-settings', title: t.navProduction, desc: t.descProduction },
     workspace: { id: 'workspace-settings', title: t.navWorkspace, desc: t.descWorkspace },
-    ui: { id: 'ui-settings', title: 'UI', desc: '默认窗口模式、外观主题与界面语言' },
-    media: { id: 'media-settings', title: '截图与录制', desc: '查看、播放或管理已保存的截图与 MP4 录制文件' }
+    ui: { id: 'ui-settings', title: t.navUi, desc: t.descUi },
+    media: { id: 'media-settings', title: t.navMedia, desc: t.descMedia }
   }[section]
 
   const busyCount = slots.filter((slot) => slot.automation_active).length
@@ -1279,10 +1286,10 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
             <Icon name="sliders" /><span>{t.navWorkspace}</span>
           </button>
           <button aria-pressed={section === 'ui'} onClick={() => setSection('ui')}>
-            <Icon name="windows" /><span>UI</span>
+            <Icon name="windows" /><span>{t.navUi}</span>
           </button>
           <button aria-pressed={section === 'media'} onClick={() => setSection('media')}>
-            <Icon name="record" /><span>截图与录制</span>
+            <Icon name="record" /><span>{t.navMedia}</span>
           </button>
           <span className="settings-group-caption settings-group-gap">{t.groupAi}</span>
           <button aria-pressed={section === 'plugins'} onClick={() => setSection('plugins')}>
@@ -1390,7 +1397,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
                 </div>
                 <div className="pref-control">
                   {slots.length > 0 ? <select aria-label={t.seatLabel} value={selected} onChange={(event) => setSlotId(event.target.value)}>
-                    {slots.map((slot) => <option value={slot.slot_id} key={slot.slot_id}>{slotTitle(slot)}</option>)}
+                    {slots.map((slot) => <option value={slot.slot_id} key={slot.slot_id}>{slotTitle(slot, lang)}</option>)}
                   </select> : <span className="pref-muted">{t.noRunningSeats}</span>}
                 </div>
               </div>
@@ -1421,7 +1428,7 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
             <div className="pref-group pref-card">
               <div className="pref-card-actions">
                 <p className="mcp-lead">{t.mcpLead}</p>
-                <div className="segmented-control" role="radiogroup" aria-label="MCP 配置格式">
+                <div className="segmented-control" role="radiogroup" aria-label="MCP format">
                   <button type="button" role="radio" aria-checked={mcpFormat === 'json'}
                     onClick={() => { setMcpFormat('json'); setCopied(false) }}>JSON</button>
                   <button type="button" role="radio" aria-checked={mcpFormat === 'toml'}
@@ -1463,20 +1470,20 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
           </section>}
           {section === 'ui' && <section className="settings-section" aria-labelledby="ui-settings">
             <div className="pref-heading">
-              <span>窗口模式</span>
+              <span>{t.windowModeHeading}</span>
               {savedPref && <span className="status-dot" data-state="ready">{t.saved}</span>}
             </div>
             <div className="pref-group">
               <div className="pref-row">
                 <div className="pref-info">
-                  <strong>默认启动模式</strong>
-                  <span>每次打开 Nagi 时的默认界面布局；顶栏按钮仅作本次临时切换</span>
+                  <strong>{t.defaultLayoutTitle}</strong>
+                  <span>{t.defaultLayoutDesc}</span>
                 </div>
-                <div className="segmented-control" role="radiogroup" aria-label="默认启动模式">
+                <div className="segmented-control" role="radiogroup" aria-label={t.defaultLayoutTitle}>
                   <button type="button" role="radio" aria-checked={defaultLayoutMode === 'split'} disabled={savingPref}
-                    onClick={() => void saveLayoutMode('split')}>单窗分栏</button>
+                    onClick={() => void saveLayoutMode('split')}>{t.layoutSplit}</button>
                   <button type="button" role="radio" aria-checked={defaultLayoutMode === 'multi'} disabled={savingPref}
-                    onClick={() => void saveLayoutMode('multi')}>多窗口</button>
+                    onClick={() => void saveLayoutMode('multi')}>{t.layoutMulti}</button>
                 </div>
               </div>
             </div>
@@ -1596,7 +1603,10 @@ function SettingsDrawer({ slots, profiles, preferences, initialSection = 'extens
 }
 
 function rootPage(slot: SlotState) {
-  return slot.pages.find((page) => !page.opener_id) ?? slot.pages[0]
+  return slot.pages.find((page) => !page.opener_id && page.ready)
+    ?? slot.pages.find((page) => page.ready)
+    ?? slot.pages.find((page) => !page.opener_id)
+    ?? slot.pages[0]
 }
 const previewKey = (page: PageState) => page.page_id
 
@@ -1604,14 +1614,14 @@ function SlotCard({ slot, preview, recordingSlotId, recordingElapsed, taskActivi
   slot: SlotState; preview?: string; recordingSlotId?: string; recordingElapsed?: string; taskActivity?: SlotTaskActivity; taskLinked?: boolean; taskFocused?: boolean; onOpenTask?(taskId: string): void;
   onView(page: PageState): void; onTakeover(page: PageState, anchor?: AnchorRect): void; onToggleRecord(page: PageState): void; onInspectExtensions(): void; onStop(): void
 }) {
-  const { t } = useI18n()
+  const { lang, t } = useI18n()
   const menu = useRef<HTMLDetailsElement>(null)
   const root = rootPage(slot)
   const pageNotice = slot.pages.find((page) => page.site_notice?.blocking)?.site_notice ??
     slot.pages.find((page) => page.site_notice)?.site_notice
   const notice = slot.wos_authentication_issue ? authenticationIssueLabels[slot.wos_authentication_issue] :
     pageNotice ? noticeLabels[pageNotice.code] : ''
-  const actual = actualAccountLabel(slot)
+  const actual = actualAccountLabel(slot, lang)
   const rootLabel = root?.url === 'about:blank' ? t.newTab : root?.title || hostLabel(root?.url) || root?.url || t.webPage
   const account = slot.platform === 'wos' ? slot.assigned_account ?? actual : rootLabel
   const host = hostLabel(root?.url)
@@ -1666,7 +1676,7 @@ function SlotCard({ slot, preview, recordingSlotId, recordingElapsed, taskActivi
     </div>}
     <footer className="slot-footer">
       <div className="slot-label">
-        <h2 title={slotTitle(slot)}>{slotTitle(slot)}</h2>
+        <h2 title={slotTitle(slot, lang)}>{slotTitle(slot, lang)}</h2>
         <span className="slot-account" title={accountDetail} data-identity={slot.platform === 'wos' ? slot.wos_identity_status : undefined}>
           <Icon name={slot.platform === 'wos' ? 'user' : 'globe'} /><span>{slot.platform === 'wos' && slot.actual_account ? actual : account}</span>
         </span>
@@ -1790,28 +1800,28 @@ function Gallery({ slots, projectTasks, taskActivityForSlot, linkedSlotIds, focu
         </div>
         <div className="empty-copy">
           <span className="empty-eyebrow">NAGI WORKSPACE</span>
-          <h2>暂无运行中的席位</h2>
-          <p>随时开启个人浏览器，或启动独立隔离的 AI 协同席位</p>
+          <h2>{t.emptyNoSlots}</h2>
+          <p>{t.emptySubtitle}</p>
         </div>
         <div className="empty-deck">
           <button type="button" className="launch-card launch-card-personal" disabled={launchingTemp} onClick={onLaunchTemp}>
             <div className="launch-card-head">
               <span className="launch-card-icon" data-owner="personal"><Icon name="user" /></span>
               <span className="launch-card-right">
-                <span className="launch-card-tag" data-owner="personal">个人</span>
+                <span className="launch-card-tag" data-owner="personal">{t.personal}</span>
                 <span className="launch-card-arrow" aria-hidden="true"><Icon name="arrowUpRight" /></span>
               </span>
             </div>
             <div className="launch-card-body">
-              <strong>{launchingTemp ? '正在打开浏览器…' : '打开浏览器'}</strong>
-              <span>像日常浏览器一样上网，支持导入并固定 Chrome 扩展</span>
+              <strong>{launchingTemp ? t.openingBrowser : t.openBrowser}</strong>
+              <span>{t.emptyPersonalDesc}</span>
             </div>
           </button>
           <button type="button" className="launch-card launch-card-ai" onClick={onOpenProfile}>
             <div className="launch-card-head">
               <span className="launch-card-icon" data-owner="ai"><Icon name="spark" /></span>
               <span className="launch-card-right">
-                <span className="launch-card-tag" data-owner="ai">AI 协同</span>
+                <span className="launch-card-tag" data-owner="ai">{t.aiCollabTag}</span>
                 <span className="launch-card-arrow" aria-hidden="true"><Icon name="arrowUpRight" /></span>
               </span>
             </div>
@@ -1827,6 +1837,7 @@ function Gallery({ slots, projectTasks, taskActivityForSlot, linkedSlotIds, focu
 }
 
 function ReadOnlyFrame({ slotId, page, actualSize, recording }: { slotId: string; page: PageState; actualSize: boolean; recording?: boolean }) {
+  const { t } = useI18n()
   const [frame, setFrame] = useState('')
   const [unavailable, setUnavailable] = useState(false)
   const viewport = useRef<HTMLDivElement>(null)
@@ -1872,11 +1883,11 @@ function ReadOnlyFrame({ slotId, page, actualSize, recording }: { slotId: string
 
   return <div className="view-frame browser-body" data-testid="read-only-frame">
     {frameReady ? <div ref={viewport} className="frame-viewport" data-actual-size={actualSize || undefined}
-      role="region" aria-label="只读页面画面" tabIndex={actualSize ? 0 : undefined}>
-      <img src={frame} alt="当前页面实时画面" draggable={false} onLoad={matchFrame} />
+      role="region" aria-label={t.readOnlyRegionAria} tabIndex={actualSize ? 0 : undefined}>
+      <img src={frame} alt={t.liveFrameAlt} draggable={false} onLoad={matchFrame} />
     </div> :
-      <div className="frame-loading"><span className="frame-spinner" aria-hidden="true" /><p>{page.ready ? '正在读取页面画面' : '页面暂不可用'}</p></div>}
-    {unavailable && <p className="frame-status" role="status">画面暂未更新</p>}
+      <div className="frame-loading"><span className="frame-spinner" aria-hidden="true" /><p>{page.ready ? t.loadingFrame : t.pageUnavailable}</p></div>}
+    {unavailable && <p className="frame-status" role="status">{t.frameNotUpdated}</p>}
   </div>
 }
 
@@ -1976,7 +1987,7 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
   recordingControl: ReactNode
   splitMode?: boolean
 }) {
-  const { t } = useI18n()
+  const { lang, t } = useI18n()
   const [copied, setCopied] = useState(false)
   const [capturing, setCapturing] = useState(false)
   const [capturedOk, setCapturedOk] = useState(false)
@@ -2055,10 +2066,10 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
   const viewportPill = <button type="button" className="viewport-circle"
     data-mode={viewportMode}
     data-scaled={zoomPercent !== 100 || undefined}
-    aria-label="视口与缩放"
+    aria-label={t.viewportZoomAria}
     title={viewportMode === 'adaptive'
-      ? `自适应窗口 · ${zoomPercent}%`
-      : `固定分辨率 ${vpW}×${vpH} · ${zoomPercent}%`}
+      ? t.viewportAdaptiveTip(zoomPercent)
+      : t.viewportFixedTip(vpW, vpH, zoomPercent)}
     onClick={(event) => {
       const rect = event.currentTarget.getBoundingClientRect()
       run(() => window.nagi.openViewportPopover(slot.slot_id, page.page_id, Math.round(rect.right)))
@@ -2113,9 +2124,6 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
     let active = false
     let toIndex = index
 
-    event.preventDefault()
-    try { selfEl.setPointerCapture(pointerId) } catch { /* ignore */ }
-
     const applyNeighborShifts = (targetIdx: number) => {
       for (let i = 0; i < rects.length; i++) {
         if (i === index) continue
@@ -2133,6 +2141,7 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
         if (Math.abs(rawDx) < 4) return
         active = true
         suppressTabClickRef.current = true
+        try { selfEl.setPointerCapture(pointerId) } catch { /* ignore */ }
         strip.dataset.reordering = 'true'
         strip.style.setProperty('-webkit-app-region', 'no-drag')
         selfEl.dataset.dragging = 'true'
@@ -2158,9 +2167,9 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
 
     const onEnd = (endEvent: PointerEvent) => {
       if (endEvent.pointerId !== pointerId) return
-      selfEl.removeEventListener('pointermove', onMove)
-      selfEl.removeEventListener('pointerup', onEnd)
-      selfEl.removeEventListener('pointercancel', onEnd)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onEnd)
+      window.removeEventListener('pointercancel', onEnd)
       try {
         if (selfEl.hasPointerCapture(pointerId)) selfEl.releasePointerCapture(pointerId)
       } catch { /* ignore */ }
@@ -2170,18 +2179,18 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
       delete selfEl.dataset.dragging
       for (const item of rects) item.el.style.transform = ''
       commitTabMove(index, toIndex)
-      setTimeout(() => { suppressTabClickRef.current = false }, 0)
+      setTimeout(() => { suppressTabClickRef.current = false }, 50)
     }
 
-    selfEl.addEventListener('pointermove', onMove)
-    selfEl.addEventListener('pointerup', onEnd)
-    selfEl.addEventListener('pointercancel', onEnd)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onEnd)
+    window.addEventListener('pointercancel', onEnd)
   }
 
   return <header className="browser-shell" data-mode={active ? 'human' : 'view'} data-owner={slot.personal ? 'personal' : 'ai'}>
-    <div className="page-tabs drag-region" aria-label={active ? '接管标签' : '查看标签'}>
-      <button type="button" className="tab-count-btn" aria-label={`已打开 ${slot.pages.length} 个标签页`}
-        title={`已打开 ${slot.pages.length} 个标签页 · 点击快速切换`} onClick={openTabMenu}>
+    <div className="page-tabs drag-region" aria-label={active ? t.tabsTakeoverAria : t.tabsViewAria}>
+      <button type="button" className="tab-count-btn" aria-label={t.tabsOpenCount(slot.pages.length)}
+        title={t.tabsOpenCountTip(slot.pages.length)} onClick={openTabMenu}>
         <span>{slot.pages.length}</span>
         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
           <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
@@ -2199,7 +2208,7 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
         {orderedPages.map((item, index) => {
           const selected = item.page_id === page.page_id
           const aiActive = Boolean(slot.automation_active && slot.automation_page_id === item.page_id)
-          const title = item.url === 'about:blank' ? '空白页' : item.title || (!item.url ? '空白页' : index ? '预览' : '主页面')
+          const title = item.url === 'about:blank' ? t.blankPage : item.title || (!item.url ? t.blankPage : index ? t.previewTab : t.mainPageTab)
           return <div key={item.page_id} className="browser-tab"
             data-tab-id={item.page_id}
             data-selected={selected || undefined}
@@ -2217,37 +2226,37 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
                 <span className="flame-orb o2" /><span className="flame-orb o1" /><span className="flame-orb o0" />
               </span>}
             <button type="button" className="tab-label" aria-pressed={selected} disabled={!item.ready}
-              title={aiActive ? `${title}（AI 自动化中）` : title} onClick={() => {
+              title={aiActive ? t.aiAutomatingParen(title) : title} onClick={() => {
                 if (suppressTabClickRef.current) return
                 onChoose(item.page_id)
               }}>
               {item.favicon ? <img className="tab-favicon" src={item.favicon} alt="" draggable={false} /> : <Icon name="globe" />}
               <span>{title}</span>
             </button>
-            <button type="button" className="tab-close" title="关闭标签页" aria-label={`关闭标签页：${title}`}
+            <button type="button" className="tab-close" title={t.closeTabTitle} aria-label={t.closeTabAria(title)}
               onClick={() => onCloseTab(item.page_id)}><Icon name="close" /></button>
           </div>
         })}
-        {active && slot.personal && <button className="icon-button new-tab-btn" aria-label="新建标签页" title="新建标签页" onClick={onNewTab}>
+        {active && slot.personal && <button className="icon-button new-tab-btn" aria-label={t.newTabTitle} title={t.newTabTitle} onClick={onNewTab}>
           <Icon name="plus" />
         </button>}
       </div>
       <div className="seat-identity">
-        {slot.assigned_account && <span className="assigned" title={slot.assigned_account}>分配账号 {slot.assigned_account}</span>}
-        {slot.personal ? <span className="owner-chip owner-chip-solo" data-owner="personal" title={slotTitle(slot)}>
-          <Icon name="user" />{slotTitle(slot)}
+        {slot.assigned_account && <span className="assigned" title={slot.assigned_account}>{t.assignedAccount(slot.assigned_account)}</span>}
+        {slot.personal ? <span className="owner-chip owner-chip-solo" data-owner="personal" title={slotTitle(slot, lang)}>
+          <Icon name="user" />{slotTitle(slot, lang)}
         </span> : <>
           <span className="owner-chip" data-owner="ai"><Icon name="spark" />AI</span>
-          <strong className="browser-seat" title={slotTitle(slot)}>{slotTitle(slot)}</strong>
+          <strong className="browser-seat" title={slotTitle(slot, lang)}>{slotTitle(slot, lang)}</strong>
         </>}
       </div>
       {windowsDesktop && <WindowControls overview={splitMode} />}
     </div>
     <div className="browser-toolbar">
       <div className="browser-navigation">
-        <button className="icon-button" aria-label="后退" title="后退" disabled={!active?.can_go_back} onClick={() => browserAction('back')}><Icon name="back"/></button>
-        <button className="icon-button" aria-label="前进" title="前进" disabled={!active?.can_go_forward} onClick={() => browserAction('forward')}><Icon name="forward"/></button>
-        <button className="icon-button" aria-label="刷新" title="刷新" disabled={!active} onClick={() => browserAction('reload')}><Icon name="reload"/></button>
+        <button className="icon-button" aria-label={t.navBack} title={t.navBack} disabled={!active?.can_go_back} onClick={() => browserAction('back')}><Icon name="back"/></button>
+        <button className="icon-button" aria-label={t.navForward} title={t.navForward} disabled={!active?.can_go_forward} onClick={() => browserAction('forward')}><Icon name="forward"/></button>
+        <button className="icon-button" aria-label={t.navReload} title={t.navReload} disabled={!active} onClick={() => browserAction('reload')}><Icon name="reload"/></button>
       </div>
       {active && activeEditing !== undefined ? <form className="address-edit" onSubmit={(event) => {
         event.preventDefault()
@@ -2258,24 +2267,24 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
           setEditing()
         })
       }}>
-        <input key={page.page_id} aria-label="修改网址" type="text" name="address" defaultValue={activeEditing}
-          placeholder="输入网址并按回车访问，如 github.com" autoFocus required
+        <input key={page.page_id} aria-label={t.editUrlAria} type="text" name="address" defaultValue={activeEditing}
+          placeholder={t.editUrlPlaceholder} autoFocus required
           onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); cancelEditing() } }} />
-        <button className="bare address-go" type="submit">前往</button>
-        <button className="icon-button" type="button" aria-label="取消修改网址" onClick={cancelEditing}><Icon name="close" /></button>
+        <button className="bare address-go" type="submit">{t.goBtn}</button>
+        <button className="icon-button" type="button" aria-label={t.cancelEditUrl} onClick={cancelEditing}><Icon name="close" /></button>
       </form> : <div className="address" onContextMenu={(event) => { event.preventDefault(); contextMenu() }}>
         <Icon name="globe" />
         <span className="address-text"
           style={active && slot.personal ? { cursor: 'text' } : undefined}
-          title={active && slot.personal ? '点击编辑网址，右键打开菜单' : '右键打开网址菜单'}
-          tabIndex={0} aria-label="当前网址"
+          title={active && slot.personal ? t.urlClickEditTip : t.urlRightClickTip}
+          tabIndex={0} aria-label={t.currentUrlAria}
           onClick={() => { if (active && slot.personal) setEditing(isBlank ? '' : page.url) }}
           onKeyDown={(event) => {
             if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
               event.preventDefault()
               contextMenu()
             }
-          }}>{isBlank ? '空白页' : page.url}</span>
+          }}>{isBlank ? t.blankPage : page.url}</span>
         {recordingControl}
         {!isBlank && <button className="icon-button" aria-label={t.screenshotPage}
           title={capturing ? t.screenshotCapturing : t.screenshotPageTitle(vpW, vpH)}
@@ -2289,19 +2298,19 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
               if (pageGeneration.current === generation) setCapturing(false)
             })
           }}><Icon name={capturedOk ? 'check' : 'camera'} /></button>}
-        <button className="icon-button" aria-label={copied ? '已复制网址' : '复制网址'} title={copied ? '已复制' : '复制网址'}
+        <button className="icon-button" aria-label={copied ? t.copiedUrl : t.copyUrl} title={copied ? t.copiedShort : t.copyUrl}
           disabled={!page.url || page.url === 'about:blank'} onClick={() => run(async () => {
             const generation = pageGeneration.current
             await window.nagi.copyAddress(slot.slot_id, page.page_id)
             if (pageGeneration.current === generation) setCopied(true)
           })}><Icon name={copied ? 'check' : 'copy'} /></button>
       </div>}
-      {active && slot.personal && <div className="toolbar-ext-group" role="group" aria-label="扩展工具栏">
+      {active && slot.personal && <div className="toolbar-ext-group" role="group" aria-label={t.extToolbarAria}>
         {pinnedExtensions.length > 0 && <div className="toolbar-pinned-exts">
           {pinnedExtensions.map((ext) => <button key={ext.id} type="button" className="toolbar-pin-btn"
             data-extension-id={ext.id}
             aria-label={ext.name}
-            title={`${ext.name} · 左键打开面板，右键设置或取消固定`}
+            title={t.extToolbarTip(ext.name)}
             onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect()
               run(() => window.nagi.openExtensionPopup(slot.slot_id, page.page_id, ext.id, Math.round(rect.right)))
@@ -2314,7 +2323,7 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
           </button>)}
         </div>}
         <button className="toolbar-ext-btn" type="button"
-          aria-label="扩展程序" title="管理扩展与固定到工具栏"
+          aria-label={t.extensionsTitle} title={t.extensionsManageTip}
           onClick={(event) => {
             const rect = event.currentTarget.getBoundingClientRect()
             run(() => window.nagi.openExtensionsPopover(slot.slot_id, page.page_id, Math.round(rect.right)))
@@ -2325,52 +2334,52 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
       </div>}
       {active && (slot.personal || downloads.length > 0) && <button className="toolbar-dl-btn" type="button"
         data-state={activeDownloads.length > 0 ? 'progressing' : completedDownloads.length > 0 ? 'done' : undefined}
-        aria-label="下载" title={activeDownloads.length > 0 ? '查看正在进行的下载' : '查看下载记录与文件夹'}
+        aria-label={t.downloadsTitle} title={activeDownloads.length > 0 ? t.downloadsActiveTip : t.downloadsHistoryTip}
         onClick={(event) => {
           const rect = event.currentTarget.getBoundingClientRect()
           run(() => window.nagi.openDownloadsPopover(Math.round(rect.right)))
         }}>
         <Icon name="download" />
-        {activeDownloads.length > 0 ? <span>{downloadPercent !== null ? `${downloadPercent}%` : '下载中'}</span> :
+        {activeDownloads.length > 0 ? <span>{downloadPercent !== null ? `${downloadPercent}%` : t.downloadingShort}</span> :
           completedDownloads.length > 0 ? <span>{completedDownloads.length}</span> : null}
       </button>}
       <div className="browser-controls">{active ? slot.personal ? <>
         {viewportPill}
-        <button className="toolbar-cta toolbar-personal-return" title="收起交互窗口" onClick={() => run(window.nagi.release)}>
-          <Icon name="return" />交还
+        <button className="toolbar-cta toolbar-personal-return" title={t.releaseTip} onClick={() => run(window.nagi.release)}>
+          <Icon name="return" />{t.releaseBtn}
         </button>
-        <button className="icon-button toolbar-close" aria-label="收起窗口（席位继续后台运行）" title="收起窗口（席位继续后台运行）" onClick={onClose}>
+        <button className="icon-button toolbar-close" aria-label={t.collapseSeatTip} title={t.collapseSeatTip} onClick={onClose}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M6.5 12h11" />
           </svg>
         </button>
       </> : <>
         <span className="seat-mode-label seat-mode-icon-only" data-busy={slot.automation_active || undefined} role="status"
-          aria-label={slot.automation_active ? 'AI 正在操作' : '协同操作'}
-          title={slot.automation_active ? 'AI 正在操作 · 协同控制' : '协同操作'}>
+          aria-label={slot.automation_active ? t.aiOperating : t.sharedControl}
+          title={slot.automation_active ? t.aiOperatingShared : t.sharedControl}>
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4.5 19.5c0-3.3 3.36-5.5 7.5-5.5s7.5 2.2 7.5 5.5a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1Z" /></svg>
         </span>
         {viewportPill}
-        <button className="toolbar-cta toolbar-return" title="收起交互窗口" onClick={() => run(window.nagi.release)}><Icon name="return" />交还</button>
-        <button className="icon-button toolbar-close" aria-label="收起窗口（席位继续后台运行）" title="收起窗口（席位继续后台运行）" onClick={onClose}>
+        <button className="toolbar-cta toolbar-return" title={t.releaseTip} onClick={() => run(window.nagi.release)}><Icon name="return" />{t.releaseBtn}</button>
+        <button className="icon-button toolbar-close" aria-label={t.collapseSeatTip} title={t.collapseSeatTip} onClick={onClose}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M6.5 12h11" />
           </svg>
         </button>
       </> : <>
         <span className="seat-mode-label seat-mode-icon-only" data-busy={slot.automation_active || undefined} role="status"
-          aria-label={slot.automation_active || !page.ready || slot.controller !== 'codex' ? activityLabel(slot, page.ready) : '只读查看'}
-          title={slot.automation_active || !page.ready || slot.controller !== 'codex' ? activityLabel(slot, page.ready) : '只读查看'}>
+          aria-label={slot.automation_active || !page.ready || slot.controller !== 'codex' ? activityLabel(slot, page.ready, lang) : t.readOnlyView}
+          title={slot.automation_active || !page.ready || slot.controller !== 'codex' ? activityLabel(slot, page.ready, lang) : t.readOnlyView}>
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" clipRule="evenodd" d="M12 5C6.8 5 2.7 8.4 1.4 12c1.3 3.6 5.4 7 10.6 7s9.3-3.4 10.6-7C21.3 8.4 17.2 5 12 5Zm0 10.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" /></svg>
         </span>
         <button type="button" className="viewport-circle" aria-pressed={actualSize} disabled={!page.ready}
-          aria-label={actualSize ? '适配窗口' : '按 100% 原尺寸显示'}
-          title={actualSize ? '适配窗口' : '按 100% 原尺寸显示'} onClick={onToggleSize}>
+          aria-label={actualSize ? t.fitWindowTip : t.actualSizeTip}
+          title={actualSize ? t.fitWindowTip : t.actualSizeTip} onClick={onToggleSize}>
           <Icon name={actualSize ? 'fixedFrame' : 'adaptive'} />
         </button>
         <button ref={takeoverBtnRef} className="toolbar-cta toolbar-return toolbar-takeover" disabled={!page.ready || slot.controller !== 'codex'}
-          onClick={(event) => onTakeover(undefined, rectOf(event.currentTarget))}><Icon name="expand" />接管</button>
-        <button className="icon-button toolbar-close" aria-label="收起窗口（席位继续后台运行）" title="收起窗口（席位继续后台运行）" onClick={onClose}>
+          onClick={(event) => onTakeover(undefined, rectOf(event.currentTarget))}><Icon name="expand" />{t.takeover}</button>
+        <button className="icon-button toolbar-close" aria-label={t.collapseSeatTip} title={t.collapseSeatTip} onClick={onClose}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M6.5 12h11" />
           </svg>
@@ -2490,6 +2499,7 @@ function PromptDialogView({ context }: { context: PromptDialogContext }) {
 }
 
 function ExtensionsPopover({ slotId, pageId }: { slotId: string; pageId: string }) {
+  const { t } = useI18n()
   const rootRef = useRef<HTMLDivElement>(null)
   const [items, setItems] = useState<BrowserExtension[]>([])
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -2518,23 +2528,23 @@ function ExtensionsPopover({ slotId, pageId }: { slotId: string; pageId: string 
     }
   }
 
-  return <div ref={rootRef} className="popover-card" role="dialog" aria-label="扩展程序">
+  return <div ref={rootRef} className="popover-card" role="dialog" aria-label={t.extensionsTitle}>
     <header className="popover-header">
       <div className="popover-title-wrap">
-        <h2>扩展程序</h2>
+        <h2>{t.extensionsTitle}</h2>
         {items.length > 0 && <span className="popover-count">{items.length}</span>}
       </div>
-      <span className="popover-caption">个人浏览专用</span>
+      <span className="popover-caption">{t.extPopoverCaption}</span>
     </header>
     <div className="popover-body">
       {items.length === 0 ? <div className="popover-empty">
         <span className="popover-empty-icon"><Icon name="puzzle" /></span>
-        <p>暂未安装 Chrome 扩展</p>
-        <span>支持本地 .crx / .zip / 文件夹，或从 Chrome 导入</span>
+        <p>{t.extEmptyTitle}</p>
+        <span>{t.extEmptyDesc}</span>
       </div> : <ul className="popover-list">
         {items.map((ext) => <li key={ext.id} className="popover-ext-row">
           <button type="button" className="popover-ext-trigger"
-            title={ext.has_popup ? `点击打开「${ext.name}」面板` : ext.has_options ? `点击打开「${ext.name}」设置` : ext.name}
+            title={ext.has_popup ? t.extOpenPopupTip(ext.name) : ext.has_options ? t.extOpenOptionsTip(ext.name) : ext.name}
             disabled={!ext.has_popup && !ext.has_options}
             onClick={() => {
               if (ext.has_popup) void window.nagi.openExtensionPopup(slotId, pageId, ext.id)
@@ -2543,21 +2553,21 @@ function ExtensionsPopover({ slotId, pageId }: { slotId: string; pageId: string 
             <ExtensionThumb icon={ext.icon_data_url} />
             <span className="popover-ext-info">
               <span className="popover-ext-name" title={ext.name}>{ext.name}</span>
-              <span className="popover-ext-sub">v{ext.version}{ext.pinned ? ' · 已固定' : ''}</span>
+              <span className="popover-ext-sub">v{ext.version}{ext.pinned ? t.extPinnedSuffix : ''}</span>
             </span>
           </button>
           <div className="popover-row-actions">
             {ext.store_id && <button type="button" className="popover-icon-btn popover-pin-toggle"
-              aria-label={ext.pinned ? '从工具栏取消固定' : '固定到工具栏'}
+              aria-label={ext.pinned ? t.extUnpinTip : t.extPinTip}
               aria-pressed={Boolean(ext.pinned)}
               data-pinned={ext.pinned || undefined}
-              title={ext.pinned ? '从工具栏取消固定' : '固定到工具栏'}
+              title={ext.pinned ? t.extUnpinTip : t.extPinTip}
               disabled={busyId === ext.id}
               onClick={() => void togglePin(ext)}>
               <Icon name="pin" />
             </button>}
             {ext.has_options && <button type="button" className="popover-icon-btn"
-              aria-label="扩展设置与授权" title="扩展设置与授权"
+              aria-label={t.extOptionsTip} title={t.extOptionsTip}
               onClick={() => void window.nagi.openExtensionOptions(slotId, pageId, ext.id)}>
               <Icon name="settings" />
             </button>}
@@ -2567,16 +2577,17 @@ function ExtensionsPopover({ slotId, pageId }: { slotId: string; pageId: string 
     </div>
     <footer className="popover-footer">
       <button type="button" className="popover-foot-btn" onClick={() => void window.nagi.pickAndInstallExtension()}>
-        <Icon name="plus" />安装本地扩展…
+        <Icon name="plus" />{t.extInstallLocalBtn}
       </button>
       <button type="button" className="popover-foot-btn popover-foot-primary" onClick={() => void window.nagi.openSettingsFromPopover('extensions')}>
-        <Icon name="settings" />管理扩展
+        <Icon name="settings" />{t.extManageBtn}
       </button>
     </footer>
   </div>
 }
 
 function DownloadsPopover() {
+  const { t } = useI18n()
   const rootRef = useRef<HTMLDivElement>(null)
   const [items, setItems] = useState<DownloadInfo[]>([])
   const [installError, setInstallError] = useState<{ id: string; message: string }>()
@@ -2588,21 +2599,21 @@ function DownloadsPopover() {
   }, [])
   usePopoverAutoSize(rootRef, items.length)
 
-  return <div ref={rootRef} className="popover-card" role="dialog" aria-label="下载记录">
+  return <div ref={rootRef} className="popover-card" role="dialog" aria-label={t.dlPopoverTitle}>
     <header className="popover-header">
       <div className="popover-title-wrap">
-        <h2>下载记录</h2>
+        <h2>{t.dlPopoverTitle}</h2>
         {items.length > 0 && <span className="popover-count">{items.length}</span>}
       </div>
       <button type="button" className="popover-header-btn" onClick={() => void window.nagi.downloadAction('folder')}>
-        <Icon name="folder" />打开文件夹
+        <Icon name="folder" />{t.openFolder}
       </button>
     </header>
     <div className="popover-body">
       {items.length === 0 ? <div className="popover-empty">
         <span className="popover-empty-icon"><Icon name="download" /></span>
-        <p>暂无下载记录</p>
-        <span>个人浏览下载的文件会自动保存至「下载」文件夹</span>
+        <p>{t.dlEmptyTitle}</p>
+        <span>{t.dlEmptyDesc}</span>
       </div> : <ul className="popover-list">
         {items.slice(0, 12).map((item) => {
           const pct = item.state === 'progressing' && item.total_bytes > 0
@@ -2612,16 +2623,16 @@ function DownloadsPopover() {
               <span className="popover-ext-name" title={item.filename}>{item.filename}</span>
               <span className="popover-ext-sub">
                 {item.state === 'progressing'
-                  ? (pct !== null ? `下载中 ${pct}% · ${formatBytes(item.received_bytes)} / ${formatBytes(item.total_bytes)}` : `下载中 · ${formatBytes(item.received_bytes)}`)
+                  ? (pct !== null ? t.dlProgressPct(pct, formatBytes(item.received_bytes), formatBytes(item.total_bytes)) : t.dlProgressBytes(formatBytes(item.received_bytes)))
                   : item.state === 'completed'
-                    ? `已完成 · ${formatBytes(item.total_bytes || item.received_bytes)}`
-                    : item.state === 'cancelled' ? '已取消' : '下载中断'}
-                {item.extension === 'checking' && ' · 正在识别扩展'}
-                {item.extension === 'recognized' && ' · Chrome 扩展'}
-                {item.extension === 'other' && ' · 普通压缩包'}
-                {item.extension === 'unreadable' && ' · 无法识别压缩包'}
+                    ? t.dlCompleted(formatBytes(item.total_bytes || item.received_bytes))
+                    : item.state === 'cancelled' ? t.dlCancelled : t.dlInterrupted}
+                {item.extension === 'checking' && t.dlExtChecking}
+                {item.extension === 'recognized' && t.dlExtRecognized}
+                {item.extension === 'other' && t.dlExtOther}
+                {item.extension === 'unreadable' && t.dlExtUnreadable}
               </span>
-              {item.installation?.state === 'installed' && <span className="popover-ext-sub" role="status">扩展已安装</span>}
+              {item.installation?.state === 'installed' && <span className="popover-ext-sub" role="status">{t.dlExtInstalled}</span>}
               {(item.installation?.state === 'failed' || installError?.id === item.id) &&
                 <span className="popover-install-error" role="alert">
                   {item.installation?.message ?? installError?.message}
@@ -2632,7 +2643,7 @@ function DownloadsPopover() {
             </div>
             <div className="popover-row-actions">
               {item.state === 'progressing' && <button type="button" className="popover-icon-btn"
-                aria-label="取消下载" title="取消下载"
+                aria-label={t.dlCancelTip} title={t.dlCancelTip}
                 onClick={() => void window.nagi.downloadAction('cancel', item.id)}>
                 <Icon name="close" />
               </button>}
@@ -2642,19 +2653,19 @@ function DownloadsPopover() {
                 onClick={() => {
                   setInstallError(undefined)
                   void window.nagi.downloadAction('install', item.id).catch(() => {
-                    setInstallError({ id: item.id, message: '无法启动安装，请重新下载后再试。' })
+                    setInstallError({ id: item.id, message: t.dlInstallStartErr })
                   })
                 }}>
-                {item.installation?.state === 'installing' ? '安装中…' : '安装扩展'}
+                {item.installation?.state === 'installing' ? t.dlInstalling : t.dlInstallExt}
               </button>}
               {item.state === 'completed' && <button type="button" className="popover-icon-btn"
-                aria-label={windowsDesktop ? '在文件管理中显示' : '在访达中显示'}
-                title={windowsDesktop ? '在文件管理中显示' : '在访达中显示'}
+                aria-label={windowsDesktop ? t.revealInWin : t.revealInMac}
+                title={windowsDesktop ? t.revealInWin : t.revealInMac}
                 onClick={() => void window.nagi.downloadAction('reveal', item.id)}>
                 <Icon name="folder" />
               </button>}
               {item.state === 'completed' && <button type="button" className="popover-icon-btn"
-                aria-label="打开文件" title="打开文件"
+                aria-label={t.dlOpenFileTip} title={t.dlOpenFileTip}
                 onClick={() => void window.nagi.downloadAction('open', item.id)}>
                 <Icon name="expand" />
               </button>}
@@ -2667,6 +2678,7 @@ function DownloadsPopover() {
 }
 
 function ViewportPopover({ slotId }: { slotId: string }) {
+  const { t } = useI18n()
   const rootRef = useRef<HTMLDivElement>(null)
   const [desk, setDesk] = useState<DeskState>(blank)
   const [customW, setCustomW] = useState('')
@@ -2708,40 +2720,40 @@ function ViewportPopover({ slotId }: { slotId: string }) {
 
   return <div ref={rootRef} className="popover-card vp-menu">
     <div className="vp-zoom-row">
-      <span className="vp-label">缩放</span>
+      <span className="vp-label">{t.vpZoomLabel}</span>
       <div className="vp-zoom-ctrl">
         {mode === 'fixed' && <button type="button" className="vp-fit-link" data-active={isFill || undefined}
-          title="按当前窗口宽或高自动撑满"
-          onClick={() => apply('fixed', 'fill')}>适配</button>}
-        <button type="button" className="vp-icon-btn" aria-label="缩小" disabled={scale <= (mode === 'fixed' ? 0.26 : 0.51)}
+          title={t.vpFitFillTip}
+          onClick={() => apply('fixed', 'fill')}>{t.vpFitBtn}</button>}
+        <button type="button" className="vp-icon-btn" aria-label={t.vpZoomOut} disabled={scale <= (mode === 'fixed' ? 0.26 : 0.51)}
           onClick={() => step(-0.1)}><Icon name="minus" /></button>
-        <button type="button" className="vp-pct-btn" title="重置为 100%"
+        <button type="button" className="vp-pct-btn" title={t.vpReset100}
           onClick={() => apply(mode, 1)}>{pct}%</button>
-        <button type="button" className="vp-icon-btn" aria-label="放大" disabled={scale >= 2.99}
+        <button type="button" className="vp-icon-btn" aria-label={t.vpZoomIn} disabled={scale >= 2.99}
           onClick={() => step(0.1)}><Icon name="plus" /></button>
       </div>
     </div>
     <div className="vp-sep" />
-    <div className="vp-modes" role="radiogroup" aria-label="视口模式">
+    <div className="vp-modes" role="radiogroup" aria-label={t.vpModesAria}>
       <button type="button" className="vp-mode-item" role="radio" aria-checked={mode === 'adaptive'}
         onClick={() => apply('adaptive')}>
-        <span className="vp-mode-lead"><Icon name="adaptive" />自适应</span>
+        <span className="vp-mode-lead"><Icon name="adaptive" />{t.vpModeAdaptive}</span>
         <span className="vp-mode-right">{mode === 'adaptive' && <Icon name="check" />}</span>
       </button>
       <button type="button" className="vp-mode-item" role="radio" aria-checked={mode === 'fixed'}
         onClick={() => apply('fixed')}>
-        <span className="vp-mode-lead"><Icon name="fixedFrame" />固定分辨率</span>
+        <span className="vp-mode-lead"><Icon name="fixedFrame" />{t.vpModeFixed}</span>
         <span className="vp-mode-right">{mode === 'fixed' && <Icon name="check" />}</span>
       </button>
     </div>
     {mode === 'fixed' && <div className="vp-res-section">
       <form className="vp-custom-row" onSubmit={applyCustom}>
-        <input type="number" min={320} max={3840} aria-label="宽度" value={customW}
+        <input type="number" min={320} max={3840} aria-label={t.vpWidthAria} value={customW}
           onChange={(event) => setCustomW(event.target.value)} />
         <span className="vp-times">×</span>
-        <input type="number" min={240} max={2160} aria-label="高度" value={customH}
+        <input type="number" min={240} max={2160} aria-label={t.vpHeightAria} value={customH}
           onChange={(event) => setCustomH(event.target.value)} />
-        <button type="submit" className="vp-apply-btn">应用</button>
+        <button type="submit" className="vp-apply-btn">{t.vpApplyBtn}</button>
       </form>
     </div>}
   </div>
@@ -2972,7 +2984,7 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
     recordingCount: activeList.length,
     recordingSlotId: activeList.find((item) => item.slotId)?.slotId,
     activeSlotRecording,
-    elapsed: activeList.length > 1 ? `${activeList.length} 路 · ${formatDuration(elapsedSec)}` : formatDuration(elapsedSec),
+    elapsed: activeList.length > 1 ? `${activeList.length}× · ${formatDuration(elapsedSec)}` : formatDuration(elapsedSec),
     busy,
     saved,
     dismissSaved: () => setSaved(null),
@@ -3073,15 +3085,14 @@ function App() {
     }
     let unsubscribeDesk = () => {}
     let unsubscribeSettings = () => {}
-    let unsubscribePreferences = () => {}
+    const unsubscribePreferences = window.nagi.subscribePreferences(setPreferences)
+    void window.nagi.preferences().then(setPreferences).catch(() => undefined)
     void window.nagi.context().then((value) => {
       setContext(value)
       if (value && 'popover' in value) return
       unsubscribeDesk = window.nagi.subscribe(setDesk)
       void window.nagi.state().then(setDesk).catch(fail)
       if (value === null) {
-        unsubscribePreferences = window.nagi.subscribePreferences(setPreferences)
-        void window.nagi.preferences().then(setPreferences).catch(() => undefined)
         unsubscribeSettings = window.nagi.subscribeOpenSettings((nextSection) => {
           setError('')
           setSettingsSection(nextSection)
@@ -3115,12 +3126,12 @@ function App() {
     const timer = setTimeout(() => setSavedShot(null), 9000)
     return () => clearTimeout(timer)
   }, [savedShot])
-  const windowTitle = context && 'popover' in context && context.popover === 'prompt'
-    ? context.title
-    : slot ? `NAGI · ${slotTitle(slot)}` : 'NAGI'
-  useEffect(() => { document.title = windowTitle }, [windowTitle])
   const language: UiLanguage = preferences.language ?? 'zh'
   const t = dictionaries[language]
+  const windowTitle = context && 'popover' in context && context.popover === 'prompt'
+    ? context.title
+    : slot ? `NAGI · ${slotTitle(slot, language)}` : 'NAGI'
+  useEffect(() => { document.title = windowTitle }, [windowTitle])
   useEffect(() => { document.documentElement.lang = htmlLang[language] }, [language])
   useEffect(() => {
     if (!window.nagi) return
@@ -3230,14 +3241,16 @@ function App() {
   }
 
   if (context === undefined) return <main className="missing-window">
-    <p role={error ? 'alert' : 'status'}>{error || '正在打开静航'}</p>
-    {error && <button onClick={() => window.location.reload()}>重新加载窗口</button>}
+    <p role={error ? 'alert' : 'status'}>{error || t.openingNagi}</p>
+    {error && <button onClick={() => window.location.reload()}>{t.reloadWindow}</button>}
   </main>
   if (context && 'popover' in context) {
-    if (context.popover === 'prompt') return <PromptDialogView context={context} />
-    if (context.popover === 'extensions') return <ExtensionsPopover slotId={context.slotId} pageId={context.pageId} />
-    if (context.popover === 'viewport') return <ViewportPopover slotId={context.slotId} />
-    return <DownloadsPopover />
+    return <LanguageContext.Provider value={language}>
+      {context.popover === 'prompt' ? <PromptDialogView context={context} />
+        : context.popover === 'extensions' ? <ExtensionsPopover slotId={context.slotId} pageId={context.pageId} />
+        : context.popover === 'viewport' ? <ViewportPopover slotId={context.slotId} />
+        : <DownloadsPopover />}
+    </LanguageContext.Provider>
   }
   return <LanguageContext.Provider value={language}>
     {!splitMode && <div ref={surface} className={active ? 'browser-body page-surface visible' : 'browser-body page-surface'} />}
@@ -3272,8 +3285,8 @@ function App() {
       {!active && <ReadOnlyFrame key={previewKey(page)} slotId={slot.slot_id} page={page} actualSize={actualSize} recording={recorder.recording} />}
     </> : seatContext ? <div className="missing-window">
       <div className="empty-orb empty-orb-sm"><div className="empty-icon"><Icon name="windows" /></div></div>
-      <p>席位已结束</p>
-      <button onClick={() => run(window.nagi.closeSeat)}>关闭窗口</button>
+      <p>{t.seatEnded}</p>
+      <button onClick={() => run(window.nagi.closeSeat)}>{t.closeWindowBtn}</button>
     </div> : <div className={splitMode ? 'workspace-split' : undefined} style={splitMode ? { gridTemplateColumns: `${sidebarWidth}px 4px minmax(0, 1fr)` } : undefined}>
       <div className={splitMode ? 'overview workspace-sidebar' : 'overview'} style={overviewWidthExpr ? { width: overviewWidthExpr } : undefined}>
       <header className="bar drag-region">
@@ -3345,22 +3358,22 @@ function App() {
               }}>
                 <span className="bar-new-icon record-menu-icon"><Icon name="record" /></span>
                 <span className="bar-new-copy">
-                  <strong>{splitMode ? '录制整个 Nagi 窗口' : '开始录制总览窗口'}</strong>
-                  <span>{splitMode ? '同时录制左侧席位总览与右侧网页' : '录制多席位排布、光轨与缩放'}</span>
+                  <strong>{splitMode ? t.recordWholeNagi : t.recordOverviewStart}</strong>
+                  <span>{splitMode ? t.recordWholeNagiDesc : t.recordOverviewDesc}</span>
                 </span>
               </button>
               {desk.slots.toSorted((a, b) => a.cell - b.cell).map((item) => {
                 const itemRoot = rootPage(item)
                 if (!itemRoot?.ready) return null
                 const kinds = splitMode ? (['page'] as const) : (['seat_window', 'page'] as const)
-                return <div key={item.slot_id} role="group" aria-label={slotTitle(item)}>
+                return <div key={item.slot_id} role="group" aria-label={slotTitle(item, language)}>
                   {kinds.map(kind => <button key={kind} type="button" className="bar-new-item" role="menuitem" disabled={recorder.busy}
                     onClick={() => {
                       if (recordMenu.current) recordMenu.current.open = false
-                      void recorder.start({kind, slotId: item.slot_id, pageId: itemRoot.page_id, label: slotTitle(item)})
+                      void recorder.start({kind, slotId: item.slot_id, pageId: itemRoot.page_id, label: slotTitle(item, language)})
                     }}>
                     <span className="bar-new-icon" data-owner="ai"><Icon name={kind === 'page' ? 'fixedFrame' : 'windows'} /></span>
-                    <span className="bar-new-copy"><strong>{kind === 'page' ? t.recordPageOnly : t.recordSeatWindow} · {slotTitle(item)}</strong>
+                    <span className="bar-new-copy"><strong>{kind === 'page' ? t.recordPageOnly : t.recordSeatWindow} · {slotTitle(item, language)}</strong>
                       <span>{kind === 'page' ? `${item.viewport.width} × ${item.viewport.height}` : t.recordSeatHint}</span></span>
                   </button>)}
                 </div>
@@ -3372,8 +3385,8 @@ function App() {
               }}>
                 <span className="bar-new-icon" data-owner="personal"><Icon name="folder" /></span>
                 <span className="bar-new-copy">
-                  <strong>打开录制文件夹</strong>
-                  <span>查看已保存的 MP4 视频</span>
+                  <strong>{t.recordOpenFolder}</strong>
+                  <span>{t.recordOpenFolderDesc}</span>
                 </span>
               </button>
             </div>
@@ -3385,9 +3398,9 @@ function App() {
               <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>}
-          <button className="icon-button bar-settings" aria-label={splitMode ? '临时切换到多窗口模式' : '临时切换到单窗分栏模式'}
+          <button className="icon-button bar-settings" aria-label={splitMode ? t.switchToMultiAria : t.switchToSplitAria}
             aria-pressed={splitMode}
-            title={splitMode ? '临时切换到多窗口模式（下次打开仍按默认设置）' : '临时切换到单窗分栏模式（下次打开仍按默认设置）'}
+            title={splitMode ? t.switchToMultiTip : t.switchToSplitTip}
             onClick={() => run(async () => {
               const nextMode: LayoutMode = splitMode ? 'multi' : 'split'
               setTempLayoutMode(nextMode)
@@ -3429,7 +3442,7 @@ function App() {
           setProjectRunId(id)
           openDrawer('project-task')
         }}
-        projectTasks={<ProjectTaskList tasks={overviewTasks} slots={desk.slots} slotTitle={slotTitle}
+        projectTasks={<ProjectTaskList tasks={overviewTasks} slots={desk.slots} slotTitle={(item) => slotTitle(item, language)}
           activeId={projectTaskOpen ? projectRunId : undefined}
           onFocusSeat={focusSeatCard}
           open={id => {
@@ -3468,7 +3481,7 @@ function App() {
         onStop={(slot) => { setError(''); setStopId(slot.slot_id) }} />
       </div>
       {splitMode && <>
-        <div className="workspace-splitter" role="separator" aria-orientation="vertical" aria-label="调整侧边栏宽度"
+        <div className="workspace-splitter" role="separator" aria-orientation="vertical" aria-label={t.splitterAria}
           onPointerDown={(event) => {
             event.preventDefault()
             const startX = event.clientX
@@ -3484,7 +3497,7 @@ function App() {
             window.addEventListener('pointermove', onMove)
             window.addEventListener('pointerup', onUp)
           }} />
-        <section className="workspace-stage" aria-label="席位工作区">
+        <section className="workspace-stage" aria-label={t.stageAria}>
           <div ref={surface} className={splitActive ? 'browser-body page-surface visible' : 'browser-body page-surface'} />
           {splitSlot && splitPage ? <>
             <ControlLighting key={splitSlot.slot_id} busy={Boolean(splitSlot.automation_active)} />
@@ -3532,8 +3545,8 @@ function App() {
             <div className="workspace-stage-glass">
               <BrandMark size={18} />
               <div className="workspace-stage-copy">
-                <strong>静航工作区</strong>
-                <span>从左侧选择席位点击「查看」或「接管」</span>
+                <strong>{t.stageTitle}</strong>
+                <span>{t.stageHint}</span>
               </div>
             </div>
           </div>}
@@ -3542,7 +3555,7 @@ function App() {
     </div>}
     {pending && (!active || splitMode) && <TakeoverConfirm
       anchor={pending.anchor}
-      title={pendingSlot ? slotTitle(pendingSlot) : undefined}
+      title={pendingSlot ? slotTitle(pendingSlot, language) : undefined}
       error={error}
       confirming={confirming}
       canConfirm={canConfirm}
@@ -3550,10 +3563,23 @@ function App() {
       onConfirm={confirm} />}
     {dialog === 'create' && <CreateSlot
       profiles={desk.profiles.filter((item) => !desk.slots.some((slot) => slot.profile_id === item.profile_id))}
-      close={() => setDialog(null)} />}
+      close={() => setDialog(null)}
+      onOpenStarted={async (slotId, pageId) => {
+        if (splitMode) {
+          if (active) await window.nagi.release()
+          setSplitSlotId(slotId)
+          setViewPageId(pageId)
+          setDialog(null)
+          requestAnimationFrame(() => {
+            void window.nagi.takeover(slotId, pageId, area()).catch(fail)
+          })
+          return
+        }
+        await window.nagi.openSeat(slotId, pageId, true)
+      }} />}
     {updatesOpen && update?.phase === 'available' && <SoftwareUpdate state={update} close={() => setUpdatesOpen(false)} />}
     {projectTaskOpen && settingsReady && settingsOverviewWidth !== undefined && <ProjectTaskDrawer
-      task={projectTasks.find(task => task.id === projectRunId)} slots={desk.slots} slotTitle={slotTitle}
+      task={projectTasks.find(task => task.id === projectRunId)} slots={desk.slots} slotTitle={(item) => slotTitle(item, language)}
       onFocusSeat={focusSeatCard}
       beside={settingsBeside} width={drawerWidth} close={() => setDialog(null)} />}
     {settingsOpen && settingsReady && settingsOverviewWidth !== undefined && <SettingsDrawer slots={desk.slots} profiles={desk.profiles} beside={settingsBeside} drawerWidth={drawerWidth}
@@ -3565,7 +3591,7 @@ function App() {
         setPreferences(saved)
       }}
       close={() => setDialog(null)} />}
-    {pendingRecord && <Modal title={`${t.recordConfirmTitle} · ${slotTitle(pendingRecord.slot)}`} close={() => setPendingRecord(null)}>
+    {pendingRecord && <Modal title={`${t.recordConfirmTitle} · ${slotTitle(pendingRecord.slot, language)}`} close={() => setPendingRecord(null)}>
       <p className="record-confirm-sub">{t.recordConfirmSubtitle}</p>
       <div className="record-mode-grid" role="radiogroup" aria-label={t.recordConfirmTitle}>
         <button type="button" role="radio" aria-checked={pendingRecord.mode === 'seat_window'}
@@ -3573,8 +3599,8 @@ function App() {
           onClick={() => setPendingRecord(prev => prev ? { ...prev, mode: 'seat_window' } : null)}>
           <span className="record-mode-icon"><Icon name="windows" /></span>
           <span className="record-mode-copy">
-            <strong>{splitMode ? '录制整个 Nagi 窗口' : t.recordSeatWindow}</strong>
-            <span>{splitMode ? '同时录制左侧总览、标签栏与右侧网页' : t.recordSeatHint}</span>
+            <strong>{splitMode ? t.recordWholeNagi : t.recordSeatWindow}</strong>
+            <span>{splitMode ? t.recordWholeNagiModalDesc : t.recordSeatHint}</span>
           </span>
         </button>
         <button type="button" role="radio" aria-checked={pendingRecord.mode === 'page'}
@@ -3614,11 +3640,11 @@ function App() {
         </div>
       </div>
     </Modal>}
-    {stopId && <Modal title="停止席位" close={() => { if (!stopping) setStopId(undefined) }}>
-      <p>{stopSlot ? `停止「${slotTitle(stopSlot)}」会关闭它的所有网页。网页中未保存的内容可能丢失。` : '席位已结束。'}</p>
+    {stopId && <Modal title={t.stopSlotTitle} close={() => { if (!stopping) setStopId(undefined) }}>
+      <p>{stopSlot ? t.stopSlotDetail(slotTitle(stopSlot, language)) : t.seatEnded}</p>
       {error && <p className="drawer-issue" role="alert">{error}</p>}
       <div className="actions">
-        <button className="btn-ghost" autoFocus disabled={stopping} onClick={() => setStopId(undefined)}>取消</button>
+        <button className="btn-ghost" autoFocus disabled={stopping} onClick={() => setStopId(undefined)}>{t.cancel}</button>
         <button className="danger-button" disabled={stopping || stopSlot?.controller !== 'codex' || stopSlot.automation_active}
           onClick={() => {
             setStopping(true)
@@ -3626,22 +3652,22 @@ function App() {
               try { await window.nagi.stop(stopId); setStopId(undefined) }
               finally { setStopping(false) }
             })
-          }}>{stopping ? '正在停止' : '停止席位'}</button>
+          }}>{stopping ? t.stoppingSlot : t.stopSlotConfirm}</button>
       </div>
     </Modal>}
     {recorder.saved && !recorder.recording && !pending && !stopId && <div role="status"
       className={splitMode ? 'recording-toast split-recording-toast' : active ? 'recording-toast browser-recording-toast' : 'recording-toast'}
       style={splitMode ? { width: Math.max(240, sidebarWidth - 24) } : undefined}>
       <div className="recording-toast-info">
-        <strong>录制已保存</strong>
+        <strong>{t.recordingSavedTitle}</strong>
         <span title={recorder.saved.path}>{recorder.saved.filename} · {formatBytes(recorder.saved.bytes)}</span>
       </div>
       <div className="recording-toast-actions">
-        <button type="button" className="text-btn" onClick={() => run(() => window.nagi.recordingAction('open', recorder.saved!.path))}>播放</button>
+        <button type="button" className="text-btn" onClick={() => run(() => window.nagi.recordingAction('open', recorder.saved!.path))}>{t.playVideo}</button>
         <button type="button" className="text-btn" onClick={() => run(() => window.nagi.recordingAction('reveal', recorder.saved!.path))}>
           {windowsDesktop ? t.fileManagerWin : t.fileManagerMac}
         </button>
-        <button type="button" className="icon-button" aria-label="关闭录制提示" onClick={recorder.dismissSaved}><Icon name="close" /></button>
+        <button type="button" className="icon-button" aria-label={t.closeRecToast} onClick={recorder.dismissSaved}><Icon name="close" /></button>
       </div>
     </div>}
     {savedShot && !recorder.saved && !pending && !stopId && <div role="status"
@@ -3663,7 +3689,7 @@ function App() {
     {error && !pending && !stopId && <div role="alert"
       className={splitMode ? 'error split-error' : active ? 'error browser-error' : 'error'}
       style={splitMode ? { width: Math.max(240, sidebarWidth - 24) } : undefined}><span>{error}</span>
-      <button className="icon-button" aria-label="关闭错误提示" onClick={() => setError('')}><Icon name="close" /></button></div>}
+      <button className="icon-button" aria-label={t.closeErrToast} onClick={() => setError('')}><Icon name="close" /></button></div>}
   </LanguageContext.Provider>
 }
 

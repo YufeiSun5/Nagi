@@ -256,7 +256,7 @@ export class Page {
     this.contents.on('did-navigate', this.update)
     this.contents.on('did-finish-load', () => {
       if (this.closing || this.contents.isDestroyed()) return
-      this.ready = this.contents.getURL() !== 'about:blank' && this.contents.debugger.isAttached()
+      this.ready = (this.personal || this.contents.getURL() !== 'about:blank') && this.contents.debugger.isAttached()
       this.update()
     })
     this.contents.on('did-fail-load', (_event, code, _description, url, mainFrame) => {

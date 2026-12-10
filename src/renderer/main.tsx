@@ -3108,6 +3108,7 @@ function App() {
     }
     let unsubscribeDesk = () => {}
     let unsubscribeSettings = () => {}
+    let unsubscribeWindowLayout = () => {}
     const unsubscribePreferences = window.nagi.subscribePreferences(setPreferences)
     void window.nagi.preferences().then(setPreferences).catch(() => undefined)
     void window.nagi.context().then((value) => {
@@ -3121,11 +3122,24 @@ function App() {
           setSettingsSection(nextSection)
           setDialog('settings')
         })
+        unsubscribeWindowLayout = window.nagi.subscribeWindowLayout(({ mode, sidebarWidth: nextSidebar }) => {
+          if (mode === 'split') {
+            if (typeof nextSidebar === 'number' && Number.isFinite(nextSidebar)) {
+              setSidebarWidth(Math.max(290, Math.min(540, Math.round(nextSidebar))))
+            }
+            setTempLayoutMode('split')
+          } else {
+            setSplitSlotId('')
+            setViewPageId('')
+            setTempLayoutMode('multi')
+          }
+        })
       }
     }).catch(fail)
     return () => {
       unsubscribeDesk()
       unsubscribeSettings()
+      unsubscribeWindowLayout()
       unsubscribePreferences()
     }
   }, [])

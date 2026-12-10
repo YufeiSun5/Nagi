@@ -176,6 +176,9 @@ async function run() {
   }
   let lastSplitWidth: number | undefined
   let lastMultiWidth: number | undefined
+  let lastNormalBounds: Electron.Rectangle | undefined
+  let autoSplitFromMaximize = false
+  let animatingLayout = false
   let activeWindowLayout: 'multi' | 'split' = preferences.layout_mode ?? 'split'
   let layoutAnimGeneration = 0
 
@@ -184,11 +187,13 @@ async function run() {
     if (from.x === to.x && from.y === to.y && from.width === to.width && from.height === to.height) {
       return Promise.resolve()
     }
+    animatingLayout = true
     return new Promise((resolve) => {
       const start = Date.now()
       const timer = setInterval(() => {
         if (gen !== layoutAnimGeneration || host.isDestroyed()) {
           clearInterval(timer)
+          if (gen === layoutAnimGeneration) animatingLayout = false
           resolve()
           return
         }
@@ -204,6 +209,7 @@ async function run() {
         host.setBounds(next)
         if (t >= 1) {
           clearInterval(timer)
+          animatingLayout = false
           resolve()
         }
       }, 12)
@@ -215,6 +221,7 @@ async function run() {
     options: { sidebarWidth?: number; animate?: boolean; maximize?: boolean } = {}
   ) {
     if (window.isDestroyed()) return
+    autoSplitFromMaximize = false
     if (activeWindowLayout === nextLayout) {
       if (options.maximize && !window.isMaximized()) window.maximize()
       return
@@ -252,6 +259,14 @@ async function run() {
     } else {
       if (service.snapshot(true, window).takeover) {
         await service.release(window).catch(() => undefined)
+      }
+      if (window.isFullScreen()) {
+        await new Promise<void>((resolveLeave) => {
+          const done = () => { clearTimeout(timer); resolveLeave() }
+          const timer = setTimeout(done, 1200)
+          window.once('leave-full-screen', done)
+          window.setFullScreen(false)
+        })
       }
       if (window.isMaximized()) window.unmaximize()
       const current = window.getBounds()
@@ -1092,6 +1107,66 @@ async function run() {
     }).optional().parse(rawOptions)
     return applyWindowLayout(mode, options)
   })
+  const rememberNormalBounds = () => {
+    if (window.isDestroyed() || window.isMaximized() || window.isFullScreen() || animatingLayout) return
+    const bounds = window.getBounds()
+    if (activeWindowLayout === 'multi') {
+      if (bounds.width <= 560) {
+        lastNormalBounds = bounds
+        lastMultiWidth = Math.max(290, Math.min(540, Math.round(bounds.width)))
+      }
+    } else if (bounds.width >= 820) {
+      lastNormalBounds = bounds
+      lastSplitWidth = bounds.width
+    }
+  }
+  rememberNormalBounds()
+  window.on('resize', rememberNormalBounds)
+  window.on('move', rememberNormalBounds)
+  if (process.platform === 'darwin') {
+    const enterNativeMaximizeToSplit = async () => {
+      if (window.isDestroyed() || activeWindowLayout !== 'multi') return
+      autoSplitFromMaximize = true
+      activeWindowLayout = 'split'
+      layoutAnimGeneration++
+      const lockedWidth = Math.max(290, Math.min(540, Math.round(lastNormalBounds?.width ?? lastMultiWidth ?? 380)))
+      lastMultiWidth = lockedWidth
+      for (const seat of [...seatWindows.values()]) {
+        if (!seat.host.isDestroyed()) {
+          await service.release(seat.host).catch(() => undefined)
+          seat.host.destroy()
+        }
+      }
+      if (!window.isDestroyed() && activeWindowLayout === 'split') {
+        window.webContents.send('desk:window-layout-changed', { mode: 'split', sidebarWidth: lockedWidth })
+      }
+    }
+    const exitNativeMaximizeToMulti = async () => {
+      if (window.isDestroyed() || !autoSplitFromMaximize || window.isMaximized() || window.isFullScreen()) return
+      autoSplitFromMaximize = false
+      if (activeWindowLayout !== 'split') return
+      activeWindowLayout = 'multi'
+      layoutAnimGeneration++
+      if (service.snapshot(true, window).takeover) {
+        await service.release(window).catch(() => undefined)
+      }
+      if (window.isDestroyed()) return
+      const base = overviewWindowOptions()
+      window.setMinimumSize(base.minWidth ?? 320, base.minHeight ?? 520)
+      if (lastNormalBounds && lastNormalBounds.width <= 560) {
+        window.setBounds(lastNormalBounds)
+      } else {
+        const cur = window.getBounds()
+        const targetWidth = Math.max(base.minWidth ?? 320, Math.min(540, Math.round(lastMultiWidth ?? base.width ?? 440)))
+        window.setBounds({ ...cur, width: targetWidth })
+      }
+      window.webContents.send('desk:window-layout-changed', { mode: 'multi' })
+    }
+    window.on('enter-full-screen', () => { void enterNativeMaximizeToSplit().catch(logError) })
+    window.on('maximize', () => { void enterNativeMaximizeToSplit().catch(logError) })
+    window.on('leave-full-screen', () => { void exitNativeMaximizeToMulti().catch(logError) })
+    window.on('unmaximize', () => { void exitNativeMaximizeToMulti().catch(logError) })
+  }
   handle('save-preferences', (host, raw) => {
     if (host !== window) throw new Error('Open settings in the seat overview.')
     return savePreferences(preferencesPatchSchema.parse(raw))

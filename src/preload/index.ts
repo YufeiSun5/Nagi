@@ -21,6 +21,11 @@ const desktop: Desktop = {
   preferences: () => ipcRenderer.invoke('desk:preferences'),
   settingsLayout: (open) => ipcRenderer.invoke('desk:settings-layout', open),
   setWindowLayout: (mode, options) => ipcRenderer.invoke('desk:window-layout', mode, options),
+  subscribeWindowLayout: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]) => listener(value)
+    ipcRenderer.on('desk:window-layout-changed', handler)
+    return () => ipcRenderer.off('desk:window-layout-changed', handler)
+  },
   savePreferences: (preferences) => ipcRenderer.invoke('desk:save-preferences', preferences),
   subscribePreferences: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, value: Awaited<ReturnType<Desktop['preferences']>>) => listener(value)

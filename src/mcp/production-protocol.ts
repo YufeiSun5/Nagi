@@ -21,6 +21,7 @@ export function productionMode(name:string) {
 }
 export function writeResource(name:string,args:Record<string,unknown>) {
   if (name==='run_connector_operation') return 'connection:'+args.connection_id
+  if (name==='install_connector_plugin' || name==='configure_connector_connection') return 'connector_setup'
   return name === 'set_capability_tool_note' ? 'note:'+args.tool_name : 'browser'
 }
 const resource = z.union([z.literal('browser'),z.string().regex(/^note:[a-zA-Z0-9_.-]{1,128}$/),z.string().regex(/^connection:[a-f0-9-]{36}$/)])

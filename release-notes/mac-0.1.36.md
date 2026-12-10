@@ -1,0 +1,4 @@
+- 静航九个设置分组现可通过本机 MCP 管理，包括主题、语言、默认窗口布局、媒体文件、Toolset、连接器和应用更新。选择本机文件时会打开系统对话框。
+- 可通过 MCP 安装官方签名的数据库连接器，试连成功后加密保存并返回连接 ID。通过该入口新建的连接默认仅供本机使用。
+- 修复实验计时插件的输入结构。如果已安装的计时插件导致 Codex 无法读取工具列表，可在本标签源码目录运行 `npm ci` 和 `npm run build:codex-plugin -- --workflows-only --module=experiment_timer`。
+- 本发行包适用于 Apple Silicon，使用 ad-hoc 签名，尚未通过 Apple 公证。

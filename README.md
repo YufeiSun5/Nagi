@@ -155,6 +155,24 @@ curl -X POST "http://$NAGI_LAN_IP:8765/v1/connections/$CONNECTION_ID/run" \
 
 连接器是 Nagi 内置 MCP 的一部分。本机和云端 MCP 使用相同的 `list_connector_connections` 和 `run_connector_operation` 工具与参数。云端客户使用已配对实例的 MCP 地址登录；认证后的请求直接转发给 Nagi，即使局域网 HTTP 关闭、连接没有身份码也可使用。局域网软件则从连接详情复制包含真实网卡 IP 的 HTTP 地址，随请求携带该连接的身份码。
 
+本机 MCP 可以通过 `list_connector_plugins` 查询已安装版本，设置 `include_catalog: true` 同时获取官方目录。调用 `install_connector_plugin` 安装签名版本，再用 `configure_connector_connection` 提交 `name`、`plugin`、`version` 和 `dsn`。静航在连接测试成功后加密保存，并返回连接 ID。原参数重试会返回同一 ID。由此工具创建的连接只在本机 MCP 的列表和操作中可见，桌面也可以管理该连接。
+
+### 用本机 MCP 配置静航
+
+| 设置页 | MCP 入口 |
+| --- | --- |
+| 浏览器扩展、个人浏览和工作区 | `get_nagi_settings`、`set_nagi_preferences`、`list_slots`、`list_chrome_extensions`、`install_browser_extension`、`update_browser_extension`、`remove_browser_extension`、`list_seat_browser_extensions` |
+| 界面 | `get_nagi_settings`、`set_nagi_preferences`，支持主题、语言和默认窗口布局 |
+| 截图与录制 | `list_nagi_media_files`、`manage_nagi_media_file` |
+| MCP Tools | `list_capability_packs`、`reload_capability_packs`、`manage_nagi_toolsets`、`read_capability_tool_notes`、`set_capability_tool_note`、`list_workflow_tools`、`open_nagi_settings_directory` |
+| Toolset 分享 | `get_nagi_lan_share`、`manage_nagi_lan_share`、`manage_nagi_direct_share` |
+| MCP 本机接入 | `get_nagi_settings`、`copy_nagi_mcp_configuration` |
+| MCP 用户与云端中转 | `get_production_relay`、`pair_production_relay`、`manage_mcp_users`、`list_production_tasks`、`release_production_task` |
+| 数据连接 | `get_connector_settings`、`manage_connector_settings`、`list_connector_plugins`、`install_connector_plugin`、`configure_connector_connection`、`list_connector_connections`、`run_connector_operation` |
+| 关于与软件更新 | `get_nagi_update_status`、`manage_nagi_update` |
+
+导入和导出本机文件时，MCP 会打开系统文件对话框。连接身份码和含令牌的本机 MCP 配置可写入桌面剪贴板。设置管理入口使用本机主令牌。
+
 ## 🗺️ 系统架构与同页交接
 
 Nagi 用清晰的进程边界把通用 Chromium 驱动、席位写锁、MCP 治理与站点适配彻底解耦：

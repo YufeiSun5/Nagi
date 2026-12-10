@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -45,6 +45,7 @@ test('connector identities persist sealed tokens for reveal and migrate legacy s
     }
     const connectors = new Connectors(dir, vault)
     try {
+      assert.deepEqual(connectors.listConnections(true).map(connection => connection.id), [connId])
       // Legacy row reports clean unavailable error
       await assert.rejects(
         () => connectors.admin({ op: 'reveal', id: connId, identity: legacyId }),
@@ -66,3 +67,31 @@ test('connector identities persist sealed tokens for reveal and migrate legacy s
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('MCP setup probes before saving, reuses the same connection, and excludes it from cloud access',
+  { skip: process.platform === 'win32' }, async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nagi-connector-setup-'))
+    const vault = { seal: (value: string) => Buffer.from('wrapped:' + value), open: (value: Buffer) => value.toString().slice(8) }
+    const connectors = new Connectors(dir, vault)
+    try {
+      const worker = '#!/bin/sh\nread request\ncase "$request" in\n  *good-fixture*) printf \'{"result":{"connected":true}}\';;\n  *) printf \'{"error":"bad-fixture"}\';;\nesac\n'
+      writeFileSync(join(dir, 'fixture'), worker, { mode: 0o700 })
+      const db = new DatabaseSync(join(dir, 'connectors.sqlite'))
+      try { db.prepare('INSERT INTO plugins VALUES(?,?,?,?,?)').run('postgresql', '1.1.0', 'PostgreSQL', '', 'fixture') }
+      finally { db.close() }
+      const details = { name: 'Fixture', plugin: 'postgresql', version: '1.1.0' }
+      await assert.rejects(() => connectors.configure(details, 'bad-fixture'), (error: unknown) =>
+        error instanceof Error && /Connection test failed/.test(error.message) && !error.message.includes('bad-fixture'))
+      assert.equal(connectors.listConnections().length, 0)
+      const saved = await connectors.configure(details, 'good-fixture')
+      assert.equal((await connectors.configure(details, 'good-fixture')).id, saved.id)
+      assert.equal((await connectors.configure({ ...details, id: saved.id, name: 'Renamed fixture' })).id, saved.id)
+      assert.equal(connectors.listConnections().length, 1)
+      assert.deepEqual(connectors.listConnections(true), [])
+      await assert.rejects(() => connectors.run(saved.id, { operation: 'ping' }, true), /Connection not found/)
+      assert.deepEqual(await connectors.run(saved.id, { operation: 'ping' }), { connected: true })
+    } finally {
+      connectors.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })

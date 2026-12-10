@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
-import { operationHandler as makeTimer } from '../../scripts/workflow-plugins/experiment_timer.mjs'
+import { ListToolsResultSchema } from '@modelcontextprotocol/sdk/types.js'
+import { operationHandler as makeTimer, operationTools } from '../../scripts/workflow-plugins/experiment_timer.mjs'
 import { operationHandler as makeEditor } from '../../scripts/workflow-plugins/wos_frontend_editor.mjs'
 
 const timerName = 'nagi_workflow_experiment_timer_run'
@@ -13,6 +14,7 @@ const decode = response => JSON.parse(response.content[0].text)
 const envelope = data => ({ content: [{ type: 'text', text: JSON.stringify(data) }] })
 
 test('计时随本地工作流重载保留，停止后读数固定', async () => {
+  ListToolsResultSchema.parse({ tools: operationTools })
   const directory = await mkdtemp(join(tmpdir(), 'nagi-experiment-timer-'))
   try {
     const from = makeTimer(directory)

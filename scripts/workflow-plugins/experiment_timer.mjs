@@ -30,7 +30,7 @@ const elapsed = (start, end) => Math.max(0, end - start)
 export const operationTools = [{
   name: tool,
   description: '静航实验计时。start 创建持续计时并返回 timer_id，mark 标记一轮或一段，status 汇总，stop 冻结最终读数。compare 只读汇总一个已停止父计时内 2 至 8 个已停止分支的实际重叠时间，不推算串行基线。',
-  inputSchema: z.toJSONSchema(input)
+  inputSchema: { type: 'object', ...z.toJSONSchema(input) }
 }]
 
 async function checkDirectory(path, create) {

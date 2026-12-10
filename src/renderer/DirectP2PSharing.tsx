@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   CHINA_STUN_SERVERS,
   INLINE_SHARE_MAX_BYTES,
@@ -13,6 +13,8 @@ import {
 } from '../packs/p2p-codec'
 import { useI18n } from './i18n'
 import type { PendingPackImport } from './PackProductTransfer'
+import type { PackSummary } from '../packs/types'
+import type { DirectShareAction } from '../shared/direct-share-settings'
 
 export type DirectP2PController = ReturnType<typeof useDirectP2P>
 
@@ -171,9 +173,12 @@ export function useDirectP2P() {
       })
       setOfferToken(token)
       setStatus(t.p2pStatusWaitingAnswer)
+      return { kind: 'offer', token }
     } catch (err) {
-      setError((err as Error).message.replace(/^.*?Error: /, ''))
+      const message = (err as Error).message.replace(/^.*?Error: /, '')
+      setError(message)
       teardownPeer()
+      return { error: message }
     } finally {
       setBusy(false)
     }
@@ -204,33 +209,39 @@ export function useDirectP2P() {
         const token = await encodeInlineShare(nextBundle)
         setInlineToken(token)
         setMode('sending-inline')
-      } else {
-        await openWebRtcSender(nextBundle)
+        return { kind: 'inline', token }
       }
+      return await openWebRtcSender(nextBundle)
     } catch (err) {
-      setError((err as Error).message.replace(/^.*?Error: /, ''))
+      const message = (err as Error).message.replace(/^.*?Error: /, '')
+      setError(message)
       setMode('off')
+      return { error: message }
     } finally {
       setBusy(false)
     }
   }
 
   async function switchToWebRtc() {
-    if (!bundle) return
-    await openWebRtcSender(bundle)
+    if (!bundle) return { error: t.p2pErrNoSession }
+    return openWebRtcSender(bundle)
   }
 
   async function switchToInline() {
-    if (!bundle || bundle.data.byteLength > INLINE_SHARE_MAX_BYTES) return
+    if (!bundle || bundle.data.byteLength > INLINE_SHARE_MAX_BYTES) return { error: t.p2pErrNoSession }
     teardownPeer()
     setBusy(true)
     setError('')
     try {
-      setInlineToken(await encodeInlineShare(bundle))
+      const token = await encodeInlineShare(bundle)
+      setInlineToken(token)
       setMode('sending-inline')
       setStatus('')
+      return { kind: 'inline', token }
     } catch (err) {
-      setError((err as Error).message.replace(/^.*?Error: /, ''))
+      const message = (err as Error).message.replace(/^.*?Error: /, '')
+      setError(message)
+      return { error: message }
     } finally {
       setBusy(false)
     }
@@ -240,7 +251,7 @@ export function useDirectP2P() {
     const pc = pcRef.current
     if (!pc) {
       setError(t.p2pErrNoSession)
-      return
+      return { error: t.p2pErrNoSession }
     }
     setBusy(true)
     setError('')
@@ -248,8 +259,11 @@ export function useDirectP2P() {
     try {
       const { sdp } = await decodeSignalToken('answer', rawAnswer)
       await pc.setRemoteDescription({ type: 'answer', sdp })
+      return { accepted: true }
     } catch (err) {
-      setError((err as Error).message.replace(/^.*?Error: /, ''))
+      const message = (err as Error).message.replace(/^.*?Error: /, '')
+      setError(message)
+      return { error: message }
     } finally {
       setBusy(false)
     }
@@ -270,13 +284,13 @@ export function useDirectP2P() {
 
   async function handleReceiveInput(
     rawToken: string,
-    onInstalled: () => void,
+    onInstalled: (pack: PackSummary) => void,
     onReview: (review: PendingPackImport) => void
   ) {
     const tokenKind = detectP2PTokenKind(rawToken)
     if (!tokenKind || tokenKind === 'answer') {
       setError(t.p2pErrInvalidToken)
-      return
+      return { error: t.p2pErrInvalidToken }
     }
     setBusy(true)
     setError('')
@@ -298,14 +312,16 @@ export function useDirectP2P() {
         } else {
           setStatus(t.p2pStatusReceived(result.pack.name, result.pack.version))
           closeAll(true)
-          onInstalled()
+          onInstalled(result.pack)
         }
+        return result
       } catch (err) {
-        setError((err as Error).message.replace(/^.*?Error: /, ''))
+        const message = (err as Error).message.replace(/^.*?Error: /, '')
+        setError(message)
+        return { error: message }
       } finally {
         setBusy(false)
       }
-      return
     }
 
     // WebRTC Offer path
@@ -364,7 +380,7 @@ export function useDirectP2P() {
                     } else {
                       setStatus(t.p2pStatusReceived(result.pack.name, result.pack.version))
                       closeAll(true)
-                      onInstalled()
+                      onInstalled(result.pack)
                     }
                   } catch (err) {
                     setError((err as Error).message.replace(/^.*?Error: /, ''))
@@ -403,9 +419,12 @@ export function useDirectP2P() {
       const token = await encodeSignalToken('answer', { sdp: localSdp })
       setAnswerToken(token)
       setStatus(t.p2pStatusConnecting)
+      return { kind: 'answer', token }
     } catch (err) {
-      setError((err as Error).message.replace(/^.*?Error: /, ''))
+      const message = (err as Error).message.replace(/^.*?Error: /, '')
+      setError(message)
       teardownPeer()
+      return { error: message }
     } finally {
       setBusy(false)
     }
@@ -431,6 +450,50 @@ export function useDirectP2P() {
     handleReceiveInput,
     closeAll
   }
+}
+
+const DirectShareContext = createContext<DirectP2PController | null>(null)
+
+export function DirectShareProvider({ overview, children }: { overview: boolean; children: ReactNode }) {
+  const controller = useDirectP2P()
+  const current = useRef(controller)
+  const received = useRef<{ pack: PackSummary } | { review: PendingPackImport } | null>(null)
+  current.current = controller
+  useEffect(() => {
+    if (!overview || !window.nagi?.subscribeDirectShareCommand) return
+    const run = async (action: DirectShareAction) => {
+      const share = current.current
+      switch (action.op) {
+        case 'status': return { mode: share.mode, busy: share.busy, progress: share.progress, status: share.status, error: share.error, received: received.current }
+        case 'start':
+          received.current = null
+          return share.startShare(action.product_id, action.pack_ids)
+        case 'receive':
+          received.current = null
+          if (!share.isReceiving) share.toggleReceive()
+          return share.handleReceiveInput(action.token, pack => { received.current = { pack } }, review => { received.current = { review } })
+        case 'apply_answer': return share.applyAnswer(action.token)
+        case 'use_webrtc': return share.switchToWebRtc()
+        case 'use_inline': return share.switchToInline()
+        case 'stop':
+          share.closeAll()
+          return { stopped: true }
+      }
+    }
+    return window.nagi.subscribeDirectShareCommand(command => {
+      void run(command.action).then(value => {
+        if (value && 'error' in value && value.error) return window.nagi.reportDirectShareResult(command.id, { error: value.error })
+        return window.nagi.reportDirectShareResult(command.id, { value })
+      }, error => window.nagi.reportDirectShareResult(command.id, { error: String(error).slice(0, 1024) })).catch(() => undefined)
+    })
+  }, [overview])
+  return <DirectShareContext.Provider value={controller}>{children}</DirectShareContext.Provider>
+}
+
+export function useDirectShareSettings() {
+  const controller = useContext(DirectShareContext)
+  if (!controller) throw Error('Direct sharing is unavailable')
+  return controller
 }
 
 async function pasteText(): Promise<string> {

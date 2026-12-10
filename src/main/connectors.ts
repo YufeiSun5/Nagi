@@ -23,7 +23,8 @@ const actions = z.discriminatedUnion('op',[
 ])
 type Vault = {seal(s:string):Buffer; open(b:Buffer):string}
 type Listen = {enabled:boolean;host:string;port:number}
-type Saved = {id:string;name:string;plugin:string;version:string;dsn:Uint8Array;binary:string}
+type ConnectionDetails = {id:string;name:string;plugin:string;version:string}
+type Saved = ConnectionDetails & {dsn:Uint8Array;binary:string;cloud_access:number}
 class RequestError extends Error {
   readonly status: number
   constructor(status:number,message:string){super(message);this.status=status}
@@ -57,16 +58,24 @@ export class Connectors {
     if (!idCols.some(c => c.name === 'secret')) {
       this.db.exec('ALTER TABLE identities ADD COLUMN secret BLOB')
     }
+    const connectionCols = this.db.prepare('PRAGMA table_info(connections)').all()
+    if (!connectionCols.some(column => column.name === 'cloud_access')) {
+      this.db.exec('ALTER TABLE connections ADD COLUMN cloud_access INTEGER NOT NULL DEFAULT 1')
+    }
   }
   private config():Listen {
     const row=this.db.prepare("SELECT value FROM settings WHERE key='gateway'").get()
     return row ? JSON.parse(String(row.value)) : {enabled:false,host:'0.0.0.0',port:8765}
   }
   state():ConnectorState {
-    const rows=this.db.prepare('SELECT id,name,plugin,version FROM connections ORDER BY name').all() as Omit<ConnectorState['connections'][number],'identities'>[]
+    const rows=this.listConnections()
     return {platform:process.platform,arch:process.arch,plugins:this.db.prepare('SELECT id,version,name,example FROM plugins ORDER BY name,version').all() as ConnectorPlugin[],
       connections:rows.map(row=>({...row,identities:this.db.prepare('SELECT id,name FROM identities WHERE connection=? ORDER BY name').all(row.id) as {id:string;name:string}[]})),
       gateway:{...this.config(),addresses:lanAddresses(),online:Boolean(this.server?.listening),error:this.error}}
+  }
+  listConnections(cloud = false) {
+    return this.db.prepare('SELECT id,name,plugin,version FROM connections WHERE (? = 0 OR cloud_access = 1) ORDER BY name')
+      .all(Number(cloud)) as ConnectionDetails[]
   }
   private connection(id:string) {
     const result=this.db.prepare('SELECT c.*,p.binary FROM connections c JOIN plugins p ON c.plugin=p.id AND c.version=p.version WHERE c.id=?').get(id) as Saved|undefined
@@ -118,8 +127,7 @@ export class Connectors {
         const old=a.id?this.connection(a.id):undefined
         if(!a.dsn && !old)throw Error('Connection string required')
         const key=old?.id??randomUUID()
-        this.db.prepare('INSERT INTO connections VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,plugin=excluded.plugin,version=excluded.version,dsn=excluded.dsn')
-          .run(key,a.name,a.plugin,a.version,a.dsn?this.vault.seal(a.dsn):old!.dsn)
+        this.saveConnection({ ...a, id: key }, a.dsn ? this.vault.seal(a.dsn) : old!.dsn, old?.cloud_access ?? 1)
         return {id:key}
       }
       case 'remove':this.db.prepare('DELETE FROM connections WHERE id=?').run(a.id);break
@@ -144,11 +152,54 @@ export class Connectors {
       }
     }
   }
-  async run(connectionId:string,raw:unknown):Promise<unknown> {
-    const input=operation.parse(raw), conn=this.connection(connectionId)
+  private saveConnection(details: ConnectionDetails, sealedDsn: Uint8Array, cloudAccess: number) {
+    this.db.prepare(`INSERT INTO connections (id,name,plugin,version,dsn,cloud_access) VALUES (?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET name=excluded.name,plugin=excluded.plugin,version=excluded.version,
+        dsn=excluded.dsn,cloud_access=excluded.cloud_access`)
+      .run(details.id, details.name, details.plugin, details.version, sealedDsn, cloudAccess)
+  }
+  async configure({ id: existingId, ...details }: Omit<ConnectionDetails, 'id'> & { id?: string }, dsn?: string) {
+    const previous = existingId ? this.connection(existingId) : undefined
+    const connectionString = dsn ?? (previous && this.vault.open(Buffer.from(previous.dsn)))
+    if (!connectionString) throw Error('Connection string required')
+    const plugin = this.db.prepare('SELECT binary FROM plugins WHERE id=? AND version=?').get(details.plugin, details.version)
+    if (!plugin) throw Error('Install this connector version first')
+    const binary = String(plugin.binary)
+    try {
+      const result = await this.runDriver(binary, { operation: 'ping' }, connectionString)
+      if (!z.object({ connected: z.literal(true) }).safeParse(result).success) throw Error('Connection unavailable')
+    } catch {
+      throw Error('Connection test failed. Check host, credentials, database and TLS settings.')
+    }
+    if (previous) {
+      const current = this.connection(previous.id)
+      if (current.name !== previous.name || current.plugin !== previous.plugin || current.version !== previous.version ||
+          current.cloud_access !== previous.cloud_access || !Buffer.from(current.dsn).equals(previous.dsn)) {
+        throw Error('Connection changed during its test. Read it again before editing.')
+      }
+    }
+    const matches = this.db.prepare('SELECT id FROM connections WHERE name=? AND id<>?').all(details.name, existingId ?? '')
+    if (matches.length) {
+      const saved = this.connection(String(matches[0].id))
+      if (!previous && matches.length === 1 && saved.cloud_access === 0 && saved.plugin === details.plugin &&
+          saved.version === details.version && this.vault.open(Buffer.from(saved.dsn)) === connectionString) {
+        return { ...details, id: saved.id, connected: true, cloud_access: false }
+      }
+      throw Error('Connection name is already in use. Choose a new name.')
+    }
+    const id = previous?.id ?? randomUUID()
+    const cloudAccess = previous?.cloud_access ?? 0
+    this.saveConnection({ ...details, id }, dsn === undefined && previous ? previous.dsn : this.vault.seal(connectionString), cloudAccess)
+    return { ...details, id, connected: true, cloud_access: Boolean(cloudAccess) }
+  }
+  async run(connectionId:string,raw:unknown,cloud = false):Promise<unknown> {
+    const conn = this.connection(connectionId)
+    if (cloud && !conn.cloud_access) throw new RequestError(404,'Connection not found')
+    return this.runDriver(conn.binary, operation.parse(raw), this.vault.open(Buffer.from(conn.dsn)))
+  }
+  private async runDriver(binary: string, input: z.infer<typeof operation>, dsn: string): Promise<unknown> {
     if(this.jobs.size>=12)throw new RequestError(429,'Connector busy')
-    const request=JSON.stringify({...input,dsn:this.vault.open(Buffer.from(conn.dsn))})
-    const binary=conn.binary
+    const request=JSON.stringify({...input,dsn})
     this.active.set(binary,(this.active.get(binary)??0)+1)
     try {
       return await new Promise((resolve,reject)=>{

@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { appendFile, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
+import { appendFile, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
 import { userInfo } from 'node:os'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, screen, shell, Tray } from 'electron'
@@ -9,6 +9,8 @@ import { browserChromeSize, browserPageBounds, browserToolbarHeight, type Browse
 import { Profiles } from '../slots/profiles'
 import { Slots } from '../slots/service'
 import { listenMcp } from '../mcp/server'
+import { isDesktopSettingChannel, type DesktopSettingChannel } from '../mcp/desktop-settings'
+import { directShareAction } from '../shared/direct-share-settings'
 import { ProductionLink } from './production-link'
 import { safeStorage } from 'electron'
 import { Connectors } from './connectors'
@@ -608,7 +610,10 @@ async function run() {
   }
   const toolExtension = ({ icon_data_url: _icon, ...item }: InstalledExtensionInfo) => item
   const settingsSnapshot = () => ({
+    app_version: app.getVersion(),
     theme: preferences.theme,
+    language: preferences.language ?? 'zh',
+    layout_mode: preferences.layout_mode ?? 'split',
     resolved_theme: resolvedTheme(),
     startup_url: preferences.temporary_start_url || null,
     startup_extension_id: preferences.personal_start_extension ?? null,
@@ -708,10 +713,25 @@ async function run() {
     if (!listener) throw Error('Nagi is starting')
     return listener.dispatchProduction(actor,rpc)
   })
+  const desktopSettings = new Map<DesktopSettingChannel, (...args: unknown[]) => unknown>()
   listener = await listenMcp(service, bridge, port, token, {
     snapshot: settingsSnapshot,
-    connectorList:()=>connectors.state().connections.map(({id,name,plugin,version})=>({id,name,plugin,version})),
-    connectorRun:(id,input)=>connectors.run(id,input),
+    desktopAction: async (channel,...args) => {
+      const action = desktopSettings.get(channel)
+      if (!action || window.isDestroyed()) throw Error('Desktop settings are unavailable')
+      return (await action(...args)) ?? null
+    },
+    connectorList: cloud => connectors.listConnections(cloud),
+    connectorRun: (id,input,cloud) => connectors.run(id,input,cloud),
+    connectorPlugins: async includeCatalog => {
+      const { platform, arch, plugins } = connectors.state()
+      return { platform, arch, installed: plugins, ...(includeCatalog ? { catalog: await connectors.admin({ op: 'catalog' }) } : {}) }
+    },
+    connectorInstall: async (plugin,version) => {
+      await connectors.admin({ op: 'install', plugin, version })
+      return { plugin, version, installed: true }
+    },
+    connectorConfigure: (details,dsn) => connectors.configure(details,dsn),
     save: async patch => { await savePreferences(patch); return settingsSnapshot() },
     workflows: async () => ({ directory: await workflowDirectory(), tools: await listWorkflowPlugins(directory) }),
     chromeExtensions: async () => ({
@@ -783,6 +803,9 @@ async function run() {
   const connection = { url: listener.url, token }
 
   function handle(channel: string, action: (host: BrowserWindow, ...args: unknown[]) => unknown) {
+    if (isDesktopSettingChannel(channel)) desktopSettings.set(channel, (...args) => {
+      return channel === 'install-update' ? action(window, ...args, true) : action(window, ...args)
+    })
     ipcMain.handle('desk:' + channel, (event, ...args: unknown[]) => {
       const host = BrowserWindow.fromWebContents(event.sender)
       if (!host || (!desktopWindows.has(host) && !popoverByWindow.has(host)) ||
@@ -904,8 +927,12 @@ async function run() {
   }
   if (process.platform === 'win32' || process.platform === 'darwin') void checkUpdates()
   handle('check-update', host => { overviewOnly(host); return checkUpdates() })
-  handle('install-update', async (host, version) => {
+  handle('install-update', async (host, version, respondBeforeQuit) => {
     overviewOnly(host)
+    const quitForUpdate = () => {
+      if (respondBeforeQuit === true) setImmediate(() => app.quit())
+      else app.quit()
+    }
     try {
       const prepared = await updater.prepare(z.string().regex(/^\d+\.\d+\.\d+$/).parse(version))
       if (process.platform === 'darwin') {
@@ -925,7 +952,7 @@ async function run() {
           const stagedApp = join(stagingDir, 'Nagi.app')
           await stat(join(stagedApp, 'Contents', 'MacOS', 'Nagi'))
           pendingMacUpdate = { zipPath: prepared, stagingDir, stagedApp, targetApp }
-          app.quit()
+          quitForUpdate()
           return true
         } catch (extractError) {
           await rm(stagingDir, { recursive: true, force: true }).catch(() => undefined)
@@ -933,7 +960,7 @@ async function run() {
         }
       }
       pendingInstaller = prepared
-      app.quit()
+      quitForUpdate()
       return true
     } catch (error) {
       if (error instanceof UpdateCancelledError) return false
@@ -953,6 +980,17 @@ async function run() {
       return
     }
     return connectors.admin(action)
+  })
+  handle('copy-connector-identity', async (host, rawAction) => {
+    overviewOnly(host)
+    const action = z.discriminatedUnion('op', [
+      z.strictObject({ op: z.literal('issue'), id: z.uuid(), name: z.string().trim().min(1).max(100) }),
+      z.strictObject({ op: z.literal('copy_identity'), id: z.uuid(), identity: z.uuid() })
+    ]).parse(rawAction)
+    const result = await connectors.admin(action.op === 'issue' ? action : { ...action, op: 'reveal' })
+    const identity = z.object({ token: z.string(), id: z.uuid().optional() }).parse(result)
+    clipboard.writeText(identity.token)
+    return { copied: true, identity_id: identity.id ?? (action.op === 'copy_identity' ? action.identity : undefined) }
   })
   handle('production-status',host => {overviewOnly(host);return {...productionLink.state(),tasks:productionTasks.list(),unknown:productionTasks.unknown()}})
   handle('production-pair',(host,origin,code) => {overviewOnly(host);return productionLink.pair(z.string().parse(origin),z.string().parse(code))})
@@ -994,6 +1032,32 @@ async function run() {
     const id = z.uuid().parse(rawId)
     const code = z.string().regex(/^\d{4}$/).parse(rawCode)
     return lan.receive(id, code)
+  })
+  let pendingDirectShare: { id: string; complete: (error?: Error, value?: unknown) => void } | undefined
+  handle('direct-share', (host, input) => {
+    overviewOnly(host)
+    const action = directShareAction.parse(input)
+    if (pendingDirectShare) throw Error('Another direct sharing command is running')
+    return new Promise((resolveCommand, rejectCommand) => {
+      const id = randomUUID()
+      const complete = (error?: Error, value?: unknown) => {
+        clearTimeout(timer)
+        pendingDirectShare = undefined
+        if (error) rejectCommand(error)
+        else resolveCommand(value)
+      }
+      const timer = setTimeout(() => complete(Error('Direct sharing did not respond. Read its state before retrying.')), 20000)
+      pendingDirectShare = { id, complete }
+      try { host.webContents.send('desk:direct-share-command', { id, action }) }
+      catch (error) { complete(error instanceof Error ? error : Error('Direct sharing is unavailable')) }
+    })
+  })
+  handle('direct-share-result', (host, id, input) => {
+    overviewOnly(host)
+    if (!pendingDirectShare || pendingDirectShare.id !== id) return
+    const result = z.union([z.strictObject({ value: z.unknown() }), z.strictObject({ error: z.string().max(1024) })]).parse(input)
+    if ('error' in result) pendingDirectShare.complete(Error(result.error))
+    else pendingDirectShare.complete(undefined, result.value)
   })
   handle('p2p-export-bundle', async (host, rawProductId, rawPackIds) => {
     overviewOnly(host)
@@ -2209,7 +2273,7 @@ async function run() {
       .map(async (filename) => {
         const filePath = join(dir, filename)
         try {
-          const info = await stat(filePath)
+          const info = await lstat(filePath)
           if (!info.isFile()) return null
           return { kind, filename, path: filePath, bytes: info.size, mtime_ms: info.mtimeMs }
         } catch {

@@ -1,4 +1,5 @@
 import { FrontendReopenConflict } from '../sites/wos-frontend-editor'
+import { registerDesktopSettingsTools, type DesktopSettingChannel } from './desktop-settings'
 import { timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage } from 'node:http'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -61,8 +62,12 @@ const chromeId = z.string().regex(/^[a-p]{32}$/)
 const packIds = z.array(packIdSchema).refine(ids => new Set(ids).size === ids.length, {message:'Pack IDs must be unique.'})
 
 export type SettingsOperations = {
-  connectorList?():unknown
-  connectorRun?(id:string,input:import('../shared/connectors').ConnectorRequest):Promise<unknown>
+  connectorList?(cloud?: boolean):unknown
+  connectorRun?(id:string,input:import('../shared/connectors').ConnectorRequest,cloud?: boolean):Promise<unknown>
+  connectorPlugins?(includeCatalog: boolean):Promise<unknown>
+  connectorInstall?(plugin: string, version: string):Promise<unknown>
+  connectorConfigure?(details: { id?: string; name: string; plugin: string; version: string }, dsn?: string):Promise<unknown>
+  desktopAction?(channel: DesktopSettingChannel, ...args: unknown[]):unknown
   snapshot(): unknown
   save(patch: DesktopPreferencesPatch): Promise<unknown>
   workflows(): Promise<unknown>
@@ -194,20 +199,39 @@ export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOpera
   }
   if (scope.kind === 'master' && settings.connectorList && settings.connectorRun) {
     register('list_connector_connections','List configured external data connections, their IDs and pinned connector versions.',
-      z.strictObject({}),() => settings.connectorList!(),{readOnly:true})
+      z.strictObject({}),() => settings.connectorList!(Boolean(production?.actor)),{readOnly:true})
     register('run_connector_operation','Run a data operation on a configured connection: ping, query (returns columns and rows) or execute (returns affected count). Supply driver placeholders and scalar params. Authenticated cloud MCP and local MCP accept the same arguments.',
       z.strictObject({connection_id:z.uuid(),operation:z.string().min(1).max(64),statement:z.string().max(100000).optional(),params:z.array(z.union([z.string(),z.number(),z.boolean(),z.null()])).max(1000).optional()}),
-      ({connection_id,...input})=>settings.connectorRun!(connection_id,input))
+      ({connection_id,...input})=>settings.connectorRun!(connection_id,input,Boolean(production?.actor)))
   }
-  register('get_nagi_settings', 'Read the theme, personal startup page, installed browser extensions and local MCP connection status.',
+  if (scope.kind === 'master' && !production?.actor && settings.connectorPlugins && settings.connectorInstall && settings.connectorConfigure) {
+    const plugin = z.string().regex(/^[a-z][a-z0-9-]{0,40}$/)
+    const version = z.string().regex(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/)
+    register('list_connector_plugins', 'List installed data connector versions and optionally fetch the official catalog for this host.',
+      z.strictObject({ include_catalog: z.boolean().default(false) }), ({include_catalog}) => settings.connectorPlugins!(include_catalog),
+      {readOnly:true})
+    register('install_connector_plugin', 'Install the specified signed connector version from the official repository on this host.',
+      z.strictObject({ plugin, version }), ({plugin,version}) => settings.connectorInstall!(plugin,version), {nonDestructive:true})
+    register('configure_connector_connection', 'Test and save an encrypted connection. Supply connection_id to edit an existing connection; omit dsn to retain its credentials. New connections are local-only. Retry new connections with the same name and settings.',
+      z.strictObject({ connection_id: z.uuid().optional(), name: z.string().trim().min(1).max(100), plugin, version, dsn: z.string().min(1).max(8192).optional() }),
+      ({connection_id,dsn,...details}) => settings.connectorConfigure!({...details,id:connection_id},dsn), {nonDestructive:true})
+  }
+  if (scope.kind === 'master' && !production?.actor && settings.desktopAction) {
+    registerDesktopSettingsTools(register, settings.desktopAction)
+  }
+  register('get_nagi_settings', 'Read the app version, theme, language, default window layout, personal startup page, installed extensions and local MCP address.',
     z.strictObject({}), () => settings.snapshot())
   register('set_nagi_preferences', 'Update only the supplied settings. Use null to clear a startup URL or startup extension. Choose an enabled new-tab extension from get_nagi_settings.',
     z.strictObject({
       theme: z.enum(['system', 'light', 'dark']).optional(),
+      language: z.enum(['zh', 'en', 'ja']).optional(),
+      layout_mode: z.enum(['split', 'multi']).optional(),
       startup_url: webUrl.nullish(),
       startup_extension_id: z.uuid().nullish()
     }), args => settings.save({
       theme: args.theme,
+      language: args.language,
+      layout_mode: args.layout_mode,
       temporary_start_url: args.startup_url === null ? '' : args.startup_url,
       personal_start_extension: args.startup_extension_id
     }))

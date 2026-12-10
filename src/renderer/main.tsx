@@ -10,7 +10,7 @@ import { ConnectorSettings } from './ConnectorSettings'
 import { dictionaries, htmlLang, LanguageContext, useI18n } from './i18n'
 import { productForPack } from '../packs/product'
 import { LanReceivePanel, PackShareExportCard, useLanShare } from './LanPackSharing'
-import { P2PReceivePanel, useDirectP2P } from './DirectP2PSharing'
+import { DirectShareProvider, P2PReceivePanel, useDirectShareSettings } from './DirectP2PSharing'
 import { PackImportReview, type PendingPackImport } from './PackProductTransfer'
 import { ToolNoteEditor } from './ToolNoteEditor'
 import { InstalledPackGroups } from './InstalledPackGroups'
@@ -735,7 +735,7 @@ function WorkflowSettings() {
 
   const platforms = packState?.platforms ?? ['web', 'wos']
   const lan = useLanShare()
-  const p2p = useDirectP2P()
+  const p2p = useDirectShareSettings()
 
   return <section className="settings-section" aria-labelledby="plugin-settings">
     <div className="pref-heading pack-heading">
@@ -3299,6 +3299,7 @@ function App() {
     </LanguageContext.Provider>
   }
   return <LanguageContext.Provider value={language}>
+    <DirectShareProvider overview={context === null}>
     {!splitMode && <div ref={surface} className={active ? 'browser-body page-surface visible' : 'browser-body page-surface'} />}
     {!splitMode && slot && page && (seatContext || active) ? <>
       <ControlLighting key={slot.slot_id} busy={Boolean(slot.automation_active)} />
@@ -3761,6 +3762,7 @@ function App() {
       className={splitMode ? 'error split-error' : active ? 'error browser-error' : 'error'}
       style={splitMode ? { width: Math.min(520, Math.max(240, sidebarWidth - 24)) } : undefined}><span>{error}</span>
       <button className="icon-button" aria-label={t.closeErrToast} onClick={() => setError('')}><Icon name="close" /></button></div>}
+    </DirectShareProvider>
   </LanguageContext.Provider>
 }
 

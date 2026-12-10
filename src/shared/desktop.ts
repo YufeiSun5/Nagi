@@ -3,6 +3,7 @@ import type { Area, Connection, DeskState, SlotState, StartRequest } from './con
 import type { PackShareTransportStatus, PackSummary, ToolDisableRule } from '../packs/types'
 import type { LanRole, LanShareState } from '../packs/types'
 import type { PackArchiveImport, PackArchivePreview } from '../packs/product'
+import type { DirectShareCommand, DirectShareResult } from './direct-share-settings'
 
 export type { PackShareTransportStatus, PackSummary, ToolDisableRule }
 
@@ -172,6 +173,8 @@ export interface Desktop {
   subscribeUpdate(listener: (state: UpdateState) => void): () => void
   setLanShare(role: LanRole, packId?: string): Promise<LanShareState>
   receiveLanPack(offerId: string, code: string): Promise<{ pack: PackSummary; counted: boolean }>
+  subscribeDirectShareCommand(listener: (command: DirectShareCommand) => void): () => void
+  reportDirectShareResult(id: string, result: DirectShareResult): Promise<void>
   reloadCapabilityPacks(): Promise<PackSummary[]>
   toggleCapabilityPack(id: string, enabled: boolean): Promise<PackSummary[]>
   setCapabilityToolRule(toolName: string, rule: ToolDisableRule | null): Promise<PackSummary[]>

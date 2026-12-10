@@ -68,6 +68,12 @@ const desktop: Desktop = {
   },
   setLanShare: (role, id) => ipcRenderer.invoke('desk:set-lan-share', role, id),
   receiveLanPack: (id, code) => ipcRenderer.invoke('desk:receive-lan-pack', id, code),
+  subscribeDirectShareCommand: listener => {
+    const handler = (_event: Electron.IpcRendererEvent, command: Parameters<typeof listener>[0]) => listener(command)
+    ipcRenderer.on('desk:direct-share-command', handler)
+    return () => ipcRenderer.off('desk:direct-share-command', handler)
+  },
+  reportDirectShareResult: (id, result) => ipcRenderer.invoke('desk:direct-share-result', id, result),
   reloadCapabilityPacks: () => ipcRenderer.invoke('desk:reload-capability-packs'),
   toggleCapabilityPack: (id, enabled) => ipcRenderer.invoke('desk:toggle-capability-pack', id, enabled),
   setCapabilityToolRule: (toolName, rule) => ipcRenderer.invoke('desk:set-capability-tool-rule', toolName, rule),

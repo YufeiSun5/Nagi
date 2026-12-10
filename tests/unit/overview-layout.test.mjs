@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { overviewDefaultWidth, overviewSettingsWidth, planOverviewSettings } from '../../src/shared/overview-layout.ts'
+import {
+  clampSplitSidebarWidth,
+  overviewDefaultWidth,
+  overviewSettingsWidth,
+  planOverviewSettings,
+  splitSidebarColumnCount,
+  splitSidebarMinWidth,
+  splitSidebarMultiColMinWidth,
+} from '../../src/shared/overview-layout.ts'
 
 const overview = { x: 24, y: 38, width: overviewDefaultWidth, height: 760 }
 const display = { x: 0, y: 24, width: 1440, height: 900 }
@@ -50,4 +58,18 @@ test('fills the available work area on small screens and clamps an off-screen or
   assert.deepEqual(planOverviewSettings(overview, narrow, true), {
     overviewWidth: overview.width, width: overview.width, x: overview.x
   })
+})
+
+test('split sidebar allows dragging wide enough for multiple columns while reserving stage width', () => {
+  assert.equal(splitSidebarMultiColMinWidth, 568)
+  assert.equal(clampSplitSidebarWidth(200, 1440), splitSidebarMinWidth)
+  assert.equal(clampSplitSidebarWidth(620, 1440), 620)
+  assert.equal(clampSplitSidebarWidth(960, 1440), 960)
+  assert.equal(clampSplitSidebarWidth(1400, 1440), 1076)
+  assert.equal(clampSplitSidebarWidth(900, 820), 456)
+  assert.equal(splitSidebarColumnCount(380), 1)
+  assert.equal(splitSidebarColumnCount(567), 1)
+  assert.equal(splitSidebarColumnCount(568), 2)
+  assert.equal(splitSidebarColumnCount(830), 3)
+  assert.equal(splitSidebarColumnCount(1092), 4)
 })

@@ -7438,10 +7438,17 @@ details[open] > summary .summary-chevron {
 }
 
 .workspace-sidebar .bar-new-popover {
-  left: 12px;
+  left: auto;
   right: 12px;
-  width: auto;
+  width: min(360px, calc(100% - 24px));
   top: calc(var(--bar-height) + 2px);
+}
+
+@container (min-width: 568px) {
+  .workspace-sidebar .grid {
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 12px;
+  }
 }
 
 .workspace-splitter {

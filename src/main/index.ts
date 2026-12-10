@@ -1101,7 +1101,7 @@ async function run() {
     if (host !== window) throw new Error('Change layout in the seat overview.')
     const mode = z.enum(['multi', 'split']).parse(rawMode)
     const options = z.object({
-      sidebarWidth: z.number().finite().min(260).max(640).optional(),
+      sidebarWidth: z.number().finite().min(260).max(4000).optional(),
       animate: z.boolean().optional(),
       maximize: z.boolean().optional()
     }).optional().parse(rawOptions)

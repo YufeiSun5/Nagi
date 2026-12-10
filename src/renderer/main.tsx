@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { createRoot } from 'react-dom/client'
 import type { DeskState, PageState, Platform, SlotState } from '../shared/contracts'
 import { browserFrameInset, browserToolbarHeight, type BrowserAction, type BrowserExtension, type ChromeExtensionCandidate, type DesktopContext, type DesktopPreferences, type DesktopPreferencesPatch, type DownloadInfo, type InstalledExtensionInfo, type LayoutMode, type MediaFileInfo, type MediaKind, type PackShareTransportStatus, type PackSummary, type PromptDialogContext, type RecordingSavedInfo, type RecordingTarget, type ScreenshotSavedInfo, type SettingsSection, type ThemeMode, type ToolDisableRule, type UiLanguage, type WorkflowPlugin } from '../shared/desktop'
-import { overviewSettingsMinBesideWidth, overviewSettingsWidth } from '../shared/overview-layout'
+import { clampSplitSidebarWidth, overviewSettingsMinBesideWidth, overviewSettingsWidth } from '../shared/overview-layout'
 import './style.css'
 import { ProductionSettings } from './ProductionSettings'
 import { dictionaries, htmlLang, LanguageContext, useI18n } from './i18n'
@@ -3125,7 +3125,7 @@ function App() {
         unsubscribeWindowLayout = window.nagi.subscribeWindowLayout(({ mode, sidebarWidth: nextSidebar }) => {
           if (mode === 'split') {
             if (typeof nextSidebar === 'number' && Number.isFinite(nextSidebar)) {
-              setSidebarWidth(Math.max(290, Math.min(540, Math.round(nextSidebar))))
+              setSidebarWidth(clampSplitSidebarWidth(nextSidebar, window.innerWidth))
             }
             setTempLayoutMode('split')
           } else {
@@ -3187,6 +3187,7 @@ function App() {
     const onResize = () => {
       const width = window.innerWidth
       setViewportWidth(width)
+      setSidebarWidth((previous) => clampSplitSidebarWidth(previous, width))
       if (restoredWidth !== undefined && Math.abs(width - restoredWidth) <= 1) {
         restoredWidth = undefined
         setSettingsOverviewWidth(undefined)
@@ -3443,7 +3444,7 @@ function App() {
               if (splitMode) {
                 setLayoutTransition('collapsing')
                 try {
-                  await window.nagi.setWindowLayout('multi', { sidebarWidth, animate: true })
+                  await window.nagi.setWindowLayout('multi', { sidebarWidth: Math.min(540, sidebarWidth), animate: true })
                   setSplitSlotId('')
                   setViewPageId('')
                   setTempLayoutMode('multi')
@@ -3548,7 +3549,7 @@ function App() {
             const startX = event.clientX
             const startW = sidebarWidth
             const onMove = (moveEvent: PointerEvent) => {
-              const next = Math.max(290, Math.min(540, startW + (moveEvent.clientX - startX)))
+              const next = clampSplitSidebarWidth(startW + (moveEvent.clientX - startX), window.innerWidth)
               setSidebarWidth(next)
             }
             const onUp = () => {
@@ -3719,7 +3720,7 @@ function App() {
     </Modal>}
     {recorder.saved && !recorder.recording && !pending && !stopId && <div role="status"
       className={splitMode ? 'recording-toast split-recording-toast' : active ? 'recording-toast browser-recording-toast' : 'recording-toast'}
-      style={splitMode ? { width: Math.max(240, sidebarWidth - 24) } : undefined}>
+      style={splitMode ? { width: Math.min(520, Math.max(240, sidebarWidth - 24)) } : undefined}>
       <div className="recording-toast-info">
         <strong>{t.recordingSavedTitle}</strong>
         <span title={recorder.saved.path}>{recorder.saved.filename} · {formatBytes(recorder.saved.bytes)}</span>
@@ -3734,7 +3735,7 @@ function App() {
     </div>}
     {savedShot && !recorder.saved && !pending && !stopId && <div role="status"
       className={splitMode ? 'recording-toast split-recording-toast' : active || seatContext ? 'recording-toast browser-recording-toast' : 'recording-toast'}
-      style={splitMode ? { width: Math.max(240, sidebarWidth - 24) } : undefined}>
+      style={splitMode ? { width: Math.min(520, Math.max(240, sidebarWidth - 24)) } : undefined}>
       <div className="recording-toast-info">
         <strong>{t.screenshotSaved}</strong>
         <span title={savedShot.path}>{savedShot.filename} · {savedShot.width}×{savedShot.height} · {formatBytes(savedShot.bytes)}</span>
@@ -3750,7 +3751,7 @@ function App() {
     </div>}
     {error && !pending && !stopId && <div role="alert"
       className={splitMode ? 'error split-error' : active ? 'error browser-error' : 'error'}
-      style={splitMode ? { width: Math.max(240, sidebarWidth - 24) } : undefined}><span>{error}</span>
+      style={splitMode ? { width: Math.min(520, Math.max(240, sidebarWidth - 24)) } : undefined}><span>{error}</span>
       <button className="icon-button" aria-label={t.closeErrToast} onClick={() => setError('')}><Icon name="close" /></button></div>}
   </LanguageContext.Provider>
 }

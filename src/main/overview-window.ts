@@ -16,14 +16,18 @@ export function overviewWindowOptions() {
 
 export function overviewSettingsLayout(host: BrowserWindow) {
   let layout: { overviewWidth: number } | undefined
-  let original: { x: number; width: number; expandedX: number } | undefined
+  let original: { x: number; width: number; expanded: Electron.Rectangle } | undefined
   const canResize = () => !host.isMaximized() && !host.isFullScreen()
   const restore = () => {
-    if (layout || !original || !canResize()) return
-    const { width, x, expandedX } = original
-    original = undefined
+    if (layout || !original || host.isFullScreen()) return
+    const { width, x, expanded } = original
     const bounds = host.getBounds()
-    host.setBounds({ ...bounds, x: bounds.x === expandedX ? x : bounds.x, width })
+    // macOS can report zoomed after a programmatic expansion to the full work area.
+    const stillExpanded = bounds.x === expanded.x && bounds.y === expanded.y &&
+      bounds.width === expanded.width && bounds.height === expanded.height
+    if (host.isMaximized() && !(process.platform === 'darwin' && stillExpanded)) return
+    original = undefined
+    host.setBounds({ ...bounds, x: bounds.x === expanded.x ? x : bounds.x, width })
   }
   host.on('unmaximize', restore)
   host.on('leave-full-screen', restore)
@@ -40,7 +44,7 @@ export function overviewSettingsLayout(host: BrowserWindow) {
       layout = { overviewWidth }
       if (width !== bounds.width) {
         host.setBounds({ ...bounds, x, width })
-        original ??= { x: bounds.x, width: bounds.width, expandedX: host.getBounds().x }
+        original ??= { x: bounds.x, width: bounds.width, expanded: host.getBounds() }
       }
     }
     return layout

@@ -61,6 +61,8 @@ const chromeId = z.string().regex(/^[a-p]{32}$/)
 const packIds = z.array(packIdSchema).refine(ids => new Set(ids).size === ids.length, {message:'Pack IDs must be unique.'})
 
 export type SettingsOperations = {
+  connectorList?():unknown
+  connectorRun?(id:string,input:import('../shared/connectors').ConnectorRequest):Promise<unknown>
   snapshot(): unknown
   save(patch: DesktopPreferencesPatch): Promise<unknown>
   workflows(): Promise<unknown>
@@ -188,6 +190,13 @@ export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOpera
         return failure(error)
       }
     })
+  }
+  if (scope.kind === 'master' && settings.connectorList && settings.connectorRun) {
+    register('list_connector_connections','List configured external data connections, their IDs and pinned connector versions.',
+      z.strictObject({}),() => settings.connectorList!(),{readOnly:true})
+    register('run_connector_operation','Perform a database operation: ping, query (returns columns and rows) or execute (returns affected count). Supply placeholders and scalar params for the pinned driver. Remote access requires claiming connection:<connection_id>.',
+      z.strictObject({connection_id:z.uuid(),operation:z.string().min(1).max(64),statement:z.string().max(100000).optional(),params:z.array(z.union([z.string(),z.number(),z.boolean(),z.null()])).max(1000).optional()}),
+      ({connection_id,...input})=>settings.connectorRun!(connection_id,input))
   }
   register('get_nagi_settings', 'Read the theme, personal startup page, installed browser extensions and local MCP connection status.',
     z.strictObject({}), () => settings.snapshot())

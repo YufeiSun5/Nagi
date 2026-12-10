@@ -23,5 +23,7 @@ test('a new run displaces finished cards from its project and preserves parallel
   const other = { ...receipt, project: 'other' }
   const records = [receipt, running, other, next]
   assert.deepEqual(overviewProjectTasks(records, 300), [running, other, next])
-  assert.deepEqual(overviewProjectTasks(records, 900_300), [running, next])
+  assert.deepEqual(overviewProjectTasks(records, 900_300), [])
+  const resumed = { ...running, updatedAt: 900_310 }
+  assert.deepEqual(overviewProjectTasks([other, resumed, next], 900_310), [resumed])
 })

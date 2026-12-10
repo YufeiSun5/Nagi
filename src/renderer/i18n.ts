@@ -122,6 +122,7 @@ const zh = {
   navPlugins: 'MCP Tools',
   navMcp: 'MCP 本机接入',
   navProduction:'MCP 用户管理',
+  navConnectors:'连接器', descConnectors:'管理数据连接、身份码和 HTTP 接入',
   descProduction:'连接云端中转，管理用户与任务占用。',
 
   // Section descriptions
@@ -686,6 +687,7 @@ const en: Messages = {
   navPlugins: 'MCP Tools',
   navMcp: 'Local MCP access',
   navProduction:'MCP Users',
+  navConnectors:'Connectors', descConnectors:'Manage data connections, identity codes and HTTP access',
   descProduction:'Connect to the relay and manage users and active tasks.',
 
   descExtensions: 'Manage Chrome extensions for personal browsing, isolated from AI slots',
@@ -1231,6 +1233,7 @@ const ja: Messages = {
   navPlugins: 'MCP Tools',
   navMcp: 'MCP ローカル接続',
   navProduction:'MCP ユーザー管理',
+  navConnectors:'コネクター', descConnectors:'データ接続、認証コードと HTTP 接続を管理',
   descProduction:'中継サーバーへの接続、ユーザーとタスクの管理。',
 
   descExtensions: '個人ブラウザ用の Chrome 拡張機能を管理（AI スロットとは独立）',

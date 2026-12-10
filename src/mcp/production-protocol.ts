@@ -13,14 +13,17 @@ const reads = new Set(['list_slots','list_capability_packs','get_nagi_settings',
   'wos_project_directory_identity','wos_verify_identity','wos_observe_login','wos_frontend_editor_inspect','wos_client_screen_selection',
   'list_workflow_tools','list_seat_browser_extensions'])
 export function productionMode(name:string) {
+  if (name==='list_connector_connections') return 'read'
+  if (name==='run_connector_operation') return 'write'
   if (reads.has(name)) return 'read'
   if (businessWrites.has(name) || name === 'set_capability_tool_note') return 'write'
   return undefined
 }
 export function writeResource(name:string,args:Record<string,unknown>) {
+  if (name==='run_connector_operation') return 'connection:'+args.connection_id
   return name === 'set_capability_tool_note' ? 'note:'+args.tool_name : 'browser'
 }
-const resource = z.union([z.literal('browser'),z.string().regex(/^note:[a-zA-Z0-9_.-]{1,128}$/)])
+const resource = z.union([z.literal('browser'),z.string().regex(/^note:[a-zA-Z0-9_.-]{1,128}$/),z.string().regex(/^connection:[a-f0-9-]{36}$/)])
 const userAction=z.discriminatedUnion('op',[
   z.object({op:z.literal('list')}),
   z.object({op:z.literal('create'),username:z.string().min(1).max(100),password:z.string().min(12).max(200)}),

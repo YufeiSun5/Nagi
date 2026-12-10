@@ -6759,6 +6759,16 @@ details[open] > summary .summary-chevron {
 .production-user strong { overflow-wrap: anywhere; }
 .production-user button { margin-inline-start: auto; }
 .production-settings small { color: var(--muted); }
+.connector-settings fieldset { border:0; margin:0; padding:0; min-width:0; }
+.connector-settings .pref-group, .connector-settings form, .connector-settings label { display:grid; gap:8px; min-width:0; }
+.connector-settings .pref-group { padding:14px; }
+.connector-settings input:not([type=checkbox]), .connector-settings select { width:100%; min-width:0; }
+.connector-settings button { justify-self:start; }
+.connector-settings code { display:block; overflow-wrap:anywhere; user-select:text; }
+.connector-actions, .connector-row { display:flex; gap:7px; flex-wrap:wrap; align-items:center; }
+.connector-row { justify-content:space-between; }
+.connector-settings summary { cursor:pointer; padding:6px 0; }
+.connector-settings details[open] > * { margin-block:6px; }
 .production-member + .production-member, .production-member-tools { border-top: 1px solid var(--hairline); padding-top: 10px; }
 .production-member-tools { margin-top: 8px; }
 

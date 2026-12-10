@@ -1,0 +1,48 @@
+name: macOS Apple Silicon preview
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck && npm run build
+      - name: Package ad-hoc signed preview
+        run: npx --no-install electron-builder --mac dir --arm64 --publish never
+      - name: Verify packaged app and MCP
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$(find dist -type d -name Nagi.app -prune | head -1)"
+          test -n "$app"
+          codesign --verify --deep --strict "$app"
+          "$app/Contents/MacOS/Nagi" --background >"$RUNNER_TEMP/nagi-start.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          python3 - <<'PY'
+          import json, pathlib, time, urllib.request
+          profile=pathlib.Path.home()/'Library/Application Support/Nagi'
+          for _ in range(90):
+              if (profile/'nagi-ready.json').is_file(): break
+              time.sleep(1)
+          ready=json.loads((profile/'nagi-ready.json').read_text())
+          headers={'Authorization':'Bearer '+(profile/'mcp.token').read_text().strip(),'Content-Type':'application/json','Accept':'application/json, text/event-stream'}
+          request=urllib.request.Request(ready['url'],headers=headers,data=json.dumps(dict(jsonrpc='2.0',id=1,method='tools/call',params={'name':'list_connector_connections','arguments':{}})).encode())
+          reply=json.load(urllib.request.urlopen(request,timeout=10))
+          assert json.loads(reply['result']['content'][0]['text'])==[]
+          assert ready['version']==json.loads(pathlib.Path('package.json').read_text())['version']
+          print('Packaged macOS app and authenticated connector inventory passed',ready['version'])
+          PY
+          version="$(node -p "require('./package.json').version")"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "dist/Nagi-$version-macOS-arm64-preview.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-preview
+          path: dist/Nagi-*-macOS-arm64-preview.zip

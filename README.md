@@ -15,8 +15,9 @@
   <a href="https://github.com/YufeiSun5/Nagi/releases/latest"><b>📦 下载最新版</b></a>
 </p>
 
-![Version](https://img.shields.io/badge/release-v0.1.30-E0563C?style=flat-square)
+![Version](https://img.shields.io/badge/release-v0.1.33-E0563C?style=flat-square)
 ![Windows](https://img.shields.io/badge/Windows-x64-0EA5E9?style=flat-square&logo=windows&logoColor=white)
+![Linux](https://img.shields.io/badge/Linux-x64-374151?style=flat-square&logo=linux)
 ![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-1F2937?style=flat-square&logo=apple&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP%20%26%20stdio-6366F1?style=flat-square)
 ![Languages](https://img.shields.io/badge/UI-中文%20%7C%20EN%20%7C%20日本語-10B981?style=flat-square)
@@ -127,6 +128,31 @@ http_headers = { Authorization = "Bearer <从静航设置复制的本机令牌>"
 
 ---
 
+## 外部数据连接器
+
+在「设置 → 连接器」选择「从 GitHub 获取」，安装与本机匹配的版本，再创建连接。也可从发行页下载签名的 `.nagi-connector` 文件，在离线设备上选择「导入插件包」。[官方连接器仓库](https://github.com/YufeiSun5/nagi-connectors.git) · [插件发行版](https://github.com/YufeiSun5/nagi-connectors/releases)
+
+| 平台 | 桌面文件 | 插件文件名中的平台 |
+| --- | --- | --- |
+| Windows x64 | Setup 安装程序 | win32-x64 |
+| Linux x64 | tar.gz 归档 | linux-x64 |
+| macOS Apple Silicon | 测试 ZIP，未经 Apple 公证 | darwin-arm64 |
+
+MySQL 和 PostgreSQL 连接器使用各自的数据库驱动。ODBC 连接器使用 Nagi 所在机器上与架构匹配的系统驱动和 DSN。Linux 和 macOS 需要 unixODBC。每条连接固定一个插件版本，可在编辑连接时切换。
+
+展开连接并创建身份码，然后在「HTTP 接入」设置监听地址与端口并启用。从连接详情复制请求路径。请求中的参数占位符在 MySQL、ODBC 中为 `?`，在 PostgreSQL 中为 `$1`。以下示例中的身份码从调用方的环境变量读取。
+
+```sh
+curl -X POST "http://127.0.0.1:8765/v1/connections/$CONNECTION_ID/run" \
+  -H "Authorization: Bearer $NAGI_CONNECTION_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"operation":"query","statement":"SELECT ? AS n","params":[42]}'
+```
+
+`ping` 检查连通性，`query` 返回列名、行与截断标记，`execute` 执行写入并返回影响行数。单次查询最多返回 1,000 行、约 2 MiB 行数据。每次请求独立执行。身份码仅在创建时显示，可跨 IP 使用，撤销后该码的后续请求立即被拒。局域网模式监听所有 IPv4 网卡；跨不受信任网络传输时应使用 HTTPS 反向代理。
+
+本机 MCP 使用 `list_connector_connections` 和 `run_connector_operation`。通过云中转使用时，先领取资源 `connection:<连接 ID>`，再随请求提供任务 ID 和操作 ID。
+
 ## 🗺️ 系统架构与同页交接
 
 Nagi 用清晰的进程边界把通用 Chromium 驱动、席位写锁、MCP 治理与站点适配彻底解耦：
@@ -153,7 +179,7 @@ Nagi 用清晰的进程边界把通用 Chromium 驱动、席位写锁、MCP 治�
 在装有 Docker Compose v2 且具备公网 IPv4 的 Linux 服务器上放行 TCP 443，执行：
 
 ```sh
-curl -fL -o nagi-relay.tar.gz https://github.com/YufeiSun5/Nagi/releases/download/v0.1.25/nagi-relay-0.1.25.tar.gz && tar -xzf nagi-relay.tar.gz
+curl -fL -o nagi-relay.tar.gz https://github.com/YufeiSun5/Nagi/releases/download/v0.1.33/nagi-relay-0.1.33.tar.gz && tar -xzf nagi-relay.tar.gz
 sh nagi-relay/setup.sh 203.0.113.10
 ```
 

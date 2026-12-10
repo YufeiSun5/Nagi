@@ -2,5 +2,6 @@
 /out/
 /dist/
 /test-results/
+/.local/
 .DS_Store
 /cloud/relay/.env

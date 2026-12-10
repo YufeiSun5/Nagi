@@ -1,4 +1,4 @@
-import { open, readdir } from 'node:fs/promises'
+import { open, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { ProjectTask } from '../shared/project-tasks'
@@ -64,7 +64,11 @@ export async function listProjectTasks(userData: string): Promise<ProjectTask[]>
   const snapshots = entries.flatMap(entry => {
     const match = entry.isFile() && filename.exec(entry.name)
     return match ? [{ name: entry.name, id: match[1] }] : []
-  }).sort((left, right) => right.name.localeCompare(left.name)).slice(0, recentRuns)
-  const tasks = await Promise.all(snapshots.map(({ name, id }) => readTask(join(directory, name), id)))
-  return tasks.filter(task => task !== undefined)
+  })
+  // A writer may resume an older run after newer runs have filled the history window.
+  const recent = snapshots.length <= recentRuns ? snapshots : (await Promise.all(snapshots.map(async entry => ({
+    ...entry, modified: (await stat(join(directory, entry.name)).catch(() => null))?.mtimeMs ?? 0
+  })))).sort((a,b) => b.modified - a.modified).slice(0, recentRuns)
+  const tasks = await Promise.all(recent.map(({ name, id }) => readTask(join(directory, name), id)))
+  return tasks.filter(task => task !== undefined).sort((a,b) => b.updatedAt - a.updatedAt)
 }

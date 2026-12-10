@@ -10,6 +10,8 @@ import { Profiles } from '../slots/profiles'
 import { Slots } from '../slots/service'
 import { listenMcp } from '../mcp/server'
 import { ProductionLink } from './production-link'
+import { safeStorage } from 'electron'
+import { Connectors } from './connectors'
 import { ProductionTasks } from '../mcp/production-tasks'
 import { Harness } from '../browser/harness'
 import { trustedWosLoginPath, wosAssignmentSource } from '../sites/wos-login'
@@ -695,6 +697,12 @@ async function run() {
   app.once('before-quit', () => lan.stop())
 
   const productionTasks = new ProductionTasks(join(directory,'production-tasks.sqlite'))
+  const connectors = new Connectors(join(directory,'connectors'),{
+    seal:value=>safeStorage.encryptString(value),open:bytes=>safeStorage.decryptString(bytes)
+  },(url,options)=>net.fetch(url as string,options))
+  connectors.guard = (id,work)=>productionTasks.guard('connection:'+id,work)
+  await connectors.start()
+  app.once('will-quit',()=>connectors.close())
   service.checkProductionWrite = () => productionTasks.local('browser')
   const productionLink = new ProductionLink(directory,(actor,rpc) => {
     if (!listener) throw Error('Nagi is starting')
@@ -702,6 +710,8 @@ async function run() {
   })
   listener = await listenMcp(service, bridge, port, token, {
     snapshot: settingsSnapshot,
+    connectorList:()=>connectors.state().connections.map(({id,name,plugin,version})=>({id,name,plugin,version})),
+    connectorRun:(id,input)=>connectors.run(id,input),
     save: async patch => { await savePreferences(patch); return settingsSnapshot() },
     workflows: async () => ({ directory: await workflowDirectory(), tools: await listWorkflowPlugins(directory) }),
     chromeExtensions: async () => ({
@@ -934,6 +944,16 @@ async function run() {
   const productKey = z.string().regex(/^[a-z0-9][a-z0-9._-]*$/).max(64)
   const selectedPacks = z.array(productKey).nonempty()
   handle('project-tasks', host => { overviewOnly(host); return listProjectTasks(directory) })
+  handle('connector-state',host=>{overviewOnly(host);return connectors.state()})
+  handle('connector-admin',async(host,action)=>{
+    overviewOnly(host)
+    if(z.object({op:z.literal('import')}).safeParse(action).success) {
+      const choice=await dialog.showOpenDialog(host,{properties:['openFile'],filters:[{name:'Nagi Connector',extensions:['nagi-connector']}]})
+      if(!choice.canceled)await connectors.importFile(choice.filePaths[0])
+      return
+    }
+    return connectors.admin(action)
+  })
   handle('production-status',host => {overviewOnly(host);return {...productionLink.state(),tasks:productionTasks.list(),unknown:productionTasks.unknown()}})
   handle('production-pair',(host,origin,code) => {overviewOnly(host);return productionLink.pair(z.string().parse(origin),z.string().parse(code))})
   handle('production-users',(host,action) => {overviewOnly(host);return productionLink.users(action)})

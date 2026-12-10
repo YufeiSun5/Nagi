@@ -3,6 +3,8 @@ import type { Desktop, DownloadInfo, SettingsSection, UpdateState } from '../sha
 import type { DeskState } from '../shared/contracts'
 
 const desktop: Desktop = {
+  connectorState:()=>ipcRenderer.invoke('desk:connector-state'),
+  connectorAdmin:action=>ipcRenderer.invoke('desk:connector-admin',action),
   productionStatus:()=>ipcRenderer.invoke('desk:production-status'),
   productionPair:(origin,code)=>ipcRenderer.invoke('desk:production-pair',origin,code),
   productionUsers:action=>ipcRenderer.invoke('desk:production-users',action),

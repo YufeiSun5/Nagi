@@ -6,6 +6,7 @@ import { browserFrameInset, browserToolbarHeight, type BrowserAction, type Brows
 import { clampSplitSidebarWidth, overviewSettingsMinBesideWidth, overviewSettingsWidth } from '../shared/overview-layout'
 import './style.css'
 import { ProductionSettings } from './ProductionSettings'
+import { ConnectorSettings } from './ConnectorSettings'
 import { dictionaries, htmlLang, LanguageContext, useI18n } from './i18n'
 import { productForPack } from '../packs/product'
 import { LanReceivePanel, PackShareExportCard, useLanShare } from './LanPackSharing'
@@ -1269,6 +1270,7 @@ function SettingsDrawer({ slots, profiles, preferences, appVersion, initialSecti
     extensions: { id: 'extension-settings', title: t.navExtensions, desc: t.descExtensions },
     mcp: { id: 'mcp-settings', title: t.navMcp, desc: t.descMcp },
     production: { id: 'production-settings', title: t.navProduction, desc: t.descProduction },
+    connectors: { id: 'connector-settings', title: t.navConnectors, desc: t.descConnectors },
     workspace: { id: 'workspace-settings', title: t.navWorkspace, desc: t.descWorkspace },
     ui: { id: 'ui-settings', title: t.navUi, desc: t.descUi },
     media: { id: 'media-settings', title: t.navMedia, desc: t.descMedia },
@@ -1311,6 +1313,9 @@ function SettingsDrawer({ slots, profiles, preferences, appVersion, initialSecti
           </button>
           <button aria-pressed={section === 'production'} onClick={() => setSection('production')}>
             <Icon name="user" /><span>{t.navProduction}</span>
+          </button>
+          <button aria-pressed={section === 'connectors'} onClick={()=>setSection('connectors')}>
+            <Icon name="layers"/><span>{t.navConnectors}</span>
           </button>
           <button className="settings-group-gap" aria-pressed={section === 'about'} onClick={() => setSection('about')}>
             <Icon name="info" /><span>{t.navAbout}</span>
@@ -1434,6 +1439,7 @@ function SettingsDrawer({ slots, profiles, preferences, appVersion, initialSecti
           </section>}
           {section === 'plugins' && <WorkflowSettings />}
           {section === 'production' && <ProductionSettings />}
+          {section === 'connectors' && <ConnectorSettings />}
           {section === 'mcp' && <section className="settings-section" aria-labelledby="mcp-settings">
             <div className="pref-heading">
               <span>{t.quickConnect}</span>

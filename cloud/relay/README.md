@@ -7,7 +7,7 @@
 准备一台有固定公网 IPv4 的 Linux 服务器，安装 Docker Engine、Docker Compose v2 和 curl。以下命令在**云服务器**执行。先下载发行包，解压到准备长期保留的目录：
 
 ```sh
-curl -fL -o nagi-relay.tar.gz https://github.com/YufeiSun5/Nagi/releases/download/v0.1.25/nagi-relay-0.1.25.tar.gz && tar -xzf nagi-relay.tar.gz
+curl -fL -o nagi-relay.tar.gz https://github.com/YufeiSun5/Nagi/releases/download/v0.1.33/nagi-relay-0.1.33.tar.gz && tar -xzf nagi-relay.tar.gz
 ```
 
 **新服务器**：在安全组放行入站 TCP **443**，确保本机 443 空闲。把示例 IP 换成自己的公网 IPv4，然后执行：
@@ -51,7 +51,7 @@ snapshot=$(cat "$backup/snapshot-path")
 docker cp "$cid:$snapshot" "$backup/relay.sqlite"
 docker exec "$cid" rm -f "$snapshot"
 tar -czf "$backup/service.tar.gz" Dockerfile .dockerignore package*.json ./*.mjs
-curl -fL -o "$stage/relay.tar.gz" https://github.com/YufeiSun5/Nagi/releases/download/v0.1.25/nagi-relay-0.1.25.tar.gz
+curl -fL -o "$stage/relay.tar.gz" https://github.com/YufeiSun5/Nagi/releases/download/v0.1.33/nagi-relay-0.1.33.tar.gz
 tar -xzf "$stage/relay.tar.gz" -C "$stage"
 cp "$stage"/nagi-relay/*.mjs "$stage/nagi-relay/Dockerfile" "$stage/nagi-relay/.dockerignore" "$stage"/nagi-relay/package*.json .
 docker compose -p nagi-relay up -d --build --no-deps relay

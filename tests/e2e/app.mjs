@@ -297,6 +297,10 @@ try {
     }
     assert.equal(front(), foreground)
     mark('隔离应用通过真实窗口交互，前台应用保持不变')
+  } else if (process.argv.includes('--connectors')) {
+    await launch()
+    const {checkConnectors}=await import('./connectors.mjs')
+    await checkConnectors({app,manager,userData,call,mark,evidence})
   } else if (process.argv.includes('--recording')) {
     await launch()
     const overview = await app.browserWindow(manager)

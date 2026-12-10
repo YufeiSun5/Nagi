@@ -60,7 +60,7 @@ export type WorkflowPlugin = {
   id: string; name: string; number: string; version?: string
   tools: string[]; status: 'ready' | 'previous_version_active' | 'unavailable'
 }
-export type SettingsSection = 'plugins' | 'extensions' | 'mcp' | 'production' | 'workspace' | 'ui' | 'media' | 'about'
+export type SettingsSection = 'plugins' | 'extensions' | 'mcp' | 'production' | 'connectors' | 'workspace' | 'ui' | 'media' | 'about'
 export type ProductionUser = {id:string;username:string;enabled:boolean}
 export type ProductionUserAction = {op:'list'} | {op:'create';username:string;password:string} | {op:'enable'|'disable'|'revoke'|'sessions';id:string} | {op:'revoke-session';id:string;session:string}
 export type ProductionStatus = {origin:string;mcpUrl:string;online:boolean;lastConnected?:string;issue:string;
@@ -137,6 +137,8 @@ export type RecordingCommandResult =
   | { ok: false; error: string }
 
 export interface Desktop {
+  connectorState(): Promise<import('./connectors').ConnectorState>
+  connectorAdmin(action:import('./connectors').ConnectorAdmin): Promise<unknown>
   productionStatus():Promise<ProductionStatus>
   productionPair(origin:string,code:string):Promise<unknown>
   productionUsers(action:ProductionUserAction):Promise<unknown>

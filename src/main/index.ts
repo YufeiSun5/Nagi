@@ -741,6 +741,8 @@ async function run() {
     window.webContents.send('desk:window-layout-changed', { mode })
   }
   async function resizeContent(host: BrowserWindow, size: Electron.Size) {
+    // A requested resize exits native zoom/fullscreen while keeping the current Nagi layout.
+    if (host === window) autoSplitFromMaximize = false
     if (host.isMinimized()) host.restore()
     if (host.isFullScreen()) host.setFullScreen(false)
     if (host.isMaximized()) host.unmaximize()
@@ -812,6 +814,7 @@ async function run() {
       if (target === 'page' && window_size) throw new Error('后台网页没有独立窗口，请对窗口录制目标使用 window_size。')
       if (target === 'overview' || target === 'nagi_window') {
         await setLiveLayout(mode)
+        if (window.isMinimized()) window.restore()
         if (!window.isVisible()) window.showInactive()
         if (window_size) await resizeContent(window, window_size)
         await waitForRecordingReady(window)
@@ -841,6 +844,8 @@ async function run() {
         if (!seat || seat.host.isDestroyed()) {
           throw new Error('无法打开席位窗口用于录制。')
         }
+        if (seat.host.isMinimized()) seat.host.restore()
+        if (!seat.host.isVisible()) seat.host.showInactive()
         await waitForRecordingReady(seat.host)
         if (window_size) await resizeContent(seat.host, window_size)
         if (freshlyOpened) {

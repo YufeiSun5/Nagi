@@ -2808,7 +2808,7 @@ type ActiveRecRef = {
   error?: unknown
 }
 
-function useWindowRecorder(onError: (problem: unknown) => void) {
+function useWindowRecorder(onError: (problem: unknown) => void, macWindowRecordingFailed: string) {
   const [activeList, setActiveList] = useState<{ id: string; slotId?: string; label: string; startedAt: number }[]>([])
   const [elapsedSec, setElapsedSec] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -2936,7 +2936,15 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
             }
           } as unknown as MediaTrackConstraints
         }
-        stream = await navigator.mediaDevices.getUserMedia(constraints)
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(constraints)
+        } catch (error) {
+          if (window.nagi.mac && session.capture_mode === 'window' && error instanceof DOMException &&
+              (error.name === 'NotAllowedError' || error.name === 'NotReadableError')) {
+            throw new Error(macWindowRecordingFailed, { cause: error })
+          }
+          throw error
+        }
       }
       const track = stream.getVideoTracks()[0] as MediaStreamVideoTrack
       const captureStarted = performance.now()
@@ -3105,7 +3113,9 @@ function App() {
     return { x: Math.ceil(bounds.x), y: Math.ceil(bounds.y), width: Math.floor(bounds.width), height: Math.floor(bounds.height) }
   }
   const fail = (problem: unknown) => setError(problem instanceof Error ? problem.message : String(problem))
-  const recorder = useWindowRecorder(fail)
+  const language: UiLanguage = preferences.language ?? 'zh'
+  const t = dictionaries[language]
+  const recorder = useWindowRecorder(fail, t.macWindowRecordingFailed)
   const run: Run = (action) => {
     setError('')
     void Promise.resolve().then(action).catch(fail)
@@ -3172,8 +3182,6 @@ function App() {
     const timer = setTimeout(() => setSavedShot(null), 9000)
     return () => clearTimeout(timer)
   }, [savedShot])
-  const language: UiLanguage = preferences.language ?? 'zh'
-  const t = dictionaries[language]
   const windowTitle = context && 'popover' in context && context.popover === 'prompt'
     ? context.title
     : slot ? `NAGI · ${slotTitle(slot, language)}` : 'NAGI'

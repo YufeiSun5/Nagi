@@ -9,5 +9,5 @@ export type ConnectorRequest = { operation:string; statement?:string; params?:(s
 export type ConnectorAdmin = { op:'catalog'|'import' } |
   { op:'install'|'uninstall'; plugin:string; version:string } |
   { op:'save'; id?:string; name:string; plugin:string; version:string; dsn?:string } |
-  { op:'remove'|'ping'; id:string } | { op:'issue'; id:string; name:string } | { op:'revoke'; id:string; identity:string } |
+  { op:'remove'|'ping'; id:string } | { op:'issue'; id:string; name:string } | { op:'revoke'|'reveal'; id:string; identity:string } |
   { op:'gateway'; enabled:boolean; host:string; port:number } | {op:'drivers'}

@@ -1,7 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, sign } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { digest, unpack } from '../../src/main/connector-pack.ts'
+import { Connectors } from '../../src/main/connectors.ts'
 
 test('connector install verifies publisher, target and exact executable bytes',()=>{
   const keys=generateKeyPairSync('ed25519'), publicKey=keys.publicKey.export({format:'pem',type:'spki'}).toString()
@@ -14,4 +19,50 @@ test('connector install verifies publisher, target and exact executable bytes',(
   assert.throws(()=>unpack(pack()),/signature/)
   assert.throws(()=>unpack(pack(process.platform==='linux'?'win32':'linux'),publicKey),/platform/)
   assert.throws(()=>unpack(pack(process.platform,Buffer.from('edited')),publicKey),/digest/)
+})
+
+test('connector identities persist sealed tokens for reveal and migrate legacy schemas', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nagi-conn-reveal-'))
+  try {
+    // Seed a legacy database without the identities.secret column
+    const legacyDb = new DatabaseSync(join(dir, 'connectors.sqlite'))
+    legacyDb.exec(`
+      CREATE TABLE plugins (id TEXT, version TEXT, name TEXT, example TEXT, binary TEXT NOT NULL, PRIMARY KEY(id,version));
+      CREATE TABLE connections (id TEXT PRIMARY KEY, name TEXT, plugin TEXT, version TEXT, dsn BLOB NOT NULL, FOREIGN KEY(plugin,version) REFERENCES plugins(id,version));
+      CREATE TABLE identities (id TEXT PRIMARY KEY, name TEXT, connection TEXT REFERENCES connections(id) ON DELETE CASCADE, hash TEXT UNIQUE);
+      CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    `)
+    const connId = '11111111-1111-4111-8111-111111111111'
+    const legacyId = '22222222-2222-4222-8222-222222222222'
+    legacyDb.prepare('INSERT INTO plugins VALUES(?,?,?,?,?)').run('odbc', '1.0.0', 'ODBC', 'dsn', 'abc')
+    legacyDb.prepare('INSERT INTO connections VALUES(?,?,?,?,?)').run(connId, 'Prod', 'odbc', '1.0.0', Buffer.from('enc:dsn'))
+    legacyDb.prepare('INSERT INTO identities VALUES(?,?,?,?)').run(legacyId, 'Legacy Caller', connId, digest('legacy-token'))
+    legacyDb.close()
+
+    const vault = {
+      seal: (s: string) => Buffer.from('enc:' + s),
+      open: (b: Buffer) => b.toString('utf8').replace(/^enc:/, '')
+    }
+    const connectors = new Connectors(dir, vault)
+    try {
+      // Legacy row reports clean unavailable error
+      await assert.rejects(
+        () => connectors.admin({ op: 'reveal', id: connId, identity: legacyId }),
+        /LEGACY_IDENTITY_SECRET_UNAVAILABLE/
+      )
+      // Newly issued identity can be revealed anytime and is never exposed in state()
+      const issued = await connectors.admin({ op: 'issue', id: connId, name: 'Daily Report' }) as { id: string; token: string }
+      const stateJson = JSON.stringify(connectors.state())
+      assert.ok(!stateJson.includes(issued.token), 'state() must not leak identity tokens')
+      const revealed = await connectors.admin({ op: 'reveal', id: connId, identity: issued.id }) as { token: string }
+      assert.equal(revealed.token, issued.token)
+      // Revoked identity can no longer be revealed
+      await connectors.admin({ op: 'revoke', id: connId, identity: issued.id })
+      await assert.rejects(() => connectors.admin({ op: 'reveal', id: connId, identity: issued.id }), /Identity not found/)
+    } finally {
+      connectors.close()
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

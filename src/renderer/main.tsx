@@ -361,6 +361,7 @@ const icons = {
   fixedFrame: <><rect x="3.5" y="5.5" width="17" height="13" rx="2.2"/><rect x="7.5" y="9" width="9" height="6" rx="1"/></>,
   record: <><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/></>,
   camera: <><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.4-2h5.2L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5Z"/><circle cx="12" cy="12.5" r="3"/></>,
+  database: <><ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v13c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-13M4.5 12c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3"/></>,
   info: <><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></>
 }
 
@@ -1314,8 +1315,9 @@ function SettingsDrawer({ slots, profiles, preferences, appVersion, initialSecti
           <button aria-pressed={section === 'production'} onClick={() => setSection('production')}>
             <Icon name="user" /><span>{t.navProduction}</span>
           </button>
-          <button aria-pressed={section === 'connectors'} onClick={()=>setSection('connectors')}>
-            <Icon name="layers"/><span>{t.navConnectors}</span>
+          <span className="settings-group-caption settings-group-gap">{t.groupConnections}</span>
+          <button aria-pressed={section === 'connectors'} onClick={() => setSection('connectors')}>
+            <Icon name="database" /><span>{t.navConnectors}</span>
           </button>
           <button className="settings-group-gap" aria-pressed={section === 'about'} onClick={() => setSection('about')}>
             <Icon name="info" /><span>{t.navAbout}</span>

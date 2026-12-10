@@ -18,15 +18,22 @@ const actions = z.discriminatedUnion('op',[
   z.object({op:z.enum(['install','uninstall']),plugin:name,version:name}),
   z.object({op:z.literal('save'),id:id.optional(),name,plugin:name,version:name,dsn:z.string().min(1).max(8192).optional()}),
   z.object({op:z.enum(['ping','remove']),id}),z.object({op:z.literal('issue'),id,name}),
-  z.object({op:z.literal('revoke'),id,identity:id}),
+  z.object({op:z.enum(['revoke','reveal']),id,identity:id}),
   z.object({op:z.literal('gateway'),enabled:z.boolean(),host:z.enum(['127.0.0.1','0.0.0.0']),port:z.number().int().min(1).max(65535)})
 ])
 type Vault = {seal(s:string):Buffer; open(b:Buffer):string}
 type Listen = {enabled:boolean;host:string;port:number}
 type Saved = {id:string;name:string;plugin:string;version:string;dsn:Uint8Array;binary:string}
-class RequestError extends Error { constructor(readonly status:number,message:string){super(message)} }
+class RequestError extends Error {
+  readonly status: number
+  constructor(status:number,message:string){super(message);this.status=status}
+}
 
 export class Connectors {
+  private root: string
+  private vault: Vault
+  private get: typeof fetch
+  private key: string
   private db: DatabaseSync
   private server?: Server
   private error?: string
@@ -34,14 +41,22 @@ export class Connectors {
   private active = new Map<string,number>()
   private jobs = new Set<ReturnType<typeof execFile>>()
   guard: (id:string,work:()=>Promise<unknown>)=>Promise<unknown> = (_id,work)=>work()
-  constructor(private root:string,private vault:Vault,private get:typeof fetch=fetch,private key=publisher) {
+  constructor(root:string,vault:Vault,get:typeof fetch=fetch,key=publisher) {
+    this.root = root
+    this.vault = vault
+    this.get = get
+    this.key = key
     mkdirSync(root,{recursive:true,mode:0o700})
     this.db = new DatabaseSync(join(root,'connectors.sqlite'))
     this.db.exec(`PRAGMA foreign_keys=ON;
       CREATE TABLE IF NOT EXISTS plugins (id TEXT, version TEXT, name TEXT, example TEXT, binary TEXT NOT NULL, PRIMARY KEY(id,version));
       CREATE TABLE IF NOT EXISTS connections (id TEXT PRIMARY KEY,name TEXT,plugin TEXT,version TEXT,dsn BLOB NOT NULL, FOREIGN KEY(plugin,version) REFERENCES plugins(id,version));
-      CREATE TABLE IF NOT EXISTS identities (id TEXT PRIMARY KEY, name TEXT, connection TEXT REFERENCES connections(id) ON DELETE CASCADE, hash TEXT UNIQUE);
+      CREATE TABLE IF NOT EXISTS identities (id TEXT PRIMARY KEY, name TEXT, connection TEXT REFERENCES connections(id) ON DELETE CASCADE, hash TEXT UNIQUE, secret BLOB);
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`)
+    const idCols = this.db.prepare('PRAGMA table_info(identities)').all() as { name: string }[]
+    if (!idCols.some(c => c.name === 'secret')) {
+      this.db.exec('ALTER TABLE identities ADD COLUMN secret BLOB')
+    }
   }
   private config():Listen {
     const row=this.db.prepare("SELECT value FROM settings WHERE key='gateway'").get()
@@ -112,8 +127,14 @@ export class Connectors {
       case 'issue':{
         this.connection(a.id)
         const token=randomBytes(32).toString('base64url'),identity=randomUUID()
-        this.db.prepare('INSERT INTO identities VALUES(?,?,?,?)').run(identity,a.name,a.id,digest(token))
+        this.db.prepare('INSERT INTO identities (id,name,connection,hash,secret) VALUES(?,?,?,?,?)').run(identity,a.name,a.id,digest(token),this.vault.seal(token))
         return {id:identity,token}
+      }
+      case 'reveal':{
+        const row=this.db.prepare('SELECT secret FROM identities WHERE id=? AND connection=?').get(a.identity,a.id) as {secret:Uint8Array|null}|undefined
+        if(!row)throw new RequestError(404,'Identity not found')
+        if(!row.secret)throw Error('LEGACY_IDENTITY_SECRET_UNAVAILABLE')
+        return {token:this.vault.open(Buffer.from(row.secret))}
       }
       case 'revoke':this.db.prepare('DELETE FROM identities WHERE id=? AND connection=?').run(a.identity,a.id);break
       case 'gateway':{

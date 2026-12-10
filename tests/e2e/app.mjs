@@ -297,6 +297,10 @@ try {
     }
     assert.equal(front(), foreground)
     mark('隔离应用通过真实窗口交互，前台应用保持不变')
+  } else if (process.argv.includes('--project-task-overview')) {
+    await launch()
+    const {checkProjectTaskOverview}=await import('./connectors.mjs')
+    await checkProjectTaskOverview({app,manager,userData,mark,evidence})
   } else if (process.argv.includes('--connectors')) {
     await launch()
     const {checkConnectors}=await import('./connectors.mjs')

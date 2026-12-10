@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { request } from 'node:http'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 
-export async function checkConnectors({app,manager,userData,call,mark,evidence}){
+export async function checkProjectTaskOverview({app,manager,userData,mark,evidence}){
   const host=await app.browserWindow(manager)
   await host.evaluate(win=>win.showInactive())
   const folder=join(userData,'project-tasks')
@@ -14,10 +14,34 @@ export async function checkConnectors({app,manager,userData,call,mark,evidence})
   const id=randomUUID(), start=Date.now()-3600000, file=join(folder,start+'-'+id+'.json')
   const snapshot={schemaVersion:1,id,taskId:'test',title:'Resumed task',project:'timing',status:'running',startedAt:start,total:3,slotIds:[],steps:[]}
   const tasks=manager.locator('.project-tasks')
+  const guide=manager.locator('.desk .empty')
+  const stageHint=manager.locator('.workspace-stage-glass')
+  await guide.waitFor()
+  await stageHint.waitFor()
   await writeFile(file,JSON.stringify({...snapshot,updatedAt:Date.now()}));await tasks.waitFor()
+  assert.equal(await guide.count(),0)
+  assert.equal(await stageHint.count(),0)
   await writeFile(file,JSON.stringify({...snapshot,updatedAt:Date.now()-900000}));await tasks.waitFor({state:'hidden'})
+  await guide.waitFor()
+  await stageHint.waitFor()
   await writeFile(file,JSON.stringify({...snapshot,updatedAt:Date.now()}));await tasks.waitFor()
-  mark('Inactive running task hides its section and reappears on progress')
+  assert.equal(await guide.count(),0)
+  const finished=Date.now()
+  await writeFile(file,JSON.stringify({...snapshot,title:'Completed task',status:'passed',updatedAt:finished,wallMs:694,total:1,
+    steps:[{title:'Verified',slotIds:[],status:'passed',elapsedMs:694,finishedAt:finished}]}))
+  await tasks.getByText('Completed task',{exact:true}).waitFor()
+  assert.equal(await guide.count(),0)
+  assert.equal(await stageHint.count(),0)
+  await manager.screenshot({path:join(evidence,'project-task-only.png')})
+  await unlink(file)
+  await guide.waitFor()
+  await stageHint.waitFor()
+  assert.equal(await tasks.count(),0)
+  mark('任务出现、过期、恢复、完成和移除时，总览与分栏引导正确切换')
+}
+
+export async function checkConnectors({app,manager,userData,call,mark,evidence}){
+  await checkProjectTaskOverview({app,manager,userData,mark,evidence})
   await manager.locator('button.bar-settings[aria-expanded]').click()
   await manager.getByRole('button',{name:/^(连接器|Connectors|コネクター)$/}).click()
   const admin=a=>manager.evaluate(action=>window.nagi.connectorAdmin(action),a)

@@ -1819,7 +1819,7 @@ function Gallery({ slots, projectTasks, taskActivityForSlot, linkedSlotIds, focu
           onInspectExtensions={() => onInspectExtensions(slot)}
           onStop={() => onStop(slot)} />
       })}
-    </div> : <div className="empty">
+    </div> : !projectTasks && <div className="empty">
       <div className="empty-aura" aria-hidden="true" />
       <div className="empty-stage">
         <div className="empty-emblem" aria-hidden="true">
@@ -3514,7 +3514,7 @@ function App() {
           setProjectRunId(id)
           openDrawer('project-task')
         }}
-        projectTasks={<ProjectTaskList tasks={overviewTasks} slots={desk.slots} slotTitle={(item) => slotTitle(item, language)}
+        projectTasks={overviewTasks.length > 0 && <ProjectTaskList tasks={overviewTasks} slots={desk.slots} slotTitle={(item) => slotTitle(item, language)}
           activeId={projectTaskOpen ? projectRunId : undefined}
           onFocusSeat={focusSeatCard}
           open={id => {
@@ -3614,13 +3614,13 @@ function App() {
             <img className="workspace-stage-wallpaper" src={isDark ? workspaceArtDark : workspaceArtLight} alt="" draggable={false} />
             {!drawerOpen && <div className="workspace-stage-drag drag-region" aria-hidden="true" />}
             {windowsDesktop && <div className="workspace-stage-win-controls"><WindowControls overview /></div>}
-            <div className="workspace-stage-glass">
+            {(desk.slots.length > 0 || overviewTasks.length === 0) && <div className="workspace-stage-glass">
               <BrandMark size={18} />
               <div className="workspace-stage-copy">
                 <strong>{t.stageTitle}</strong>
                 <span>{t.stageHint}</span>
               </div>
-            </div>
+            </div>}
           </div>}
         </section>
       </>}

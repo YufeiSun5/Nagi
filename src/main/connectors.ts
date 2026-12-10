@@ -7,6 +7,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { assetUrl, catalog, digest, download, packageLimit, publisher, unpack } from './connector-pack.ts'
+import { lanAddresses } from './connector-addresses.ts'
 import type { ConnectorPlugin, ConnectorState } from '../shared/connectors.ts'
 
 const name = z.string().trim().min(1).max(100), id = z.uuid()
@@ -44,13 +45,13 @@ export class Connectors {
   }
   private config():Listen {
     const row=this.db.prepare("SELECT value FROM settings WHERE key='gateway'").get()
-    return row ? JSON.parse(String(row.value)) : {enabled:false,host:'127.0.0.1',port:8765}
+    return row ? JSON.parse(String(row.value)) : {enabled:false,host:'0.0.0.0',port:8765}
   }
   state():ConnectorState {
     const rows=this.db.prepare('SELECT id,name,plugin,version FROM connections ORDER BY name').all() as Omit<ConnectorState['connections'][number],'identities'>[]
     return {platform:process.platform,arch:process.arch,plugins:this.db.prepare('SELECT id,version,name,example FROM plugins ORDER BY name,version').all() as ConnectorPlugin[],
       connections:rows.map(row=>({...row,identities:this.db.prepare('SELECT id,name FROM identities WHERE connection=? ORDER BY name').all(row.id) as {id:string;name:string}[]})),
-      gateway:{...this.config(),online:Boolean(this.server?.listening),error:this.error}}
+      gateway:{...this.config(),addresses:lanAddresses(),online:Boolean(this.server?.listening),error:this.error}}
   }
   private connection(id:string) {
     const result=this.db.prepare('SELECT c.*,p.binary FROM connections c JOIN plugins p ON c.plugin=p.id AND c.version=p.version WHERE c.id=?').get(id) as Saved|undefined

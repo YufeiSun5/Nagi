@@ -41,7 +41,7 @@ const words = {
     keepDsn: "保留已保存的连接字符串",
     noVersions: "没有适配当前平台的版本",
     copy: "复制",
-    endpoint: "请求地址"
+    endpoint: "请求地址", noLan:"未检测到局域网 IPv4 地址", cloud:"云端 MCP", cloudHint:"使用已登录的云端 MCP 调用连接器。",unpaired:"在「MCP 用户管理」中配对中转服务器。"
   },
   en: {
     installed: "Installed connectors",
@@ -81,7 +81,7 @@ const words = {
     keepDsn: "Keep the saved connection string",
     noVersions: "No releases for this platform",
     copy: "Copy",
-    endpoint: "Request URL"
+    endpoint: "Request URL", noLan:"No LAN IPv4 address available", cloud:"Cloud MCP", cloudHint:"Use your authenticated cloud MCP session to call connectors.",unpaired:"Pair a relay under MCP Users."
   },
   ja: {
     installed: "インストール済み",
@@ -121,7 +121,7 @@ const words = {
     keepDsn: "保存済みの接続文字列を維持",
     noVersions: "対応するバージョンがありません",
     copy: "コピー",
-    endpoint: "リクエスト URL"
+    endpoint: "リクエスト URL", noLan:"LAN の IPv4 アドレスが見つかりません",cloud:"クラウド MCP",cloudHint:"ログイン済みのクラウド MCP からコネクターを利用できます。",unpaired:"MCP ユーザー管理でリレーとペアリングしてください。"
   }
 }
 export function ConnectorSettings(){
@@ -132,7 +132,23 @@ export function ConnectorSettings(){
   const [selected,setSelected]=useState('')
   const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[token,setToken]=useState('')
   const [drivers,setDrivers]=useState<string[]>()
-  useEffect(()=>{let live=true;window.nagi.connectorState().then(v=>{if(live)setState(v)},e=>{if(live)setMessage(String(e))});return()=>{live=false}},[])
+  const [adapter,setAdapter]=useState('')
+  const [relay,setRelay]=useState<{mcpUrl:string;online:boolean}>()
+  useEffect(()=>{
+    let live=true
+    const refresh=()=>{
+      void window.nagi.connectorState().then(v=>{if(live)setState(v)},e=>{if(live)setMessage(String(e))})
+      void window.nagi.productionStatus().then(v=>{if(live)setRelay(v)},()=>{})
+    }
+    refresh()
+    window.addEventListener('focus',refresh)
+    const timer=setInterval(()=>{if(!document.hidden)refresh()},15000)
+    return()=>{live=false;window.removeEventListener('focus',refresh);clearInterval(timer)}
+  },[])
+  const addresses=state?.gateway.addresses??[]
+  const lan=addresses.find(i=>i.address===adapter)?.address ?? addresses[0]?.address
+  const address=state?.gateway.host==='127.0.0.1'?'127.0.0.1':lan
+  const copy=(value:string)=>void navigator.clipboard.writeText(value).catch(e=>setMessage(e.message))
   const key=(p:ConnectorPlugin)=>p.id+'@'+p.version
   async function act(a:ConnectorAdmin, done?:(v:unknown)=>void) {
     setBusy(true);setMessage('')
@@ -167,7 +183,9 @@ export function ConnectorSettings(){
       {state.connections.map(c=><details key={c.id}><summary>{c.name} <small>{c.plugin} · {c.version}</small></summary>
         <div className="connector-actions"><button onClick={()=>void act({op:'ping',id:c.id},()=>setMessage(w.connected))}>{w.test}</button>
           <button onClick={()=>begin(c)}>{w.edit}</button><button onClick={()=>{if(confirm(w.confirm))void act({op:'remove',id:c.id},()=>{setToken('');setEdit(undefined)})}}>{w.remove}</button></div>
-        <small>{w.endpoint}</small><code>http://{state.gateway.host==='0.0.0.0'?'〈IP〉':state.gateway.host}:{state.gateway.port}/v1/connections/{c.id}/run</code>
+        <small>{w.endpoint} · {state.gateway.host==='127.0.0.1'?w.local:w.lan}</small>
+        {address ? <div className="connector-actions"><code>{`http://${address}:${state.gateway.port}/v1/connections/${c.id}/run`}</code>
+          <button onClick={()=>copy(`http://${address}:${state.gateway.port}/v1/connections/${c.id}/run`)}>{w.copy}</button></div>:<small>{w.noLan}</small>}
         <h4>{w.identities}</h4>{c.identities.map(i=><div className="connector-row" key={i.id}><span>{i.name}</span>
           <button onClick={()=>{if(confirm(w.confirm))void act({op:'revoke',id:c.id,identity:i.id},()=>setToken(''))}}>{w.revoke}</button></div>)}
         <form onSubmit={e=>{const el=e.currentTarget;const data=form(e);void act({op:'issue',id:c.id,name:String(data.get('name'))},v=>{setToken((v as {token:string}).token);el.reset()})}}>
@@ -183,9 +201,13 @@ export function ConnectorSettings(){
       <form className="pref-group" key={[state.gateway.enabled,state.gateway.host,state.gateway.port].join('/')} onSubmit={e=>{const d=form(e);void act({op:'gateway',enabled:d.has('enabled'),host:String(d.get('host')),port:Number(d.get('port'))})}}>
         <label><span><input type="checkbox" name="enabled" defaultChecked={state.gateway.enabled}/> {w.enable}</span></label>
         <label>{w.address}<select name="host" defaultValue={state.gateway.host}><option value="127.0.0.1">{w.local}</option><option value="0.0.0.0">{w.lan}</option></select></label>
+        {state.gateway.host==='0.0.0.0' && addresses.length>1 && <label>{w.lan}<select value={lan} onChange={e=>setAdapter(e.target.value)}>{addresses.map(i=><option key={i.name+i.address} value={i.address}>{i.name} · {i.address}</option>)}</select></label>}
         <label>{w.port}<input name="port" type="number" defaultValue={state.gateway.port} min="1" max="65535" required/></label>
         {state.gateway.error && <small>{state.gateway.error}</small>}<button>{w.save}</button>
       </form>
+      <h3 className="pref-heading">{w.cloud}{relay?.mcpUrl && ' · '+(relay.online?w.online:w.offline)}</h3>
+      <div className="pref-group">{relay?.mcpUrl?<><small>{w.cloudHint}</small><code>{relay.mcpUrl}</code>
+        <button onClick={()=>copy(relay.mcpUrl)}>{w.copy}</button></>:<small>{w.unpaired}</small>}</div>
     </fieldset>}
   </section>
 }

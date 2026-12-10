@@ -92,7 +92,8 @@ try {
   app=await _electron.launch({executablePath,args:[...(executablePath?[]:[resolve('.')]),'--show-inactive'],env})
   const page=await app.firstWindow()
   await page.waitForFunction(()=>!!window.nagi?.productionStatus)
-  const code=execFileSync('docker',['exec','nagi-relay-acceptance-relay-1','node','server.mjs','pair-code'],{encoding:'utf8'}).trim()
+  const docker=process.env.NAGI_TEST_DOCKER_WSL?['wsl.exe','-d',process.env.NAGI_TEST_DOCKER_WSL,'--exec','docker']:['docker']
+  const code=execFileSync(docker[0],[...docker.slice(1),'exec','nagi-relay-acceptance-relay-1','node','server.mjs','pair-code'],{encoding:'utf8'}).trim()
   await page.evaluate(([origin,code])=>window.nagi.productionPair(origin,code),[origin,code])
   await page.waitForFunction(async()=>(await window.nagi.productionStatus()).online)
   const reused=await fetch(origin+'/device/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code})})
@@ -107,6 +108,30 @@ try {
   }
   const [a,b]=await Promise.all(tokens.map(client))
   const catalog=await a.listTools()
+  if(process.argv.includes('--connectors')){
+    assert.ok(catalog.tools.some(t=>t.name==='run_connector_operation'))
+    const admin=action=>page.evaluate(a=>window.nagi.connectorAdmin(a),action)
+    const db=join(temp,'cloud-fixture.accdb')
+    execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',"$c=New-Object -ComObject ADOX.Catalog; [void]$c.Create('Provider=Microsoft.ACE.OLEDB.12.0;Data Source='+$env:NAGI_ACCESS_FIXTURE); $c.ActiveConnection.Close()"],{env:{...process.env,NAGI_ACCESS_FIXTURE:db},windowsHide:true})
+    await admin({op:'install',plugin:'odbc',version:'1.1.0'})
+    const {id}=await admin({op:'save',name:'Cloud fixture',plugin:'odbc',version:'1.1.0',dsn:'Driver={Microsoft Access Driver (*.mdb, *.accdb)};DBQ='+db})
+    const desktop=await page.evaluate(()=>window.nagi.connectorState())
+    assert.equal(desktop.gateway.enabled,false)
+    assert.deepEqual(desktop.connections[0].identities,[])
+    assert.equal((await call(a,'list_connector_connections'))[0].id,id)
+    const run=(client,operation,statement,params=[])=>call(client,'run_connector_operation',{connection_id:id,operation,statement,params})
+    assert.ok('affected' in await run(a,'execute','CREATE TABLE rows_test (n INTEGER)'))
+    assert.equal((await run(a,'execute','INSERT INTO rows_test (n) VALUES (?)',[42])).affected,1)
+    assert.deepEqual((await run(b,'query','SELECT n FROM rows_test')).rows,[[42]])
+    const task=await call(a,'claim_production_task',{resource:'connection:'+id})
+    const op={task_id:task.id,operation_id:randomUUID(),input:{connection_id:id,operation:'execute',statement:'INSERT INTO rows_test (n) VALUES (?)',params:[43]}}
+    assert.equal((await call(a,'run_connector_operation',op)).affected,1)
+    assert.deepEqual(await call(a,'run_connector_operation',op),{affected:1})
+    assert.equal((await run(b,'query','SELECT n FROM rows_test')).code,'resource_busy')
+    await call(a,'release_production_task',{task_id:task.id})
+    assert.deepEqual((await run(b,'query','SELECT n FROM rows_test ORDER BY n')).rows,[[42],[43]])
+    console.log('PASS authenticated relay invokes native MCP connectors with LAN HTTP off and zero identity codes; legacy task and replay preserved')
+  } else {
   assert.ok(catalog.tools.some(t=>t.name==='set_capability_tool_note'))
   const {packs}=await call(a,'list_capability_packs')
   const tools=[...new Set(packs.flatMap(p=>p.tools))].slice(0,2)
@@ -125,6 +150,7 @@ try {
   assert.equal((await call(b,'release_production_task',{task_id:left.id})).code,'task_unavailable')
   assert.equal((await call(a,'release_production_task',{task_id:left.id})).released,true)
   console.log('PASS two independent OAuth/PKCE logins, parallel notes, conflict, replay and ownership')
+  }
   const users=await page.evaluate(()=>window.nagi.productionUsers({op:'list'}))
   const target=users.find(u=>u.username===names[1])
   await page.evaluate(id=>window.nagi.productionUsers({op:'revoke',id}),target.id)

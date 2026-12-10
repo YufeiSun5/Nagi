@@ -3,7 +3,7 @@ export type ConnectorConnection = { id: string; name: string; plugin: string; ve
 export type ConnectorState = {
   platform:string; arch:string
   plugins: ConnectorPlugin[]; connections: ConnectorConnection[]
-  gateway: { enabled:boolean; host:string; port:number; online:boolean; error?:string }
+  gateway: { enabled:boolean; host:string; port:number; addresses:{name:string;address:string}[]; online:boolean; error?:string }
 }
 export type ConnectorRequest = { operation:string; statement?:string; params?:(string|number|boolean|null)[] }
 export type ConnectorAdmin = { op:'catalog'|'import' } |

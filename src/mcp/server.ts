@@ -144,7 +144,8 @@ export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOpera
     const mode = productionMode(name)
     const actor = production?.actor
     if (actor && (!mode || registeringSiteTools)) return
-    const guardedInput = actor && mode === 'write' ? z.object({task_id:z.uuid(),operation_id:z.uuid(),input}) : undefined
+    const needsReceipt = name !== 'run_connector_operation' || production?.connectorReceipt
+    const guardedInput = actor && mode === 'write' && needsReceipt ? z.object({task_id:z.uuid(),operation_id:z.uuid(),input}) : undefined
     mcp.registerTool(name, { description, inputSchema: (guardedInput ?? input) as z.ZodType, annotations }, async (args) => {
       try {
         const remoteWrite = guardedInput?.parse(args)
@@ -194,7 +195,7 @@ export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOpera
   if (scope.kind === 'master' && settings.connectorList && settings.connectorRun) {
     register('list_connector_connections','List configured external data connections, their IDs and pinned connector versions.',
       z.strictObject({}),() => settings.connectorList!(),{readOnly:true})
-    register('run_connector_operation','Perform a database operation: ping, query (returns columns and rows) or execute (returns affected count). Supply placeholders and scalar params for the pinned driver. Remote access requires claiming connection:<connection_id>.',
+    register('run_connector_operation','Run a data operation on a configured connection: ping, query (returns columns and rows) or execute (returns affected count). Supply driver placeholders and scalar params. Authenticated cloud MCP and local MCP accept the same arguments.',
       z.strictObject({connection_id:z.uuid(),operation:z.string().min(1).max(64),statement:z.string().max(100000).optional(),params:z.array(z.union([z.string(),z.number(),z.boolean(),z.null()])).max(1000).optional()}),
       ({connection_id,...input})=>settings.connectorRun!(connection_id,input))
   }
@@ -691,7 +692,10 @@ export async function listenMcp(slots: Slots, harness: Harness, port: number, to
     leases,
     dispatchProduction: (actor:RemoteActor,rpc:Record<string,unknown>) => {
       if (!production) throw Error('Production access is disabled')
-      return dispatchProduction(toolsFor(slots,harness,settings,localWosLogin,undefined,undefined,{kind:'master'},packs,{...production,actor}),rpc)
+      // Accept v0.1.33 clients that already obtained a task and expect replay protection.
+      const connectorReceipt=z.object({method:z.literal('tools/call'),params:z.object({name:z.literal('run_connector_operation'),
+        arguments:z.object({task_id:z.uuid(),operation_id:z.uuid(),input:z.object({})})})}).safeParse(rpc).success
+      return dispatchProduction(toolsFor(slots,harness,settings,localWosLogin,undefined,undefined,{kind:'master'},packs,{...production,actor,connectorReceipt}),rpc)
     },
     close: () => { server.close(); server.closeAllConnections() }
   }

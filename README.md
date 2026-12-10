@@ -15,7 +15,7 @@
   <a href="https://github.com/YufeiSun5/Nagi/releases/latest"><b>📦 下载最新版</b></a>
 </p>
 
-![Version](https://img.shields.io/badge/release-v0.1.33-E0563C?style=flat-square)
+![Version](https://img.shields.io/badge/release-v0.1.34-E0563C?style=flat-square)
 ![Windows](https://img.shields.io/badge/Windows-x64-0EA5E9?style=flat-square&logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-x64-374151?style=flat-square&logo=linux)
 ![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-1F2937?style=flat-square&logo=apple&logoColor=white)
@@ -143,7 +143,7 @@ MySQL 和 PostgreSQL 连接器使用各自的数据库驱动。ODBC 连接器使
 展开连接并创建身份码，然后在「HTTP 接入」设置监听地址与端口并启用。从连接详情复制请求路径。请求中的参数占位符在 MySQL、ODBC 中为 `?`，在 PostgreSQL 中为 `$1`。以下示例中的身份码从调用方的环境变量读取。
 
 ```sh
-curl -X POST "http://127.0.0.1:8765/v1/connections/$CONNECTION_ID/run" \
+curl -X POST "http://$NAGI_LAN_IP:8765/v1/connections/$CONNECTION_ID/run" \
   -H "Authorization: Bearer $NAGI_CONNECTION_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"operation":"query","statement":"SELECT ? AS n","params":[42]}'
@@ -151,7 +151,7 @@ curl -X POST "http://127.0.0.1:8765/v1/connections/$CONNECTION_ID/run" \
 
 `ping` 检查连通性，`query` 返回列名、行与截断标记，`execute` 执行写入并返回影响行数。单次查询最多返回 1,000 行、约 2 MiB 行数据。每次请求独立执行。身份码仅在创建时显示，可跨 IP 使用，撤销后该码的后续请求立即被拒。局域网模式监听所有 IPv4 网卡；跨不受信任网络传输时应使用 HTTPS 反向代理。
 
-本机 MCP 使用 `list_connector_connections` 和 `run_connector_operation`。通过云中转使用时，先领取资源 `connection:<连接 ID>`，再随请求提供任务 ID 和操作 ID。
+连接器是 Nagi 内置 MCP 的一部分。本机和云端 MCP 使用相同的 `list_connector_connections` 和 `run_connector_operation` 工具与参数。云端客户使用已配对实例的 MCP 地址登录；认证后的请求直接转发给 Nagi，即使局域网 HTTP 关闭、连接没有身份码也可使用。局域网软件则从连接详情复制包含真实网卡 IP 的 HTTP 地址，随请求携带该连接的身份码。
 
 ## 🗺️ 系统架构与同页交接
 
@@ -179,7 +179,7 @@ Nagi 用清晰的进程边界把通用 Chromium 驱动、席位写锁、MCP 治�
 在装有 Docker Compose v2 且具备公网 IPv4 的 Linux 服务器上放行 TCP 443，执行：
 
 ```sh
-curl -fL -o nagi-relay.tar.gz https://github.com/YufeiSun5/Nagi/releases/download/v0.1.33/nagi-relay-0.1.33.tar.gz && tar -xzf nagi-relay.tar.gz
+curl -fL -o nagi-relay.tar.gz https://github.com/YufeiSun5/Nagi/releases/download/v0.1.34/nagi-relay-0.1.34.tar.gz && tar -xzf nagi-relay.tar.gz
 sh nagi-relay/setup.sh 203.0.113.10
 ```
 

@@ -4,7 +4,7 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { SlotError } from '../slots/write-gate'
 import type { ProductionTasks, RemoteActor } from './production-tasks'
 
-export type ProductionAccess = {tasks:ProductionTasks;actor?:RemoteActor;users(action:unknown):Promise<unknown>;browserBusy():boolean;
+export type ProductionAccess = {tasks:ProductionTasks;actor?:RemoteActor;connectorReceipt?:boolean;users(action:unknown):Promise<unknown>;browserBusy():boolean;
   status():unknown;pair(origin:string,code:string):Promise<unknown>}
 // Business-specific operations keep their existing host-side WOS task and object authorization.
 const businessWrites = new Set(['wos_layout','wos_page_create','wos_calculation_property_roundtrip','wos_worker_save',

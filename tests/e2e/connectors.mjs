@@ -23,6 +23,7 @@ export async function checkConnectors({app,manager,userData,call,mark,evidence})
   const admin=a=>manager.evaluate(action=>window.nagi.connectorAdmin(action),a)
   const state=()=>manager.evaluate(()=>window.nagi.connectorState())
   assert.equal((await state()).plugins.length,0)
+  assert.equal((await state()).gateway.host,'0.0.0.0')
   const catalog=await admin({op:'catalog'})
   assert.deepEqual([...new Set(catalog.map(p=>p.id))].sort(),['mysql','odbc','postgresql'])
   const version=process.env.NAGI_TEST_CONNECTOR_VERSION || '1.0.0'
@@ -39,15 +40,19 @@ export async function checkConnectors({app,manager,userData,call,mark,evidence})
   const probe=createServer()
   await new Promise(ok=>probe.listen(0,'127.0.0.1',ok));const port=probe.address().port
   await new Promise(ok=>probe.close(ok))
-  await admin({op:'gateway',host:'127.0.0.1',enabled:true,port})
-  const send=(connection,token,input,localAddress='127.0.0.1')=>new Promise((resolve,reject)=>{
-    const req=request({hostname:'127.0.0.1',localAddress,port,path:'/v1/connections/'+connection+'/run',method:'POST',
+  await admin({op:'gateway',host:'0.0.0.0',enabled:true,port})
+  const send=(connection,token,input,localAddress='127.0.0.1',hostname='127.0.0.1')=>new Promise((resolve,reject)=>{
+    const req=request({hostname,localAddress,port,path:'/v1/connections/'+connection+'/run',method:'POST',
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+token}},res=>{
       let s='';res.on('data',b=>s+=b);res.on('end',()=>resolve({code:res.statusCode,...JSON.parse(s)}))
     });req.on('error',reject);req.end(JSON.stringify(input))
   })
   const create=await send(first,identities[0].token,{operation:'execute',statement:'CREATE TABLE checks (n INTEGER)'})
   assert.equal(create.code,200,JSON.stringify(create))
+  const lan=(await state()).gateway.addresses[0]
+  assert.ok(lan)
+  assert.equal((await send(first,identities[0].token,{operation:'ping'},lan.address,lan.address)).code,200)
+  mark('HTTP authenticated on the advertised LAN interface',{interface:lan.name,address:lan.address})
   assert.equal((await send(first,identities[0].token,{operation:'execute',statement:'insert into checks (n) values (?)',params:[42]},'127.0.0.2')).result.affected,1)
   const mcp=await call('run_connector_operation',{connection_id:first,operation:'query',statement:'select n from checks'})
   assert.deepEqual(mcp.body.rows,[[42]])

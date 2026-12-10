@@ -27,7 +27,7 @@ export function desktopFixtureSlot(cell, overrides = {}) {
   }
 }
 
-export async function launchDesktopRenderer({ state = { slots: [], profiles: [], takeover: null }, replies = {}, windowOptions = {}, rendererDirectory } = {}) {
+export async function launchDesktopRenderer({ state = { slots: [], profiles: [], takeover: null }, replies = {}, windowOptions = {}, rendererDirectory, preferences = {} } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'nagi-desktop-renderer-'))
   const entry = join(directory, 'desktop-fixture.mjs')
   const binary = join(directory, 'desktop-fixture.cjs')
@@ -42,7 +42,7 @@ const directory = ${JSON.stringify(directory)}
 const replies = ${JSON.stringify(replies)}
 const calls = []
 let state = ${JSON.stringify(state)}
-let preferences = { temporary_start_url: '', theme: 'dark' }
+let preferences = { temporary_start_url: '', theme: 'dark', ...${JSON.stringify(preferences)} }
 
 app.setName('NagiDesktopRendererFixture')
 app.setPath('userData', directory)

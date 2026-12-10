@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "package:mac:signed": "node scripts/package-mac-signed.mjs",
     "package:mac": "npm run build && electron-builder --mac dir --arm64",
+    "package:mac:release": "npm run package:mac -- --publish never && node scripts/package-mac-release.mjs",
     "test:unit": "node --experimental-strip-types --test tests/unit/*.test.ts tests/unit/*.test.mjs",
     "wos:check-page": "node scripts/wos-check-page-materials.mjs",
     "verify:wos-seat": "node scripts/verify-wos-seat.mjs",

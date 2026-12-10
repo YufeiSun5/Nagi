@@ -55,6 +55,34 @@ test('rate-limited checks include only newer releases with a verifiable installe
   assert.equal(requests.length, 3)
 })
 
+test('macOS uses its release feed and validates the archive when the API is rate limited', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'nagi-mac-update-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const releasesUrl = 'https://github.com/YufeiSun5/Nagi/releases'
+  const tag = 'mac-v0.1.35'
+  const filename = 'Nagi-0.1.35-arm64-mac.zip'
+  const archive = `${releasesUrl}/download/${tag}/${filename}`
+  const manifestUrl = `${releasesUrl}/download/${tag}/nagi-mac-update.json`
+  const atom = `<feed>${['v0.1.40', 'mac-v0.1.31', tag].map(entry =>
+    `<entry><id>tag:github.com,2008:Repository/123/${entry}</id></entry>`).join('')}</feed>`
+  let digest = null
+  const update = new ReleaseUpdate(directory, '0.1.31', true, async request => {
+    if (request.includes('api.github.com')) return new Response(null, { status: 403 })
+    if (request === releasesUrl + '.atom') return new Response(atom)
+    if (request === manifestUrl) return Response.json({ ...feed, tag_name: tag, body: 'Mac notes', assets: [
+      { ...asset, name: filename, browser_download_url: archive, digest }
+    ] })
+    assert.equal(request, archive)
+    return new Response(bytes)
+  }, {}, 'darwin')
+  assert.equal((await update.check()).phase, 'error')
+  digest = asset.digest
+  assert.deepEqual((await update.check()).versions, [{ version: '0.1.35', notes: 'Mac notes' }])
+  const file = await update.prepare()
+  assert.equal(file, join(directory, filename))
+  assert.deepEqual(await readFile(file), bytes)
+})
+
 test('hash mismatch leaves no installer and allows a clean retry', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'nagi-update-'))
   t.after(() => rm(directory, { recursive: true, force: true }))

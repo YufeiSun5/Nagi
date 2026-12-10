@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { UpdateState } from '../shared/desktop'
 
 const repo = 'YufeiSun5/Nagi'
+const releasesUrl = 'https://github.com/' + repo + '/releases'
 const release = z.object({
   tag_name: z.string().regex(/^(?:mac-)?v\d+\.\d+\.\d+$/), draft: z.literal(false), prerelease: z.boolean(),
   body: z.string().nullish(), previous_tags: z.array(z.string().regex(/^(?:mac-)?v\d+\.\d+\.\d+$/)).max(100).optional(),
@@ -113,6 +114,8 @@ export class ReleaseUpdate {
     this.status = { current: this.status.current, installable: this.status.installable, phase: 'checking', received: 0 }
     void this.cleanupStaleParts()
     try {
+      const isMac = this.platform === 'darwin'
+      const tagPrefix = isMac ? 'mac-v' : 'v'
       const options: RequestInit = { cache: 'no-store', signal: AbortSignal.timeout(25_000) }
       const response = await this.fetcher('https://api.github.com/repos/' + repo + '/releases?per_page=100', {
         ...options, headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Nagi-Desktop' }
@@ -122,25 +125,36 @@ export class ReleaseUpdate {
         await response.body?.cancel()
         const manifest = async (tag: string) => {
           const path = tag === 'latest' ? 'latest/download' : 'download/' + tag
-          const file = await this.fetcher('https://github.com/' + repo + '/releases/' + path + '/nagi-update.json', options)
+          const filename = isMac ? 'nagi-mac-update.json' : 'nagi-update.json'
+          const file = await this.fetcher(releasesUrl + '/' + path + '/' + filename, options)
           if (!file.ok) throw new Error('无法获取更新清单。')
           const data = release.parse(await file.json())
           if (tag !== 'latest' && data.tag_name !== tag) throw new Error('更新清单版本不符。')
           return data
         }
-        const latest = await manifest('latest')
-        const otherTags = [...new Set(latest.previous_tags)].filter(tag => compareVersions(tag.slice(1), this.status.current) > 0 &&
-          compareVersions(tag.slice(1), latest.tag_name.slice(1)) < 0)
-        const others = await Promise.allSettled(otherTags.map(manifest))
-        entries = [latest, ...others.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])]
+        if (isMac) {
+          const feed = await this.fetcher(releasesUrl + '.atom', options)
+          if (!feed.ok) throw new Error('无法获取 macOS 发行列表。')
+          const tags = new Set(Array.from((await feed.text()).matchAll(/<id>tag:github\.com,2008:Repository\/\d+\/(mac-v\d+\.\d+\.\d+)<\/id>/g),
+            match => match[1]))
+          const newer = [...tags].filter(tag => compareVersions(tag.slice(tagPrefix.length), this.status.current) > 0)
+          const updates = await Promise.allSettled(newer.map(manifest))
+          entries = updates.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
+          if (newer.length && !entries.length) throw new Error('无法获取 macOS 更新清单。')
+        } else {
+          const latest = await manifest('latest')
+          const otherTags = [...new Set(latest.previous_tags)].filter(tag => tag.startsWith(tagPrefix) &&
+            compareVersions(tag.slice(tagPrefix.length), this.status.current) > 0 &&
+            compareVersions(tag.slice(tagPrefix.length), latest.tag_name.slice(tagPrefix.length)) < 0)
+          const others = await Promise.allSettled(otherTags.map(manifest))
+          entries = [latest, ...others.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])]
+        }
       } else {
         if (!response.ok) throw new Error('无法连接 GitHub。')
         entries = z.array(z.unknown()).parse(await response.json())
       }
       const versions: NonNullable<UpdateState['versions']> = []
       let newerRelease = false
-      const isMac = this.platform === 'darwin'
-      const tagPrefix = isMac ? 'mac-v' : 'v'
       for (const entry of entries) {
         const parsed = release.safeParse(entry)
         if (!parsed.success) continue
@@ -152,11 +166,11 @@ export class ReleaseUpdate {
         if (compareVersions(version, this.status.current) <= 0 || this.available.has(version)) continue
         newerRelease = true
         const name = isMac ? `Nagi-${version}-arm64-mac.zip` : `Nagi-Setup-${version}-x64.exe`
-        const url = 'https://github.com/' + repo + '/releases/download/' + data.tag_name + '/' + name
+        const url = releasesUrl + '/download/' + data.tag_name + '/' + name
         const asset = data.assets.find(a => a.name === name && a.browser_download_url === url)
         if (!asset || asset.size <= 0 || asset.size > 512 * 1024 * 1024) continue
         const digestMatch = asset.digest?.match(/^sha256:([a-f0-9]{64})$/)
-        if (!isMac && !digestMatch) continue
+        if ((!isMac || !response.ok) && !digestMatch) continue
         this.available.set(version, {
           url,
           digest: digestMatch ? digestMatch[1] : null,

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
-import {readFile} from 'node:fs/promises'
-import { overviewDefaultWidth, overviewMinimumWidth, overviewSettingsWidth } from '../../src/shared/overview-layout.ts'
+import { overviewDefaultWidth, overviewMinimumWidth, overviewSettingsMinBesideWidth, overviewSettingsWidth } from '../../src/shared/overview-layout.ts'
 import { desktopFixtureSlot, launchDesktopRenderer } from './fixtures/desktop-renderer.mjs'
 
 const slots = [
@@ -9,7 +8,7 @@ const slots = [
   desktopFixtureSlot(3, { personal: true })
 ]
 const state = { slots, profiles: [], takeover: null }
-const { app, page, setState, close } = await launchDesktopRenderer({ state })
+const { app, page, setState, close } = await launchDesktopRenderer({ state, preferences: { layout_mode: 'multi' } })
 try {
   const getBounds = () => app.evaluate(() => globalThis.desktopFixture.host.getBounds())
   const workArea = await app.evaluate(() => globalThis.desktopFixture.workArea())
@@ -47,8 +46,7 @@ try {
   assert.equal(initial.width, Math.min(overviewDefaultWidth, workArea.width))
   await page.locator('.slot').last().waitFor()
   const initialCards = await cardPositions()
-  const reference = await readFile(new URL('../../test-results/slot-card-layout/seat.png', import.meta.url))
-  const ratio = reference.readUInt32BE(16) / reference.readUInt32BE(20)
+  const ratio = 356 / 252
   assert.ok(initialCards.every(card => Math.abs(card.height - card.width / ratio) < 1))
   if (initial.height >= 980) {
     assert.ok(initialCards[2].y + initialCards[2].height <= initial.height)
@@ -111,16 +109,18 @@ try {
     assert.equal(new Set(wideCards.map((card) => Math.round(card.x))).size, 3)
     assert.equal(new Set(wideCards.map((card) => Math.round(card.y))).size, 1)
     assert.ok(wideCards.every((card) => card.browserCard && card.actionsFit && card.width > card.height))
-    await openSettings()
-    await page.waitForFunction(() => document.querySelector('.settings-drawer')?.dataset.beside === 'true')
-    assert.deepEqual(await getBounds(), wide)
-    const besideCards = await cardPositions()
-    const besideMode = await mode()
-    assert.equal(new Set(besideCards.map((card) => Math.round(card.x))).size, 1)
-    assert.ok(besideCards.every((card) => card.x + card.width <= besideMode.x))
-    await closeSettings(wide.width)
-    assert.deepEqual(await getBounds(), wide)
-    assert.deepEqual(await cardPositions(), wideCards)
+    if (workArea.width - wide.width >= overviewSettingsMinBesideWidth) {
+      const expandedWidth = Math.min(workArea.width, wide.width + overviewSettingsWidth)
+      await openSettings()
+      await checkWidth(expandedWidth)
+      assert.deepEqual(await getBounds(), { ...wide, width: expandedWidth })
+      assert.deepEqual(await cardPositions(), wideCards)
+      assert.deepEqual(await mode(), {
+        beside: true, modal: false, x: wide.width, right: expandedWidth, windowWidth: expandedWidth
+      })
+      await closeSettings(wide.width)
+      assert.deepEqual(await getBounds(), wide)
+    }
   }
 
   const atRightEdge = { ...initial, x: workArea.x + workArea.width - narrowWidth, width: narrowWidth }
@@ -128,12 +128,41 @@ try {
   await checkWidth(atRightEdge.width)
   const narrowCards = await cardPositions()
   await openSettings()
-  assert.deepEqual(await getBounds(), atRightEdge)
-  assert.deepEqual(await mode(), { beside: false, modal: true, x: 0, right: narrowWidth, windowWidth: narrowWidth })
+  if (workArea.width - narrowWidth >= overviewSettingsMinBesideWidth) {
+    const width = Math.min(workArea.width, narrowWidth + overviewSettingsWidth)
+    await checkWidth(width)
+    assert.deepEqual(await getBounds(), { ...atRightEdge, x: workArea.x + workArea.width - width, width })
+    assert.deepEqual(await mode(), { beside: true, modal: false, x: narrowWidth, right: width, windowWidth: width })
+  } else {
+    assert.deepEqual(await getBounds(), atRightEdge)
+    assert.deepEqual(await mode(), { beside: false, modal: true, x: 0, right: narrowWidth, windowWidth: narrowWidth })
+  }
   assert.deepEqual(await cardPositions(), narrowCards)
   await closeSettings(atRightEdge.width)
   assert.deepEqual(await getBounds(), atRightEdge)
-  console.log('Single-column cards and overview settings geometry passed on isolated Electron.')
+  console.log('Multi-window overview and settings geometry passed on isolated Electron.')
+
+  if (workArea.width >= 1120) {
+    await setBounds({ ...initial, width: 1120 })
+    await checkWidth(1120)
+    await app.evaluate(() => globalThis.desktopFixture.host.webContents.send('desk:window-layout-changed', { mode: 'split', sidebarWidth: 380 }))
+    const splitter = page.getByRole('separator')
+    const stage = page.locator('.workspace-stage')
+    await splitter.waitFor()
+    assert.equal(new Set((await cardPositions()).map(card => card.x)).size, 1)
+    const { x, y, width } = await splitter.boundingBox()
+    await page.mouse.move(x + width / 2, y + 100)
+    await page.mouse.down()
+    await page.mouse.move(x + 300, y + 100)
+    await page.mouse.up()
+    assert.equal(new Set((await cardPositions()).map(card => card.x)).size, 2)
+    assert.ok((await stage.boundingBox()).width >= 360)
+    await setBounds({ ...initial, width: 900 })
+    await checkWidth(900)
+    await page.waitForFunction(() => document.querySelector('.workspace-stage').clientWidth >= 359)
+    assert.equal(new Set((await cardPositions()).map(card => card.x)).size, 1)
+    console.log('Split sidebar adds a second column on drag and retracts on resize.')
+  }
 } finally {
   await close()
 }

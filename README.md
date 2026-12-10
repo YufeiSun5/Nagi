@@ -101,11 +101,13 @@
   npm run dev          # 开发热重载版（独立数据目录 %APPDATA%\Nagi Dev，MCP 端口 47137）
   npm run package:win  # 打包正式安装包至 dist/Nagi-Setup-<version>-x64.exe（MCP 端口 47136）
   ```
-- **macOS（Apple Silicon `arm64`，需要 Node.js 26）**：
+- **macOS（Apple Silicon `arm64`）**：在 [GitHub Releases](https://github.com/YufeiSun5/Nagi/releases) 下载 `Nagi-<version>-arm64-mac.zip`。ZIP 使用 ad-hoc 签名，未经 Apple 公证。
+- **从源码运行 / 打包（macOS，需要 Node.js 26）**：
   ```sh
   npm ci
   npm run package:mac
   open dist/mac-arm64/Nagi.app
+  npm run package:mac:release  # 生成 GitHub 发行 ZIP 和 macOS 更新清单
   ```
   > 签名发行版运行 `npm run package:mac:signed`（需钥匙串中的 `Developer ID Application` 证书，多团队可设 `NAGI_SIGN_TEAM_ID`）。
 

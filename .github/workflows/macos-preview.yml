@@ -14,6 +14,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck && npm run build
+      - run: node --experimental-strip-types --test tests/unit/release-update.test.mjs
       - name: Package ad-hoc signed preview
         run: npx --no-install electron-builder --mac dir --arm64 --publish never
       - name: Verify packaged app and MCP
@@ -45,9 +46,10 @@ jobs:
           print('Packaged macOS app and authenticated connector inventory passed',ready['version'])
           PY
           node tests/e2e/macos-connector.mjs
-          version="$(node -p "require('./package.json').version")"
-          ditto -c -k --sequesterRsrc --keepParent "$app" "dist/Nagi-$version-macOS-arm64-preview.zip"
+          node scripts/package-mac-release.mjs "$app"
       - uses: actions/upload-artifact@v4
         with:
           name: macos-preview
-          path: dist/Nagi-*-macOS-arm64-preview.zip
+          path: |
+            dist/Nagi-*-arm64-mac.zip
+            dist/nagi-mac-update.json

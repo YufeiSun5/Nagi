@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:net'
+import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { checkProjectTaskOverview } from './connectors.mjs'
+import { startFixture } from './fixture.mjs'
 
 const profile = join(homedir(),'Library/Application Support/Nagi')
 const ready = JSON.parse(await readFile(join(profile,'nagi-ready.json'),'utf8'))
@@ -24,7 +27,80 @@ const browser = await chromium.connectOverCDP('http://127.0.0.1:'+debugPort)
 const desk = browser.contexts()[0].pages().find(page=>page.url().startsWith('file:'))
 assert.ok(desk)
 const admin = action=>desk.evaluate(a=>window.nagi.connectorAdmin(a),action)
+
+async function record(options, expectedFilename) {
+  const started = await call('start_recording', options)
+  assert.equal(started.capture_mode, 'canvas')
+  assert.equal(started.filename, expectedFilename)
+  await delay(850)
+  const saved = await call('stop_recording', { recording_id: started.recording_id })
+  assert.equal(saved.path, started.path)
+  assert.ok(saved.duration_ms > 0)
+  const bytes = await readFile(saved.path)
+  assert.equal(bytes.length, saved.bytes)
+  const size = await desk.evaluate(async data => {
+    const video = document.createElement('video')
+    const url = URL.createObjectURL(new Blob([Uint8Array.fromBase64(data)], { type: 'video/mp4' }))
+    try {
+      await new Promise((resolve, reject) => {
+        video.onloadeddata = resolve
+        video.onerror = () => reject(new Error(video.error?.message ?? 'MP4 decode error'))
+        video.src = url
+      })
+      return [video.videoWidth, video.videoHeight]
+    } finally {
+      video.removeAttribute('src')
+      video.load()
+      URL.revokeObjectURL(url)
+    }
+  }, bytes.toString('base64'))
+  assert.deepEqual(size, [started.width, started.height])
+}
+
+async function checkWorkspace() {
+  await call('set_nagi_window_layout', { layout_mode: 'multi' })
+  await desk.locator('.overview:not(.workspace-sidebar)').waitFor()
+  await record({ target: 'overview', name: 'macOS 验收', window_size: { width: 480, height: 550 } }, 'macOS 验收.mp4')
+  const layout = await call('set_nagi_window_layout', { layout_mode: 'split' })
+  assert.equal(layout.layout_mode, 'split')
+  await desk.locator('.workspace-split').waitFor()
+  const dimensions = await call('set_nagi_window_size', { target: 'nagi_window', width: 850, height: 550 })
+  assert.ok(Math.abs(dimensions.width - 850) <= 1 && Math.abs(dimensions.height - 550) <= 1, JSON.stringify(dimensions))
+  assert.deepEqual((await call('list_nagi_windows')).windows[0], dimensions)
+  await checkProjectTaskOverview({ manager: desk, userData: profile, mark: name => console.log('PASS', name),
+    evidence: process.env.RUNNER_TEMP ?? tmpdir() })
+
+  const fixture = await startFixture()
+  let slot_id
+  try {
+    const slot = await call('start_slot', { profile_id: 'Mac release media', url: fixture.origin, platform: 'web',
+      viewport: { width: 640, height: 480 }, ephemeral: true })
+    slot_id = slot.slot_id
+    let page
+    for (let attempt = 0; attempt < 70; attempt++) {
+      page = (await call('list_slots')).slots.find(item => item.slot_id === slot_id)?.pages[0]
+      if (page?.ready) break
+      await delay(150)
+    }
+    assert.ok(page?.ready, 'Media test page did not become ready')
+    const target = { slot_id, page_id: page.page_id }
+    for (const filename of ['macOS 验收.png', 'macOS 验收 (1).png']) {
+      const shot = await mcp.callTool({ name: 'screenshot', arguments: { ...target, name: 'macOS 验收.png' } })
+      assert.ok(!shot.isError, shot.content[0]?.text)
+      const saved = JSON.parse(shot.content[0].text)
+      assert.equal(saved.filename, filename)
+      assert.deepEqual(await readFile(saved.path), Buffer.from(shot.content[1].data, 'base64'))
+    }
+    await record({ ...target, target: 'page', name: 'macOS 验收.mp4' }, 'macOS 验收 (1).mp4')
+    console.log('PASS packaged macOS named PNG and MP4, playable overview and background page recording, and MCP window sizing')
+  } finally {
+    try { if (slot_id) await call('stop_slot', { slot_id }) }
+    finally { fixture.close() }
+  }
+}
+
 try {
+  await checkWorkspace()
   const inventory = new Set((await mcp.listTools()).tools.map(tool => tool.name))
   for (const name of ['set_nagi_preferences', 'list_nagi_media_files', 'manage_nagi_toolsets', 'get_nagi_lan_share',
     'manage_nagi_direct_share', 'get_connector_settings', 'manage_connector_settings', 'get_nagi_update_status']) {

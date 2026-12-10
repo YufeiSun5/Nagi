@@ -7,8 +7,10 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 
 export async function checkProjectTaskOverview({app,manager,userData,mark,evidence}){
-  const host=await app.browserWindow(manager)
-  await host.evaluate(win=>win.showInactive())
+  if (app) {
+    const host=await app.browserWindow(manager)
+    await host.evaluate(win=>win.showInactive())
+  }
   const folder=join(userData,'project-tasks')
   await mkdir(folder,{recursive:true})
   const id=randomUUID(), start=Date.now()-3600000, file=join(folder,start+'-'+id+'.json')

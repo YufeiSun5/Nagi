@@ -23,9 +23,13 @@ jobs:
           app="$(find dist -type d -name Nagi.app -prune | head -1)"
           test -n "$app"
           codesign --verify --deep --strict "$app"
-          "$app/Contents/MacOS/Nagi" --background >"$RUNNER_TEMP/nagi-start.log" 2>&1 &
+          brew list postgresql@16 >/dev/null 2>&1 || brew install postgresql@16
+          pg="$(brew --prefix postgresql@16)/bin"
+          "$pg/initdb" -D "$RUNNER_TEMP/nagi-pg" -U fixture -A trust
+          "$pg/pg_ctl" -D "$RUNNER_TEMP/nagi-pg" -o "-h 127.0.0.1 -p 25432" -l "$RUNNER_TEMP/nagi-pg.log" -w start
+          "$app/Contents/MacOS/Nagi" --background --remote-debugging-port=0 >"$RUNNER_TEMP/nagi-start.log" 2>&1 &
           pid=$!
-          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          trap 'kill "$pid" 2>/dev/null || true; "$pg/pg_ctl" -D "$RUNNER_TEMP/nagi-pg" -m fast stop' EXIT
           python3 - <<'PY'
           import json, pathlib, time, urllib.request
           profile=pathlib.Path.home()/'Library/Application Support/Nagi'
@@ -40,6 +44,7 @@ jobs:
           assert ready['version']==json.loads(pathlib.Path('package.json').read_text())['version']
           print('Packaged macOS app and authenticated connector inventory passed',ready['version'])
           PY
+          node tests/e2e/macos-connector.mjs
           version="$(node -p "require('./package.json').version")"
           ditto -c -k --sequesterRsrc --keepParent "$app" "dist/Nagi-$version-macOS-arm64-preview.zip"
       - uses: actions/upload-artifact@v4

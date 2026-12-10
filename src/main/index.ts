@@ -12,6 +12,7 @@ import { listenMcp } from '../mcp/server'
 import { ProductionLink } from './production-link'
 import { safeStorage } from 'electron'
 import { Connectors } from './connectors'
+import { connectorVault } from './connector-vault'
 import { ProductionTasks } from '../mcp/production-tasks'
 import { Harness } from '../browser/harness'
 import { trustedWosLoginPath, wosAssignmentSource } from '../sites/wos-login'
@@ -697,9 +698,8 @@ async function run() {
   app.once('before-quit', () => lan.stop())
 
   const productionTasks = new ProductionTasks(join(directory,'production-tasks.sqlite'))
-  const connectors = new Connectors(join(directory,'connectors'),{
-    seal:value=>safeStorage.encryptString(value),open:bytes=>safeStorage.decryptString(bytes)
-  },(url,options)=>net.fetch(url as string,options))
+  const connectors = new Connectors(join(directory,'connectors'),connectorVault(directory,safeStorage),
+    (url,options)=>net.fetch(url as string,options))
   connectors.guard = (id,work)=>productionTasks.guard('connection:'+id,work)
   await connectors.start()
   app.once('will-quit',()=>connectors.close())

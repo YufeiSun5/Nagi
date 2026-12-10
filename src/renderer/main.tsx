@@ -23,7 +23,7 @@ const blank: DeskState = { slots: [], profiles: [], takeover: null }
 const windowsDesktop = window.nagi.windows
 document.documentElement.classList.toggle('windows', windowsDesktop)
 
-function WindowControls({ overview = false }: { overview?: boolean }) {
+function WindowControls({ overview = false, onMaximize }: { overview?: boolean; onMaximize?: () => void }) {
   const { t } = useI18n()
   const [maximized, setMaximized] = useState(false)
   useEffect(() => {
@@ -37,7 +37,10 @@ function WindowControls({ overview = false }: { overview?: boolean }) {
     <button aria-label={t.winMinimize} title={overview ? t.winMinimizeTray : t.winMinimizeTip} onClick={() => void window.nagi.windowAction('minimize')}>
       <svg viewBox="0 0 16 16"><path d="M3 8.5h10" /></svg>
     </button>
-    <button aria-label={maximizeLabel} title={maximizeLabel} onClick={() => void window.nagi.windowAction('maximize').then(setMaximized)}>
+    <button aria-label={maximizeLabel} title={maximizeLabel} onClick={() => {
+      if (onMaximize) onMaximize()
+      else void window.nagi.windowAction('maximize').then(setMaximized)
+    }}>
       <svg viewBox="0 0 16 16">{maximized ? <path d="M5.5 4.5v-2h8v8h-2m-9-6h9v9h-9z" /> : <rect x="3.5" y="3.5" width="9" height="9" />}</svg>
     </button>
     <button aria-label={t.winClose} title={t.winCloseTip} onClick={() => void window.nagi.windowAction('close')}>
@@ -3046,6 +3049,7 @@ function App() {
   const [splitSlotId, setSplitSlotId] = useState('')
   const [sidebarWidth, setSidebarWidth] = useState(380)
   const [tempLayoutMode, setTempLayoutMode] = useState<LayoutMode | null>(null)
+  const [layoutTransition, setLayoutTransition] = useState<'expanding' | 'collapsing' | null>(null)
   const [error, setError] = useState('')
   const [viewPageId, setViewPageId] = useState('')
   const [actualSize, setActualSize] = useState(false)
@@ -3306,7 +3310,7 @@ function App() {
       <div className="empty-orb empty-orb-sm"><div className="empty-icon"><Icon name="windows" /></div></div>
       <p>{t.seatEnded}</p>
       <button onClick={() => run(window.nagi.closeSeat)}>{t.closeWindowBtn}</button>
-    </div> : <div className={splitMode ? 'workspace-split' : undefined} style={splitMode ? { gridTemplateColumns: `${sidebarWidth}px 4px minmax(0, 1fr)` } : undefined}>
+    </div> : <div className={splitMode ? 'workspace-split' : undefined} data-layout-transition={layoutTransition ?? undefined} style={splitMode ? { gridTemplateColumns: `${sidebarWidth}px 4px minmax(0, 1fr)` } : undefined}>
       <div className={splitMode ? 'overview workspace-sidebar' : 'overview'} style={overviewWidthExpr ? { width: overviewWidthExpr } : undefined}>
       <header className="bar drag-region">
         <div className="brand">
@@ -3419,11 +3423,30 @@ function App() {
           </button>}
           <button className="icon-button bar-settings" aria-label={splitMode ? t.switchToMultiAria : t.switchToSplitAria}
             aria-pressed={splitMode}
+            disabled={layoutTransition !== null}
             title={splitMode ? t.switchToMultiTip : t.switchToSplitTip}
             onClick={() => run(async () => {
-              const nextMode: LayoutMode = splitMode ? 'multi' : 'split'
-              setTempLayoutMode(nextMode)
-              await window.nagi.setWindowLayout(nextMode)
+              if (splitMode) {
+                setLayoutTransition('collapsing')
+                try {
+                  await window.nagi.setWindowLayout('multi', { sidebarWidth, animate: true })
+                  setSplitSlotId('')
+                  setViewPageId('')
+                  setTempLayoutMode('multi')
+                } finally {
+                  setLayoutTransition(null)
+                }
+              } else {
+                const lockedWidth = Math.max(290, Math.min(540, Math.round(window.innerWidth)))
+                setSidebarWidth(lockedWidth)
+                setLayoutTransition('expanding')
+                setTempLayoutMode('split')
+                try {
+                  await window.nagi.setWindowLayout('split', { sidebarWidth: lockedWidth, animate: true })
+                } finally {
+                  setLayoutTransition(null)
+                }
+              }
             })}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
               <rect x="3" y="4" width="18" height="16" rx="3" />
@@ -3445,7 +3468,12 @@ function App() {
           }}>
             <Icon name="settings" />
           </button>
-          {windowsDesktop && !splitMode && <WindowControls overview />}
+          {windowsDesktop && !splitMode && <WindowControls overview onMaximize={() => run(async () => {
+            const lockedWidth = Math.max(290, Math.min(540, Math.round(window.innerWidth)))
+            setSidebarWidth(lockedWidth)
+            setTempLayoutMode('split')
+            await window.nagi.setWindowLayout('split', { sidebarWidth: lockedWidth, maximize: true })
+          })} />}
         </div>
       </header>
       {desk.wos_config_access && <p className="drawer-issue wos-config-access" role="status">

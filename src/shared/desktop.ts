@@ -87,6 +87,7 @@ export type DesktopContext =
 export type ThemeMode = 'system' | 'light' | 'dark'
 export type UiLanguage = 'zh' | 'en' | 'ja'
 export type LayoutMode = 'multi' | 'split'
+export type WindowLayoutOptions = { sidebarWidth?: number; animate?: boolean; maximize?: boolean }
 export type DesktopPreferences = { temporary_start_url: string; personal_start_extension?: string; theme: ThemeMode; language?: UiLanguage; layout_mode?: LayoutMode }
 export type DesktopPreferencesPatch = Omit<Partial<DesktopPreferences>, 'personal_start_extension'> & {
   personal_start_extension?: string | null
@@ -148,7 +149,7 @@ export interface Desktop {
   subscribe(listener: (state: DeskState) => void): () => void
   preferences(): Promise<DesktopPreferences>
   settingsLayout(open: boolean): Promise<{ overviewWidth: number } | null>
-  setWindowLayout(mode: LayoutMode): Promise<void>
+  setWindowLayout(mode: LayoutMode, options?: WindowLayoutOptions): Promise<void>
   savePreferences(preferences: DesktopPreferencesPatch): Promise<DesktopPreferences>
   subscribePreferences(listener: (preferences: DesktopPreferences) => void): () => void
   resolvedTheme(): Promise<'light' | 'dark'>

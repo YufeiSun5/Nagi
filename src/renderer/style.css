@@ -2989,6 +2989,7 @@ dialog.confirm-popover::backdrop {
   color: var(--muted);
   font-size: 12.5px;
   font-weight: 520;
+  white-space: nowrap;
 }
 
 .segmented-control button:hover:not(:disabled) {
@@ -3005,7 +3006,9 @@ dialog.confirm-popover::backdrop {
 }
 
 .segmented-compact { margin-bottom: 12px; }
-.segmented-theme { margin-bottom: 0; width: 176px; flex: none; }
+.pref-row .segmented-control { margin-bottom: 0; flex: none; }
+.pref-row .segmented-control button { height: 26px; font-size: 12px; padding: 0 10px; }
+.segmented-theme { margin-bottom: 0; min-width: 176px; flex: none; }
 .segmented-theme button { height: 26px; font-size: 12px; padding: 0 8px; }
 
 .field-block {
@@ -7463,6 +7466,22 @@ details[open] > summary .summary-chevron {
   height: 100vh;
   overflow: hidden;
   background: var(--shell-toolbar-bg);
+  transition: opacity 160ms var(--ease);
+}
+
+.workspace-split[data-layout-transition="collapsing"] .workspace-stage,
+.workspace-split[data-layout-transition="collapsing"] .workspace-splitter {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.workspace-split[data-layout-transition="expanding"] .workspace-stage {
+  animation: splitStageExpand 210ms var(--ease) both;
+}
+
+@keyframes splitStageExpand {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .workspace-stage .page-tabs {

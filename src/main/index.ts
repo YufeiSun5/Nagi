@@ -174,12 +174,53 @@ async function run() {
     const y = Math.round(workArea.y + Math.max(0, (workArea.height - height) / 2))
     return { x, y, width, height }
   }
-  let preSplitBounds: Electron.Rectangle | undefined
+  let lastSplitWidth: number | undefined
+  let lastMultiWidth: number | undefined
   let activeWindowLayout: 'multi' | 'split' = preferences.layout_mode ?? 'split'
+  let layoutAnimGeneration = 0
 
-  async function applyWindowLayout(nextLayout: 'multi' | 'split') {
-    if (activeWindowLayout === nextLayout || window.isDestroyed()) return
+  function animateWindowBounds(host: BrowserWindow, from: Electron.Rectangle, to: Electron.Rectangle, durationMs = 200): Promise<void> {
+    const gen = ++layoutAnimGeneration
+    if (from.x === to.x && from.y === to.y && from.width === to.width && from.height === to.height) {
+      return Promise.resolve()
+    }
+    return new Promise((resolve) => {
+      const start = Date.now()
+      const timer = setInterval(() => {
+        if (gen !== layoutAnimGeneration || host.isDestroyed()) {
+          clearInterval(timer)
+          resolve()
+          return
+        }
+        const elapsed = Date.now() - start
+        const t = Math.min(1, elapsed / durationMs)
+        const ease = 1 - Math.pow(1 - t, 3)
+        const next: Electron.Rectangle = t >= 1 ? to : {
+          x: Math.round(from.x + (to.x - from.x) * ease),
+          y: Math.round(from.y + (to.y - from.y) * ease),
+          width: Math.round(from.width + (to.width - from.width) * ease),
+          height: Math.round(from.height + (to.height - from.height) * ease)
+        }
+        host.setBounds(next)
+        if (t >= 1) {
+          clearInterval(timer)
+          resolve()
+        }
+      }, 12)
+    })
+  }
+
+  async function applyWindowLayout(
+    nextLayout: 'multi' | 'split',
+    options: { sidebarWidth?: number; animate?: boolean; maximize?: boolean } = {}
+  ) {
+    if (window.isDestroyed()) return
+    if (activeWindowLayout === nextLayout) {
+      if (options.maximize && !window.isMaximized()) window.maximize()
+      return
+    }
     activeWindowLayout = nextLayout
+    layoutAnimGeneration++
     if (nextLayout === 'split') {
       for (const seat of [...seatWindows.values()]) {
         if (!seat.host.isDestroyed()) {
@@ -188,27 +229,45 @@ async function run() {
         }
       }
       if (window.isMaximized()) window.unmaximize()
-      preSplitBounds = window.getBounds()
-      window.setMinimumSize(820, 540)
       const current = window.getBounds()
-      if (current.width < 960) {
-        window.setBounds(splitWorkspaceBounds(current), process.platform === 'darwin')
+      const workArea = screen.getDisplayMatching(current).workArea
+      lastMultiWidth = Math.max(320, Math.min(540, Math.round(options.sidebarWidth ?? current.width)))
+      const desiredWidth = Math.max(current.width + 520, lastSplitWidth ?? Math.min(1340, workArea.width - 48))
+      const targetWidth = Math.max(820, Math.min(desiredWidth, workArea.width))
+      const targetHeight = Math.min(current.height, workArea.height)
+      const targetY = Math.max(workArea.y, Math.min(current.y, workArea.y + workArea.height - targetHeight))
+      const targetX = Math.max(workArea.x, Math.min(current.x, workArea.x + workArea.width - targetWidth))
+      const target: Electron.Rectangle = { x: targetX, y: targetY, width: targetWidth, height: targetHeight }
+      if (options.maximize) {
+        window.setMinimumSize(820, 540)
+        window.setBounds(target)
+        window.maximize()
+      } else if (options.animate) {
+        await animateWindowBounds(window, current, target)
+        if (!window.isDestroyed() && activeWindowLayout === 'split') window.setMinimumSize(820, 540)
+      } else {
+        window.setMinimumSize(820, 540)
+        window.setBounds(target, process.platform === 'darwin')
       }
     } else {
       if (service.snapshot(true, window).takeover) {
         await service.release(window).catch(() => undefined)
       }
       if (window.isMaximized()) window.unmaximize()
+      const current = window.getBounds()
+      if (current.width >= 820) lastSplitWidth = current.width
       const base = overviewWindowOptions()
       window.setMinimumSize(base.minWidth ?? 320, base.minHeight ?? 520)
-      const restore = preSplitBounds ?? {
-        x: window.getBounds().x,
-        y: window.getBounds().y,
-        width: base.width ?? 440,
-        height: base.height ?? 780
+      const targetWidth = Math.max(
+        base.minWidth ?? 320,
+        Math.min(540, Math.round(options.sidebarWidth ?? lastMultiWidth ?? base.width ?? 440))
+      )
+      const target: Electron.Rectangle = { x: current.x, y: current.y, width: targetWidth, height: current.height }
+      if (options.animate) {
+        await animateWindowBounds(window, current, target)
+      } else {
+        window.setBounds(target, process.platform === 'darwin')
       }
-      window.setBounds(restore, process.platform === 'darwin')
-      preSplitBounds = undefined
     }
   }
 
@@ -1023,9 +1082,15 @@ async function run() {
     }
     return setOverviewSettingsOpen(open)
   })
-  handle('window-layout', (host, rawMode) => {
+  handle('window-layout', (host, rawMode, rawOptions) => {
     if (host !== window) throw new Error('Change layout in the seat overview.')
-    return applyWindowLayout(z.enum(['multi', 'split']).parse(rawMode))
+    const mode = z.enum(['multi', 'split']).parse(rawMode)
+    const options = z.object({
+      sidebarWidth: z.number().finite().min(260).max(640).optional(),
+      animate: z.boolean().optional(),
+      maximize: z.boolean().optional()
+    }).optional().parse(rawOptions)
+    return applyWindowLayout(mode, options)
   })
   handle('save-preferences', (host, raw) => {
     if (host !== window) throw new Error('Open settings in the seat overview.')

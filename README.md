@@ -15,7 +15,7 @@
   <a href="https://github.com/YufeiSun5/Nagi/releases/latest"><b>📦 下载最新版</b></a>
 </p>
 
-![Version](https://img.shields.io/badge/release-v0.1.29-E0563C?style=flat-square)
+![Version](https://img.shields.io/badge/release-v0.1.30-E0563C?style=flat-square)
 ![Windows](https://img.shields.io/badge/Windows-x64-0EA5E9?style=flat-square&logo=windows&logoColor=white)
 ![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-1F2937?style=flat-square&logo=apple&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP%20%26%20stdio-6366F1?style=flat-square)

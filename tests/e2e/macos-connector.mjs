@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
+import { BufferSource, EncodedPacketSink, Input, MP4 } from 'mediabunny'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { checkProjectTaskOverview } from './connectors.mjs'
@@ -38,23 +39,32 @@ async function record(options, expectedFilename) {
   assert.ok(saved.duration_ms > 0)
   const bytes = await readFile(saved.path)
   assert.equal(bytes.length, saved.bytes)
-  const size = await desk.evaluate(async data => {
-    const video = document.createElement('video')
-    const url = URL.createObjectURL(new Blob([Uint8Array.fromBase64(data)], { type: 'video/mp4' }))
-    try {
-      await new Promise((resolve, reject) => {
-        video.onloadeddata = resolve
-        video.onerror = () => reject(new Error(video.error?.message ?? 'MP4 decode error'))
-        video.src = url
+  const input = new Input({ formats: [MP4], source: new BufferSource(bytes) })
+  try {
+    const track = await input.getPrimaryVideoTrack()
+    assert.ok(track)
+    const config = await track.getDecoderConfig()
+    const keyframe = await new EncodedPacketSink(track).getFirstKeyPacket()
+    assert.ok(config && keyframe)
+    const { description, ...decoderConfig } = config
+    const size = await desk.evaluate(async ({ decoderConfig, description, data, timestamp }) => {
+      let size
+      let failure
+      const decoder = new VideoDecoder({
+        output(frame) { size = [frame.displayWidth, frame.displayHeight]; frame.close() },
+        error(error) { failure = error }
       })
-      return [video.videoWidth, video.videoHeight]
-    } finally {
-      video.removeAttribute('src')
-      video.load()
-      URL.revokeObjectURL(url)
-    }
-  }, bytes.toString('base64'))
-  assert.deepEqual(size, [started.width, started.height])
+      try {
+        decoder.configure({ ...decoderConfig, description: description && Uint8Array.fromBase64(description) })
+        decoder.decode(new EncodedVideoChunk({ type: 'key', timestamp, data: Uint8Array.fromBase64(data) }))
+        await decoder.flush()
+        if (failure) throw failure
+        return size
+      } finally { if (decoder.state !== 'closed') decoder.close() }
+    }, { decoderConfig, description: description && Buffer.from(new Uint8Array(description)).toString('base64'),
+      data: Buffer.from(keyframe.data).toString('base64'), timestamp: Math.round(keyframe.timestamp * 1e6) })
+    assert.deepEqual(size, [started.width, started.height])
+  } finally { input.dispose() }
 }
 
 async function checkWorkspace() {

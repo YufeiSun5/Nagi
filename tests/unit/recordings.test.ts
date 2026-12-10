@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { RecordingManager } from '../../src/main/recordings.ts'
+import { saveScreenshot } from '../../src/main/media-files.ts'
 import { FilePathSource, Input, MP4 } from 'mediabunny'
 
 function fakeHost() {
@@ -19,6 +20,22 @@ function fakeSource(sourceId = 'tab-source-1') {
     getMediaSourceId: () => sourceId
   } as unknown as Electron.WebContents
 }
+
+test('preserves requested names and reserves unique names for concurrent captures', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'nagi-names-'))
+  try {
+    const manager = new RecordingManager(dir)
+    const owner = fakeHost()
+    const options = { name:'现场 v1.2.MP4', width:640, height:360 }
+    const runs = await Promise.all([1, 2].map(() => manager.begin(owner, fakeSource(), options)))
+    assert.deepEqual(runs.map(run => run.filename).sort(), ['现场 v1.2 (1).MP4', '现场 v1.2.MP4'])
+    await Promise.all(runs.map(run => manager.cancel(owner, run.id)))
+    const shots = await Promise.all(['first', 'second'].map(data => saveScreenshot(dir, Buffer.from(data).toString('base64'), '现场 v1.2.PNG')))
+    assert.deepEqual(shots.map(shot => shot.filename).sort(), ['现场 v1.2 (1).PNG', '现场 v1.2.PNG'])
+    assert.deepEqual(await Promise.all(shots.map(shot => readFile(shot.path, 'utf8'))), ['first', 'second'])
+    for (const name of ['', '   ', '../outside', 'NUL.png']) await assert.rejects(saveScreenshot(dir, '', name))
+  } finally { await rm(dir, {recursive:true, force:true}) }
+})
 
 test('streams chunks to a timestamped mp4 file and finishes cleanly', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'nagi-rec-test-'))

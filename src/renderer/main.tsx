@@ -2871,7 +2871,7 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
       const { recordVideoTrack } = await import('./recordVideoTrack')
       const session = await window.nagi.startRecording({ ...target, extension: 'mp4' })
       sessionId = session.id
-      if (session.capture_mode === 'canvas' && target.kind === 'page') {
+      if (session.capture_mode === 'canvas') {
         const canvas = document.createElement('canvas')
         canvas.width = session.width
         canvas.height = session.height
@@ -2889,7 +2889,8 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
           void writer.close().catch(() => undefined)
         }
         const drawOnce = async () => {
-          const bytes = await window.nagi.recordingFrame(target.slotId, target.pageId).catch(() => null)
+          const frame = target.kind === 'window' ? window.nagi.recordingFrame() : window.nagi.recordingFrame(target.slotId, target.pageId)
+          const bytes = await frame.catch(() => null)
           if (!bytes || !bytes.byteLength || pumpStopped) return false
           const copy = new Uint8Array(bytes.byteLength)
           copy.set(bytes)
@@ -2963,8 +2964,8 @@ function useWindowRecorder(onError: (problem: unknown) => void) {
         capture_mode: session.capture_mode,
         filename: session.filename,
         path: session.path,
-        width: session.width,
-        height: session.height
+        width: video.width,
+        height: video.height
       }
     } catch (problem) {
       stopPump?.()

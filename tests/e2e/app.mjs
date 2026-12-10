@@ -301,6 +301,128 @@ try {
     await launch()
     const {checkConnectors}=await import('./connectors.mjs')
     await checkConnectors({app,manager,userData,call,mark,evidence})
+  } else if (process.argv.includes('--named-media')) {
+    await launch()
+    await (await app.browserWindow(manager)).evaluate(win => win.showInactive())
+    const { tools } = await mcp.listTools()
+    const schema = name => tools.find(tool => tool.name === name).inputSchema.properties
+    const targets = ['page', 'overview', 'nagi_window', 'seat_window']
+    assert.deepEqual(new Set(schema('start_recording').target.enum), new Set(targets))
+    assert.ok(schema('start_recording').name && schema('screenshot').name && schema('screenshot').region_ref)
+    for (const layout_mode of ['multi', 'split']) {
+      const layout = (await call('set_nagi_window_layout', { layout_mode })).body
+      assert.equal(layout.layout_mode, layout_mode)
+      await manager.locator(layout_mode === 'split' ? '.workspace-split' : '.overview:not(.workspace-sidebar)').waitFor()
+    }
+    const mainSize = { width: 916, height: 584 }
+    const checkSize = (actual, requested) => {
+      for (const key of ['width','height']) assert.ok(Math.abs(actual[key] - requested[key]) <= 1,
+        `DPI rounding for ${key}: requested ${requested[key]}, actual ${actual[key]}`)
+    }
+    const mainResize = (await call('set_nagi_window_size', {target:'nagi_window', ...mainSize})).body
+    checkSize(mainResize, mainSize)
+    assert.deepEqual((await call('list_nagi_windows')).body.windows[0], mainResize)
+    const seat = await start('Media', 'web', fixture.origin + '/state-component?kind=tabulator')
+    const where = target(await readySlot(seat.slot_id))
+    const regions = (await call('query_page_state', { ...where, query: { limit: 20 } })).body.regions
+    assert.ok(regions.length)
+    for (const [args, expected] of [
+      [{ name: '步骤 1.png' }, '步骤 1.png'],
+      [{ name: '步骤 1', region_ref: regions[0].ref }, '步骤 1 (1).png'],
+      [{}, undefined]
+    ]) {
+      const { body, value } = await call('screenshot', { ...where, ...args })
+      if (expected) assert.equal(body.filename, expected)
+      else assert.match(body.filename, /^nagi-\d{8}-\d{6}.*\.png$/)
+      const png = await readFile(body.path)
+      assert.deepEqual(png, Buffer.from(value.content[1].data, 'base64'))
+      if (args.region_ref) assert.equal(PNG.sync.read(png).width, body.region.width)
+      mark('截图文件与 MCP 返回 PNG 一致', { filename: body.filename })
+    }
+    const playerWindow = app.waitForEvent('window')
+    await app.evaluate(async ({BrowserWindow}) => {
+      const host = new BrowserWindow({show:false})
+      await host.loadURL('about:blank')
+    })
+    const player = await playerWindow
+    for (const [index, mode] of targets.entries()) {
+      const args = mode === 'page' || mode === 'seat_window' ? where : {}
+      const name = index === 3 ? {} : index === 2 ? { label: '步骤 1' } : { name: '步骤 1.mp4' }
+      const window_size = mode === 'page' ? undefined : mode === 'overview' ? {width:480,height:580} : mainSize
+      if (mode === 'overview') await manager.evaluate(() => {
+        const swatch = document.createElement('div')
+        swatch.id = 'recording-colour-check'
+        swatch.style.cssText = 'position:fixed;inset:0 auto auto 0;width:64px;height:64px;background:#28ce72;z-index:2147483647;pointer-events:none'
+        document.body.append(swatch)
+      })
+      const { body: run } = await call('start_recording', { target: mode, ...args, ...name, window_size })
+      const expectedLayout = mode === 'overview' || mode === 'seat_window' ? 'multi' : 'split'
+      assert.equal(run.layout_mode, expectedLayout)
+      await manager.locator(expectedLayout === 'split' ? '.workspace-split' : '.overview:not(.workspace-sidebar)').waitFor()
+      if (window_size) {
+        checkSize(run.window_size, window_size)
+        let view = manager
+        if (mode === 'seat_window') {
+          const views = await Promise.all(app.windows().map(async page => ({
+            page, context: await page.evaluate(() => window.nagi?.context()).catch(() => null)
+          })))
+          view = views.find(({context}) => context?.slotId === where.slot_id && !context.popover)?.page
+        }
+        assert.ok(view)
+        const measured = await (await app.browserWindow(view)).evaluate(host => host.getContentBounds())
+        assert.equal(run.window_size.width, measured?.width)
+        assert.equal(run.window_size.height, measured?.height)
+      } else assert.equal(run.window_size, undefined)
+      assert.equal(run.capture_mode, {page:'canvas', overview:'canvas', nagi_window:'window', seat_window:'window'}[mode])
+      if (index < 3) assert.equal(run.filename, index ? `步骤 1 (${index}).mp4` : '步骤 1.mp4')
+      else assert.match(run.filename, /^Nagi-.*\.mp4$/)
+      assert.ok((await call('list_recordings')).body.active.some(entry => entry.filename === run.filename))
+      await delay(850)
+      const { body: saved } = await call('stop_recording', { recording_id: run.recording_id })
+      assert.equal(saved.filename, run.filename)
+      assert.equal(saved.path, run.path)
+      const mp4 = await readFile(saved.path)
+      assert.equal(mp4.length, saved.bytes)
+      assert.equal(mp4.toString('ascii', 4, 8), 'ftyp')
+      assert.ok(saved.duration_ms > 0)
+      const decoded = await player.evaluate(async base64 => {
+        const video = document.createElement('video')
+        const url = URL.createObjectURL(new Blob([Uint8Array.fromBase64(base64)], {type:'video/mp4'}))
+        try {
+          await new Promise((resolve, reject) => {
+            video.onloadeddata = resolve
+            video.onerror = () => reject(new Error(video.error?.message || 'Cannot decode MP4'))
+            video.src = url
+          })
+          await new Promise((resolve, reject) => {
+            video.onseeked = resolve
+            video.onerror = () => reject(new Error(video.error?.message || 'Cannot seek MP4'))
+            video.currentTime = Math.min(0.1, video.duration / 2)
+          })
+          const canvas = document.createElement('canvas')
+          canvas.width = 32
+          canvas.height = 32
+          const ctx = canvas.getContext('2d')
+          ctx.drawImage(video, 0, 0)
+          return {width:video.videoWidth, height:video.videoHeight, pixel:[...ctx.getImageData(16,16,1,1).data]}
+        } finally { video.removeAttribute('src'); video.load(); URL.revokeObjectURL(url) }
+      }, mp4.toString('base64'))
+      assert.deepEqual([decoded.width, decoded.height], [run.width, run.height])
+      if (mode === 'overview') {
+        assert.ok([40,206,114].every((value,i) => Math.abs(value-decoded.pixel[i]) < 20), JSON.stringify(decoded))
+        await manager.evaluate(() => document.getElementById('recording-colour-check').remove())
+      }
+      mark('MCP 完成录制', { target: mode, filename: saved.filename, duration_ms: saved.duration_ms })
+    }
+    const seatSize = { width:820, height:560 }
+    const resized = (await call('set_nagi_window_size', {target:'seat_window', slot_id:where.slot_id, ...seatSize})).body
+    const actualSeat = (await call('list_nagi_windows')).body.windows.find(win => win.slot_id === where.slot_id)
+    assert.deepEqual(actualSeat, resized)
+    checkSize(resized, seatSize)
+    mark('独立切换布局、调整主窗口和席位窗口，以及录制时自动准备窗口')
+    for (const [kind, count] of [['recording', 4], ['screenshot', 3]]) {
+      assert.equal((await call('list_nagi_media_files', { kind })).body.length, count)
+    }
   } else if (process.argv.includes('--recording')) {
     await launch()
     const overview = await app.browserWindow(manager)

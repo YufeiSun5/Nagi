@@ -11,8 +11,10 @@ export async function recordVideoTrack(track: MediaStreamVideoTrack, id: string,
     firstFrame = (await reader.read()).value
     if (!firstFrame) throw new Error('未收到首帧，请检查录制窗口是否可见。')
     clearTimeout(timeout)
+    const width = firstFrame.displayWidth
+    const height = firstFrame.displayHeight
     const codec = await getFirstEncodableVideoCodec(['avc', 'vp9'], {
-      width: firstFrame.displayWidth, height: firstFrame.displayHeight, bitrate
+      width, height, bitrate
     })
     if (!codec) throw new Error('当前环境没有可用的视频录制编码器。')
     const source = new VideoSampleSource({ codec, bitrate, latencyMode: 'realtime', keyFrameInterval: 1, sizeChangeBehavior: 'contain' })
@@ -41,6 +43,7 @@ export async function recordVideoTrack(track: MediaStreamVideoTrack, id: string,
     const movie = output
     return {
       capture,
+      width, height,
       async finish() {
         await reader.cancel()
         try {

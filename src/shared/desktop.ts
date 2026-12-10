@@ -96,9 +96,9 @@ export type DesktopPreferencesPatch = Omit<Partial<DesktopPreferences>, 'persona
 }
 export type ExtensionSettingsPatch = { enabled?: boolean; pinned?: boolean }
 export type RecordingTarget =
-  | { kind: 'window'; label?: string; extension?: 'mp4' | 'webm' }
-  | { kind: 'seat_window'; slotId: string; pageId: string; label?: string; extension?: 'mp4' | 'webm' }
-  | { kind: 'page'; slotId: string; pageId: string; label?: string; extension?: 'mp4' | 'webm' }
+  | { kind: 'window'; surface?: 'whole' | 'overview'; name?: string; label?: string; extension?: 'mp4' | 'webm' }
+  | { kind: 'seat_window'; slotId: string; pageId: string; name?: string; label?: string; extension?: 'mp4' | 'webm' }
+  | { kind: 'page'; slotId: string; pageId: string; name?: string; label?: string; extension?: 'mp4' | 'webm' }
 export type RecordingSessionInfo = {
   id: string
   capture_mode: 'tab' | 'canvas' | 'window'
@@ -248,7 +248,7 @@ export interface Desktop {
   resize(area: Area): Promise<void>
   setViewport(mode: 'fixed' | 'adaptive', scale?: number | 'fit' | 'fill', size?: { width: number; height: number }): Promise<void>
   startRecording(target: RecordingTarget): Promise<RecordingSessionInfo>
-  recordingFrame(slotId: string, pageId: string): Promise<Uint8Array | null>
+  recordingFrame(...target: [] | [slotId: string, pageId: string]): Promise<Uint8Array | null>
   writeRecordingChunk(id: string, chunk: Uint8Array): Promise<void>
   finishRecording(id: string, durationMs: number): Promise<RecordingSavedInfo>
   cancelRecording(id: string): Promise<void>

@@ -15,7 +15,7 @@
   <a href="https://github.com/YufeiSun5/Nagi/releases/latest"><b>📦 下载最新版</b></a>
 </p>
 
-![Version](https://img.shields.io/badge/release-v0.1.34-E0563C?style=flat-square)
+![Version](https://img.shields.io/badge/release-v0.1.37-E0563C?style=flat-square)
 ![Windows](https://img.shields.io/badge/Windows-x64-0EA5E9?style=flat-square&logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-x64-374151?style=flat-square&logo=linux)
 ![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-1F2937?style=flat-square&logo=apple&logoColor=white)
@@ -245,6 +245,19 @@ tool_timeout_sec = 90
 - **页面状态与精准操作**：`query_page_state`、`act_on_page_state`、`observe_page_action`、`run_page_flow`、`page_state_metrics`、`click_and_observe`（支持 `within` 表格行/围栏限定与 `require_input` 前置校验）
 - **多席位观测与诊断**：`observe_pages`、`read_diagnostics`、`read_request`、`read_response`、`read_dialog`、`resolve_dialog`
 - **截图与录制**：`screenshot`（支持 `region_ref` 区域裁剪）、`hit_test_page`、`start_recording`、`stop_recording`、`list_recordings`
+
+本机主 MCP 可用 `list_nagi_windows` 查看当前布局、主窗口和已打开的席位窗口。单独调用 `set_nagi_window_layout` 可切换 `split`（分栏）和 `multi`（多窗口）。`set_nagi_window_size` 接受 `target`、`width`、`height`，调整席位窗口时还要传 `slot_id`。尺寸单位是窗口内容区的逻辑像素，回执给出操作系统实际应用的尺寸。
+
+| `start_recording.target` | 录制内容 | 开录时默认布局 |
+| --- | --- | --- |
+| `nagi_window` | 整个 Nagi 主窗口 | 分栏 |
+| `overview` | 总览画布 | 多窗口 |
+| `seat_window` | 指定席位的独立窗口，含页签和火焰 | 多窗口 |
+| `page` | 指定席位的后台网页 | 当前布局 |
+
+录制可以同时传 `layout_mode` 和 `window_size`，例如 `{"target":"nagi_window","window_size":{"width":1280,"height":720},"name":"交接演示"}`。后台网页使用自身视口。窗口和布局的调整在停止录制后保留，启动布局偏好保持原值。
+
+截图和录制均支持 `name`。例如 `交接演示` 保存为 `交接演示.png` 或 `交接演示.mp4`，也可以带对应扩展名。省略名字会生成默认名。重名时依次追加 ` (1)`、` (2)`。读取截图、开始录制和停止录制的回执均包含实际的 `filename` 和 `path`。席位令牌可以截取所属席位的页面，窗口管理和录像由本机主 MCP 提供。
 - **子代理租约（Slot Lease）**：`issue_slot_lease`（支持 `capability_pack_ids` 最小权限下发）、`handover_slot_lease`、`revoke_slot_lease`、`list_slot_leases`
 - **Toolset 与工具注释**：`list_capability_packs`、`reload_capability_packs`、`read_capability_tool_notes`、`set_capability_tool_note`
 - **热重载工作流插件**：`list_workflow_tools`、`list_nagi_workflow_plugins`、`run_nagi_operation`、`get_nagi_operation`

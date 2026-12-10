@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { createWriteStream, type WriteStream } from 'node:fs'
-import { mkdir, rename, stat, unlink } from 'node:fs/promises'
+import { constants, type WriteStream } from 'node:fs'
+import { copyFile, mkdir, stat, unlink } from 'node:fs/promises'
 import { finished } from 'node:stream/promises'
 import { EncodedPacketSink, EncodedVideoPacketSource, FilePathSource, FilePathTarget, Input, MP4, WEBM, Mp4OutputFormat, WebMOutputFormat, Output } from 'mediabunny'
 import { basename, join, relative, resolve, sep } from 'node:path'
 import type { BrowserWindow, WebContents } from 'electron'
 import type { RecordingSavedInfo, RecordingSessionInfo } from '../shared/desktop'
+import { formatTimestamp, openMediaFile } from './media-files.ts'
 
 type ShellOps = {
   openPath(path: string): Promise<string>
@@ -23,11 +24,6 @@ type ActiveRecording = {
   startedAt: number
   bytes: number
   writeQueue: Promise<void>
-}
-
-function formatTimestamp(now: Date) {
-  const pad = (value: number) => String(value).padStart(2, '0')
-  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
 }
 
 function sanitizeLabel(raw?: string) {
@@ -49,7 +45,7 @@ async function closeStream(stream: WriteStream) {
 async function finalizeVideo(path: string, durationMs: number) {
   const input = new Input({ formats: [MP4, WEBM], source: new FilePathSource(path + '.partial') })
   const output = new Output({
-    format: path.endsWith('.webm') ? new WebMOutputFormat() : new Mp4OutputFormat({ fastStart: false }),
+    format: path.toLowerCase().endsWith('.webm') ? new WebMOutputFormat() : new Mp4OutputFormat({ fastStart: false }),
     target: new FilePathTarget(path + '.finalizing')
   })
   try {
@@ -74,7 +70,7 @@ async function finalizeVideo(path: string, durationMs: number) {
     const tail = last.clone({ duration: Math.max(last.duration, durationMs / 1000 - last.timestamp, 0.001) })
     await source.add(tail, first ? { decoderConfig: config } : undefined)
     await output.finalize()
-    await rename(path + '.finalizing', path)
+    await copyFile(path + '.finalizing', path, constants.COPYFILE_EXCL)
     return { bytes: (await stat(path)).size, duration_ms: Math.round((tail.timestamp + tail.duration) * 1000) }
   } finally {
     input.dispose()
@@ -104,22 +100,20 @@ export class RecordingManager {
   async begin(
     owner: BrowserWindow,
     source: WebContents,
-    options: { label?: string; width: number; height: number; extension?: 'mp4' | 'webm'; captureMode?: 'tab' | 'canvas'; windowSource?: BrowserWindow }
+    options: { name?: string; label?: string; width: number; height: number; extension?: 'mp4' | 'webm'; captureMode?: 'tab' | 'canvas'; windowSource?: BrowserWindow }
   ): Promise<RecordingSessionInfo> {
     if (owner.isDestroyed() || owner.webContents.isDestroyed() || source.isDestroyed()) {
       throw new Error('当前窗口暂不可录制。')
     }
-    await mkdir(this.directory, { recursive: true })
     const id = randomUUID()
     const ext = options.extension === 'webm' ? 'webm' : 'mp4'
     const captureMode = options.windowSource ? 'window' : options.captureMode ?? 'tab'
     const stamp = formatTimestamp(new Date())
     const suffix = id.slice(0, 8)
     const label = sanitizeLabel(options.label)
-    const filename = `Nagi-${label}-${stamp}-${suffix}.${ext}`
-    const filePath = join(this.directory, filename)
     const sourceId = options.windowSource?.getMediaSourceId() ?? (captureMode === 'canvas' ? '' : source.getMediaSourceId(owner.webContents))
-    const stream = createWriteStream(filePath + '.partial', {flags:'wx'})
+    const { filename, path: filePath, file } = await openMediaFile(this.directory, options.name, `Nagi-${label}-${stamp}-${suffix}`, ext, true)
+    const stream = file.createWriteStream()
     stream.on('error', () => undefined)
     this.active.set(id, {
       id,

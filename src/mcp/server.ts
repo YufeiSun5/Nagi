@@ -7,7 +7,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import { pageTarget, slotTarget, startSchema, webUrl } from '../shared/contracts'
-import type { DesktopPreferencesPatch, ExtensionSettingsPatch } from '../shared/desktop'
+import type { DesktopPreferencesPatch, ExtensionSettingsPatch, LayoutMode } from '../shared/desktop'
 import type { Slots } from '../slots/service'
 import type { Harness } from '../browser/harness'
 import { observePages, observePagesSchema } from './observe'
@@ -58,10 +58,19 @@ function failure(error: unknown): CallToolResult {
 const selector = z.string().trim().min(1).max(512)
 const frameId = z.string().min(1).max(128).optional()
 const point = z.object({ x: z.number().nonnegative(), y: z.number().nonnegative() })
+const layoutMode = z.enum(['split', 'multi'])
+const windowSize = z.strictObject({ width: z.number().int().min(1).max(16384), height: z.number().int().min(1).max(16384) })
+const windowTarget = z.strictObject({ target: z.enum(['nagi_window', 'seat_window']), slot_id: z.uuid().optional(), ...windowSize.shape })
 const chromeId = z.string().regex(/^[a-p]{32}$/)
 const packIds = z.array(packIdSchema).refine(ids => new Set(ids).size === ids.length, {message:'Pack IDs must be unique.'})
 
 export type SettingsOperations = {
+  windows?: {
+    list(): unknown
+    layout(mode: LayoutMode): Promise<unknown>
+    resize(args: z.infer<typeof windowTarget>): Promise<unknown>
+  }
+  saveScreenshot?(data: string, name?: string): Promise<{ filename: string; path: string; bytes: number }>
   connectorList?(cloud?: boolean):unknown
   connectorRun?(id:string,input:import('../shared/connectors').ConnectorRequest,cloud?: boolean):Promise<unknown>
   connectorPlugins?(includeCatalog: boolean):Promise<unknown>
@@ -78,7 +87,7 @@ export type SettingsOperations = {
 }
 
 export type RecordingOperations = {
-  start(args: { target: 'overview' | 'seat_window' | 'page'; slot_id?: string; page_id?: string; label?: string }): Promise<unknown>
+  start(args: { target: 'nagi_window' | 'overview' | 'seat_window' | 'page'; slot_id?: string; page_id?: string; name?: string; layout_mode?: LayoutMode; window_size?: z.infer<typeof windowSize> }): Promise<unknown>
   stop(recordingId?: string): Promise<unknown>
   list(): unknown
 }
@@ -100,7 +109,7 @@ const scopedForbiddenTools = new Set([
   'issue_slot_lease', 'handover_slot_lease', 'revoke_slot_lease', 'list_slot_leases',
   'get_nagi_settings', 'set_nagi_preferences', 'list_workflow_tools', 'list_capability_packs', 'reload_capability_packs',
   'list_chrome_extensions', 'install_browser_extension', 'update_browser_extension', 'remove_browser_extension',
-  'start_recording', 'stop_recording', 'list_recordings'
+  'start_recording', 'stop_recording', 'list_recordings', 'list_nagi_windows', 'set_nagi_window_layout', 'set_nagi_window_size'
 ])
 
 function toolAnnotations(name: string) {
@@ -250,16 +259,28 @@ export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOpera
     slotTarget, args => ({
       extensions: slots.extensions(args.slot_id).map(({ id, name, version }) => ({ id, name, version }))
     }))
+  const windows = settings.windows
+  if (windows) {
+    register('list_nagi_windows', 'List the live layout, main window and open seat windows with their content sizes in device-independent pixels.',
+      z.strictObject({}), () => windows.list(), {readOnly:true})
+    register('set_nagi_window_layout', 'Switch the current desktop to split or multi-window layout and return its windows. The startup preference is unchanged.',
+      z.strictObject({ layout_mode: layoutMode }), args => windows.layout(args.layout_mode), {nonDestructive:true})
+    register('set_nagi_window_size', 'Resize the main window or an open seat window in device-independent content pixels. Returns actual size after OS constraints.',
+      windowTarget, args => windows.resize(args), {nonDestructive:true})
+  }
   if (recordings) {
-    register('start_recording', 'Start a native MP4 video recording of the Nagi overview window, an open seat window (with particle lighting), or a managed seat page (1920x1080 in background).',
+    register('start_recording', 'Record the entire Nagi window (nagi_window), overview renderer (overview), seat with its tabs and lighting (seat_window), or background webpage (page). Optionally supply a filename with or without .mp4. Returns recording_id, actual filename and path. Duplicate names get a numbered suffix.',
       z.strictObject({
-        target: z.enum(['overview', 'seat_window', 'page']).optional(),
+        target: z.enum(['nagi_window', 'overview', 'seat_window', 'page']).optional(),
         slot_id: z.uuid().optional(),
         page_id: z.uuid().optional(),
-        label: z.string().trim().min(1).max(64).optional()
+        layout_mode: layoutMode.optional().describe('Defaults to split for nagi_window, multi for overview and seat_window, or the current layout for page.'),
+        window_size: windowSize.optional().describe('Optional content size of the captured native window in device-independent pixels. Applies to window targets only.'),
+        name: z.string().min(1).max(220).optional(),
+        label: z.string().min(1).max(64).optional().describe('Legacy alias for name.')
       }), args => {
         const target = args.target ?? (args.slot_id ? 'page' : 'overview')
-        return recordings.start({ target, slot_id: args.slot_id, page_id: args.page_id, label: args.label })
+        return recordings.start({ ...args, target, name: args.name ?? args.label })
       })
     register('stop_recording', 'Stop an active MP4 recording and return its saved file path, byte size and duration.',
       z.strictObject({ recording_id: z.uuid().optional() }), args => recordings.stop(args.recording_id))
@@ -577,9 +598,9 @@ export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOpera
       await slots.requireWosAccount(args.slot_id, args.page_id, args.expected_account, true)
       return { slot_id: args.slot_id, page_id: page.id, ...await saveAndVerify(page, journal, args.save) }
     }))
-  mcp.registerTool('screenshot', { description: 'Return a PNG of the specified page or one current semantic region.',
-    inputSchema: pageTarget.extend({ frame_id: frameId, region_ref: z.string().min(1).max(160).optional() }),
-    annotations: toolAnnotations('screenshot') }, async ({ slot_id, page_id, frame_id, region_ref }) => {
+  mcp.registerTool('screenshot', { description: 'Capture the visible page viewport or one current semantic region. Desktop Nagi saves and returns the PNG, screenshot_id, actual filename and path. Optionally supply a filename with or without .png. Duplicate names get a numbered suffix.',
+    inputSchema: pageTarget.extend({ frame_id: frameId, region_ref: z.string().min(1).max(160).optional(), name: z.string().min(1).max(220).optional() }),
+    annotations: { readOnlyHint: false, destructiveHint: false } }, async ({ slot_id, page_id, frame_id, region_ref, name }) => {
     try {
       if (scope.kind === 'slot' && slot_id !== scope.slotId) {
         throw new SlotError('slot_scope_mismatch', 'Scoped slot token is restricted to its assigned slot.')
@@ -591,8 +612,10 @@ export function toolsFor(slots: Slots, harness: Harness, settings: SettingsOpera
       const screenshot_id = page.rememberScreenshot(stamp.navigation, shot.region ?? {
         x: 0, y: 0, width: shot.geometry.width, height: shot.geometry.height
       })
+      if (name !== undefined && !settings.saveScreenshot) throw new Error('This host does not provide screenshot storage.')
+      const saved = await settings.saveScreenshot?.(shot.data, name)
       return { content: [
-        { type: 'text', text: JSON.stringify({ slot_id, page_id, screenshot_id, ...shot.geometry, ...(shot.region ? { frame_id: frame, region: shot.region } : {}) }) },
+        { type: 'text', text: JSON.stringify({ slot_id, page_id, screenshot_id, ...saved, ...shot.geometry, ...(shot.region ? { frame_id: frame, region: shot.region } : {}) }) },
         { type: 'image', mimeType: 'image/png', data: shot.data }
       ] }
     } catch (error) {

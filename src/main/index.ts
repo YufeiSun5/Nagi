@@ -8,7 +8,7 @@ import { pageTarget, slotTarget, startSchema, webUrl, type Area } from '../share
 import { browserChromeSize, browserPageBounds, browserToolbarHeight, type BrowserExtension, type DesktopContext, type DesktopPreferences, type DesktopPreferencesPatch, type DownloadInfo, type ExtensionSettingsPatch, type InstalledExtensionInfo, type PromptDialogContext, type RecordingCommandResult, type RecordingTarget } from '../shared/desktop'
 import { Profiles } from '../slots/profiles'
 import { Slots } from '../slots/service'
-import { listenMcp } from '../mcp/server'
+import { listenMcp, type SettingsOperations } from '../mcp/server'
 import { isDesktopSettingChannel, type DesktopSettingChannel } from '../mcp/desktop-settings'
 import { directShareAction } from '../shared/direct-share-settings'
 import { ProductionLink } from './production-link'
@@ -34,6 +34,7 @@ import { execFile, spawn } from 'node:child_process'
 import { showPageMenu } from './page-menu'
 import { overviewSettingsLayout, overviewWindowOptions } from './overview-window'
 import { RecordingManager } from './recordings'
+import { mediaNameParts, saveScreenshot } from './media-files'
 import { listProjectTasks } from './project-tasks'
 import { planSeatWindow } from './seat-window-bounds'
 
@@ -519,7 +520,7 @@ async function run() {
   })()
   const screenshotDirectory = (() => {
     try {
-      return join(app.getPath('downloads'), 'Nagi Screenshots')
+      return join(isolated && process.env.NAGI_DOWNLOADS_DIR ? resolve(process.env.NAGI_DOWNLOADS_DIR) : app.getPath('downloads'), 'Nagi Screenshots')
     } catch {
       return join(directory, 'screenshots')
     }
@@ -714,7 +715,68 @@ async function run() {
     return listener.dispatchProduction(actor,rpc)
   })
   const desktopSettings = new Map<DesktopSettingChannel, (...args: unknown[]) => unknown>()
+  let pendingWindowOperation = Promise.resolve()
+  function withWindowOperation<T>(operation: () => Promise<T>) {
+    const next = pendingWindowOperation.then(operation)
+    pendingWindowOperation = next.then(() => undefined, () => undefined)
+    return next
+  }
+  function contentSize(host: BrowserWindow) {
+    const { width, height } = host.getContentBounds()
+    return { width, height }
+  }
+  function windowState() {
+    return { layout_mode: activeWindowLayout, windows: [
+      { target: 'nagi_window', ...contentSize(window) },
+      ...[...seatWindows].filter(([, seat]) => !seat.host.isDestroyed()).map(([slot_id, seat]) =>
+        ({ target: 'seat_window', slot_id, ...contentSize(seat.host) }))
+    ] }
+  }
+  async function setLiveLayout(mode: 'split' | 'multi') {
+    if (mode === activeWindowLayout) return
+    if (recordingManager.listActive().active.length || service.snapshot(true).slots.some(slot => slot.controller !== 'codex')) {
+      throw new Error('有录制或人工接管正在进行，请结束后再切换窗口布局。')
+    }
+    await applyWindowLayout(mode)
+    window.webContents.send('desk:window-layout-changed', { mode })
+  }
+  async function resizeContent(host: BrowserWindow, size: Electron.Size) {
+    if (host.isMinimized()) host.restore()
+    if (host.isFullScreen()) host.setFullScreen(false)
+    if (host.isMaximized()) host.unmaximize()
+    for (let i = 0; i < 60 && (host.isFullScreen() || host.isMaximized()); i++) {
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
+    if (host.isFullScreen() || host.isMaximized()) throw new Error('无法将目标窗口还原为可调整尺寸的窗口。')
+    const outer = host.getBounds()
+    const content = host.getContentBounds()
+    const work = screen.getDisplayMatching(outer).workArea
+    const [minWidth, minHeight] = host.getMinimumSize()
+    const insetWidth = outer.width - content.width
+    const insetHeight = outer.height - content.height
+    const width = Math.max(1, minWidth - insetWidth, Math.min(work.width - insetWidth, size.width))
+    const height = Math.max(1, minHeight - insetHeight, Math.min(work.height - insetHeight, size.height))
+    if (host !== window) host.setAspectRatio(0)
+    host.setContentSize(width, height)
+    const bounds = host.getBounds()
+    const x = Math.max(work.x, Math.min(bounds.x, work.x + work.width - bounds.width))
+    const y = Math.max(work.y, Math.min(bounds.y, work.y + work.height - bounds.height))
+    if (x !== bounds.x || y !== bounds.y) host.setPosition(x, y)
+    return contentSize(host)
+  }
+  const windowTools: NonNullable<SettingsOperations['windows']> = {
+    list: windowState,
+    layout: mode => withWindowOperation(async () => { await setLiveLayout(mode); return windowState() }),
+    resize: args => withWindowOperation(async () => {
+      if (args.target === 'nagi_window' && args.slot_id) throw new Error('主窗口不接受 slot_id。')
+      const host = args.target === 'nagi_window' ? window : seatWindows.get(args.slot_id ?? '')?.host
+      if (!host || host.isDestroyed()) throw new Error('请提供已打开席位窗口的 slot_id。')
+      return { target: args.target, slot_id: args.slot_id, ...await resizeContent(host, args) }
+    })
+  }
   listener = await listenMcp(service, bridge, port, token, {
+    windows: windowTools,
+    saveScreenshot: (data, name) => saveScreenshot(screenshotDirectory, data, name),
     snapshot: settingsSnapshot,
     desktopAction: async (channel,...args) => {
       const action = desktopSettings.get(channel)
@@ -744,14 +806,20 @@ async function run() {
     updateExtension: async (id, patch) => ({ extensions: (await updateExtension(id, patch)).map(toolExtension) }),
     removeExtension: async id => ({ extensions: (await removeExtension(id)).map(toolExtension) })
   }, wosLogin, {
-    start: async ({ target, slot_id, page_id, label }) => {
-      if (target === 'overview') {
+    start: ({ target, slot_id, page_id, name, layout_mode, window_size }) => withWindowOperation(async () => {
+      if (name !== undefined) mediaNameParts(name, 'mp4')
+      const mode = layout_mode ?? (target === 'page' ? activeWindowLayout : target === 'nagi_window' ? 'split' : 'multi')
+      if (target === 'page' && window_size) throw new Error('后台网页没有独立窗口，请对窗口录制目标使用 window_size。')
+      if (target === 'overview' || target === 'nagi_window') {
+        await setLiveLayout(mode)
+        if (!window.isVisible()) window.showInactive()
+        if (window_size) await resizeContent(window, window_size)
         await waitForRecordingReady(window)
         const started = await dispatchRecordingCommand(window, {
           action: 'start',
-          target: { kind: 'window', label: label ?? '总览' }
+          target: { kind: 'window', surface: target === 'overview' ? 'overview' : 'whole', name, label: target === 'overview' ? '总览' : 'Nagi' }
         })
-        return { target, ...(started as Record<string, unknown>) }
+        return { target, layout_mode: activeWindowLayout, window_size: contentSize(window), ...(started as Record<string, unknown>) }
       }
       if (!slot_id) throw new Error('录制席位或页面时必须提供 slot_id。')
       const snapshot = service.snapshot(true)
@@ -760,6 +828,8 @@ async function run() {
       const root = slotInfo.pages.find((item) => !item.opener_id) ?? slotInfo.pages[0]
       const resolvedPageId = page_id ?? root?.page_id
       if (!resolvedPageId) throw new Error('该席位没有可录制的页面。')
+      service.page(slot_id, resolvedPageId)
+      await setLiveLayout(mode)
       if (target === 'seat_window') {
         let seat = seatWindows.get(slot_id)
         let freshlyOpened = false
@@ -772,22 +842,23 @@ async function run() {
           throw new Error('无法打开席位窗口用于录制。')
         }
         await waitForRecordingReady(seat.host)
+        if (window_size) await resizeContent(seat.host, window_size)
         if (freshlyOpened) {
           await new Promise((resolveDelay) => setTimeout(resolveDelay, 420))
         }
         const started = await dispatchRecordingCommand(seat.host, {
           action: 'start',
-          target: { kind: 'window', label: label ?? `${slotInfo.profile_id}-窗口` }
+          target: { kind: 'window', name, label: `${slotInfo.profile_id}-窗口` }
         })
-        return { target, slot_id, page_id: resolvedPageId, ...(started as Record<string, unknown>) }
+        return { target, slot_id, page_id: resolvedPageId, layout_mode: activeWindowLayout, window_size: contentSize(seat.host), ...(started as Record<string, unknown>) }
       }
       await waitForRecordingReady(window)
       const started = await dispatchRecordingCommand(window, {
         action: 'start',
-        target: { kind: 'page', slotId: slot_id, pageId: resolvedPageId, label: label ?? slotInfo.profile_id }
+        target: { kind: 'page', slotId: slot_id, pageId: resolvedPageId, name, label: slotInfo.profile_id }
       })
-      return { target, slot_id, page_id: resolvedPageId, ...(started as Record<string, unknown>) }
-    },
+      return { target, slot_id, page_id: resolvedPageId, layout_mode: activeWindowLayout, ...(started as Record<string, unknown>) }
+    }),
     stop: async (recordingId) => {
       const found = recordingManager.findActive(recordingId)
       if (!found) throw new Error(recordingId ? '未找到指定的活跃录制会话。' : '当前没有进行中的录制。')
@@ -2142,11 +2213,14 @@ async function run() {
   const recordingTargetSchema = z.discriminatedUnion('kind', [
     z.object({
       kind: z.literal('window'),
+      surface: z.enum(['whole', 'overview']).optional(),
+      name: z.string().min(1).max(220).optional(),
       label: z.string().max(64).optional(),
       extension: z.enum(['mp4', 'webm']).optional()
     }),
     z.object({
       kind: z.enum(['page', 'seat_window']),
+      name: z.string().min(1).max(220).optional(),
       slotId: z.string().min(1),
       pageId: z.string().min(1),
       label: z.string().max(64).optional(),
@@ -2174,11 +2248,16 @@ async function run() {
       const bounds = source.getContentBounds()
       const display = screen.getDisplayMatching(source.getBounds())
       const dpr = Math.min(2, Math.max(1, display.scaleFactor || 1))
+      const overviewCanvas = parsed.kind === 'window' && source === window &&
+        (parsed.surface ? parsed.surface === 'overview' : activeWindowLayout !== 'split')
+      const canvasScale = Math.min(dpr, 2560 / bounds.width, 1600 / bounds.height)
       return recordingManager.begin(host, source.webContents, {
-        windowSource: source === window && activeWindowLayout !== 'split' ? undefined : source,
+        windowSource: overviewCanvas ? undefined : source,
+        captureMode: overviewCanvas ? 'canvas' : undefined,
+        name: parsed.name,
         label: parsed.label ?? (host === window ? (activeWindowLayout === 'split' ? 'Nagi' : '总览') : '席位窗口'),
-        width: Math.max(1920, Math.round(bounds.width * dpr)),
-        height: Math.max(1080, Math.round(bounds.height * dpr)),
+        width: overviewCanvas ? 2 * Math.round(bounds.width * canvasScale / 2) : Math.max(1920, Math.round(bounds.width * dpr)),
+        height: overviewCanvas ? 2 * Math.round(bounds.height * canvasScale / 2) : Math.max(1080, Math.round(bounds.height * dpr)),
         extension: parsed.extension
       })
     }
@@ -2186,6 +2265,7 @@ async function run() {
     const page = service.page(target.slot_id, target.page_id)
     if (!page.ready) throw new Error('页面尚未就绪，暂无法录制。')
     return recordingManager.begin(host, page.contents, {
+      name: parsed.name,
       label: parsed.label ?? '页面',
       width: page.viewport.width,
       height: page.viewport.height,
@@ -2195,6 +2275,11 @@ async function run() {
   })
   const recordingFrameReads = new Set<string>()
   handle('recording-frame', async (host, slot, page) => {
+    if (slot === undefined && page === undefined) {
+      overviewOnly(host)
+      const frame = await host.webContents.capturePage(undefined, { stayHidden: true })
+      return frame.isEmpty() ? null : frame.toJPEG(90)
+    }
     const target = targetFor(host, slot, page)
     if (recordingFrameReads.has(target.page_id)) return null
     const targetPage = service.page(target.slot_id, target.page_id)
@@ -2233,16 +2318,10 @@ async function run() {
     const targetPage = service.page(target.slot_id, target.page_id)
     if (!targetPage.ready || targetPage.contents.isDestroyed()) throw new Error('页面暂不可用')
     const { geometry, data } = await targetPage.screenshot()
-    const buffer = Buffer.from(data, 'base64')
-    await mkdir(screenshotDirectory, { recursive: true })
-    const now = new Date()
-    const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`
     const slotInfo = service.snapshot(true, host).slots.find((item) => item.slot_id === target.slot_id)
     const rawSlug = (slotInfo?.profile_id || 'page').replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'page'
-    const filename = `nagi-${rawSlug}-${geometry.width}x${geometry.height}-${stamp}.png`
-    const filePath = join(screenshotDirectory, filename)
-    await writeFile(filePath, buffer)
-    return { filename, path: filePath, width: geometry.width, height: geometry.height, bytes: buffer.length }
+    const saved = await saveScreenshot(screenshotDirectory, data, undefined, `nagi-${rawSlug}-${geometry.width}x${geometry.height}`)
+    return { ...saved, width: geometry.width, height: geometry.height }
   })
   handle('screenshot-action', async (_host, rawAction, rawPath) => {
     const action = z.enum(['reveal', 'open', 'folder']).parse(rawAction)

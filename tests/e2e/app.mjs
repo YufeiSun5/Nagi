@@ -297,6 +297,34 @@ try {
     }
     assert.equal(front(), foreground)
     mark('隔离应用通过真实窗口交互，前台应用保持不变')
+  } else if (process.argv.includes('--fixed-screenshot')) {
+    await launch()
+    await (await app.browserWindow(manager)).evaluate(host => host.showInactive())
+    const where = target(await readySlot((await start('Capture size', 'web')).slot_id))
+    await manager.locator('[data-slot="Capture size"]').getByRole('button',{name:'接管',exact:true}).click()
+    await manager.getByRole('dialog',{name:'确认接管'}).getByRole('button',{name:'确认接管',exact:true}).click()
+    await eventually(() => manager.evaluate(() => window.nagi.state()), state => state.takeover?.page_id === where.page_id, 'mounted')
+    const setup = await readPage(`document.body.style.height = '3000px'; document.body.style.background = '#171717';
+      document.body.insertAdjacentHTML('beforeend','<div style="position:fixed;bottom:0;right:0;background:#22cc44;width:64px;height:64px;z-index:2147483647"></div>');
+      scrollTo(0, 480)`)
+    for (const scale of ['fit', 1.5]) {
+      await manager.evaluate(scale => window.nagi.setViewport('fixed',scale,{width:1600,height:1000}),scale)
+      await eventually(() => readPage('[innerWidth,innerHeight,scrollY]'), r => r.value.join() === '1600,1000,480','fixed viewport')
+      await readPage("window.captureChanges = []; window.onresize = window.onscroll = () => { if(innerWidth!==1600 || innerHeight!==1000 || scrollY!==480) window.captureChanges.push([innerWidth,innerHeight,scrollY]) }; true")
+      await manager.getByRole('button',{name:'截取页面',exact:true}).click()
+      const toast = manager.locator('.recording-toast-info span[title]')
+      await toast.waitFor()
+      const file = await toast.getAttribute('title')
+      await copyFile(file, join(evidence, 'fixed-' + scale + '.png'))
+      const png = PNG.sync.read(await readFile(file))
+      assert.deepEqual([png.width,png.height],[1600,1000])
+      assert.ok(rgb(png,1560,960).every((v,i) => Math.abs(v-[34,204,68][i]) < 12),
+        JSON.stringify({ scale, sample:rgb(png,1560,960), marker:(await readPage('document.body.lastElementChild.getBoundingClientRect().toJSON()')).value }))
+      await manager.locator('.recording-toast .icon-button').click()
+      assert.deepEqual(await readPage('[innerWidth,innerHeight,scrollY,window.captureChanges]'),{id:setup.id,value:[1600,1000,480,[]]})
+      mark('手动截图保持固定分辨率、视口和滚动位置', {scale})
+    }
+    await manager.evaluate(() => window.nagi.release())
   } else if (process.argv.includes('--takeover-viewport')) {
     await launch()
     await (await app.browserWindow(manager)).evaluate(win => win.showInactive())

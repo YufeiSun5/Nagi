@@ -581,7 +581,7 @@ export class Slots {
     const presentation = [...this.presented].find(([, active]) => active.page === page)
     if (presentation) {
       const [host] = presentation
-      if (!host.isDestroyed() && !page.contents.isDestroyed()) host.contentView.removeChildView(page.view)
+      if (!host.isDestroyed() && host.contentView.children.includes(page.presentationView)) host.contentView.removeChildView(page.presentationView)
       this.presented.delete(host)
       if (slot.gate.controller !== 'handover') slot.gate.controller = 'codex'
     }

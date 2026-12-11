@@ -91,12 +91,12 @@ export class Page {
   private fixedScale: number | 'fit' | 'fill' = 'fit'
   private adaptiveZoom = 1
   private activeViewport: Viewport
-  private metricsViewport: Viewport
+  private metricsViewport?: Viewport
   private lastArea: Area | null = null
   private nativeViewport = false
   private surfaceRevision = 0
   private inputSurfaceRevision = -1
-  private parkedCaptures = 0
+  private parkingUsers = 0
   private parkedOpacity = 1
   private faviconUrl?: string
   private faviconDataUrl?: string
@@ -784,7 +784,22 @@ export class Page {
     this.view.setBorderRadius(0)
     this.parking.contentView.addChildView(this.view)
     this.surfaceRevision++
-    await this.layout(null)
+    await this.withDrawableParking(() => this.layout(null))
+  }
+
+  async prepareForMount(area: Area) {
+    await this.withDrawableParking(async () => {
+      try {
+        await this.layout(area)
+      } catch (error) {
+        // The renderer may have resized even if its acknowledgment was lost.
+        if (!this.closing && !this.contents.isDestroyed()) {
+          this.metricsViewport = undefined
+          await this.layout(null)
+        }
+        throw error
+      }
+    })
   }
 
   viewportState(): { mode: 'fixed' | 'adaptive'; scale: number; fill: boolean; width: number; height: number } {
@@ -864,11 +879,16 @@ export class Page {
       x: area.x + Math.floor((area.width - width) / 2),
       y: area.y + Math.floor((area.height - height) / 2), width, height
     } : { x: 0, y: 0, width, height })
-    const sizeChanged = this.metricsViewport.width !== target.width || this.metricsViewport.height !== target.height
+    const sizeChanged = this.metricsViewport?.width !== target.width || this.metricsViewport.height !== target.height
     if (this.nativeViewport || this.surfaceScale !== ratio || sizeChanged) {
       this.surfaceScale = ratio
       this.metricsViewport = { ...target }
-      if (this.contents.debugger.isAttached() && !this.contents.isCrashed()) await this.applyMetrics(target)
+      try {
+        await this.applyMetrics(target)
+      } catch (error) {
+        this.metricsViewport = undefined
+        throw error
+      }
       this.nativeViewport = false
     }
   }
@@ -1437,19 +1457,23 @@ export class Page {
 
   async screenshot() {
     this.rejectPrivateObservation()
-    if (process.platform !== 'win32' || this.lastArea || (!this.parkedCaptures && this.parking.isVisible())) return this.captureFrame()
-    // Hidden HWNDs can stop producing compositor frames even for CDP screenshots.
-    // Keep the non-interactive host drawable until all reads of this page finish.
-    if (this.parkedCaptures === 0) {
+    return this.withDrawableParking(() => this.captureFrame())
+  }
+
+  private async withDrawableParking<T>(action: () => Promise<T>): Promise<T> {
+    if (process.platform !== 'win32' || this.parking.isDestroyed() ||
+        !this.parking.contentView.children.includes(this.view) || (!this.parkingUsers && this.parking.isVisible())) return action()
+    // Chromium can wait for a compositor frame for both capture and viewport changes.
+    if (this.parkingUsers === 0) {
       this.parkedOpacity = this.parking.getOpacity()
       this.parking.setOpacity(0)
       this.parking.showInactive()
     }
-    this.parkedCaptures++
+    this.parkingUsers++
     try {
-      return await this.captureFrame()
+      return await action()
     } finally {
-      if (--this.parkedCaptures === 0 && !this.parking.isDestroyed()) {
+      if (--this.parkingUsers === 0 && !this.parking.isDestroyed()) {
         this.parking.hide()
         this.parking.setOpacity(this.parkedOpacity)
       }

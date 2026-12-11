@@ -297,6 +297,42 @@ try {
     }
     assert.equal(front(), foreground)
     mark('隔离应用通过真实窗口交互，前台应用保持不变')
+  } else if (process.argv.includes('--takeover-viewport')) {
+    await launch()
+    await (await app.browserWindow(manager)).evaluate(win => win.showInactive())
+    const where = target(await readySlot((await start('Viewport recovery', 'web')).slot_id))
+    const original = await readPage("window.viewportDraft = 'before takeover'")
+    const bounds = () => app.evaluate(({BaseWindow}, id) => {
+      for (const host of BaseWindow.getAllWindows()) {
+        const view = host.contentView.children.find(view => view.webContents?.id === id)
+        if (view) return view.getBounds()
+      }
+    }, original.id)
+    const parked = await bounds()
+    await app.evaluate(({webContents}, id) => {
+      const api = webContents.fromId(id).debugger
+      const send = api.sendCommand.bind(api)
+      api.sendCommand = async (name, ...args) => {
+        if (name === 'Emulation.setDeviceMetricsOverride') {
+          api.sendCommand = send
+          await send(name, ...args)
+          return new Promise(() => {}) // Chromium applied the resize, but the acknowledgment was lost.
+        }
+        return send(name, ...args)
+      }
+    }, original.id)
+    const takeover = () => manager.evaluate(({slot_id, page_id}) =>
+      window.nagi.takeover(slot_id, page_id, {x:0,y:90,width:720,height:400}), where)
+    await assert.rejects(takeover, /setDeviceMetricsOverride did not acknowledge/)
+    assert.equal((await readySlot(where.slot_id)).controller, 'codex')
+    assert.deepEqual(await bounds(), parked)
+    await call('screenshot', where)
+    await takeover()
+    assert.equal((await readySlot(where.slot_id)).controller, 'human')
+    assert.deepEqual(await readPage('window.viewportDraft'), { id: original.id, value:'before takeover' })
+    await manager.evaluate(() => window.nagi.release())
+    assert.deepEqual(await bounds(), parked)
+    mark('接管尺寸回执超时后恢复后台视图，同一网页可再次接管并交还')
   } else if (process.argv.includes('--project-task-overview')) {
     await launch()
     const {checkProjectTaskOverview}=await import('./connectors.mjs')

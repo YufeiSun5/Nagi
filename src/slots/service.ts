@@ -834,7 +834,7 @@ export class Slots {
         if (this.page(slotId, pageId) !== page || !page.ready || host.isDestroyed()) {
           throw new SlotError('page_unavailable', 'The target page or window ended.')
         }
-        await page.layout(area)
+        await page.prepareForMount(area)
         if (this.page(slotId, pageId) !== page || host.isDestroyed()) {
           throw new SlotError('page_unavailable', 'The target page or window ended.')
         }
@@ -963,7 +963,7 @@ export class Slots {
   }
 
   private async mountHumanPage(host: BaseWindow, current: { slot: Slot; page: Page }, page: Page, area: Area) {
-    await page.layout(area)
+    await page.prepareForMount(area)
     if (this.presented.get(host) !== current || page.contents.isDestroyed() || host.isDestroyed()) {
       throw new SlotError('page_unavailable', 'The target or current page ended.')
     }

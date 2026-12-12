@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
+import { PNG } from 'pngjs'
 import { BufferSource, EncodedPacketSink, Input, MP4 } from 'mediabunny'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -67,6 +68,36 @@ async function record(options, expectedFilename) {
   } finally { input.dispose() }
 }
 
+async function checkFixedCapture(target) {
+  await desk.evaluate(({ slot_id, page_id }) => window.nagi.takeover(slot_id, page_id,
+    { x: 280, y: 90, width: 520, height: 400 }), target)
+  const state = async () => (await call('inspect_page', { ...target, selector: '#state' })).document.text.trim()
+  try {
+    for (const scale of ['fit', 1.5]) {
+      await desk.evaluate(scale => window.nagi.setViewport('fixed', scale, { width: 1600, height: 1000 }), scale)
+      let before
+      for (let attempt = 0; attempt < 30; attempt++) {
+        before = await state()
+        if (before === '1600,1000,480,0') break
+        await delay(100)
+      }
+      assert.equal(before, '1600,1000,480,0')
+      const saved = await desk.evaluate(({ slot_id, page_id }) => window.nagi.captureScreenshot(slot_id, page_id), target)
+      const png = PNG.sync.read(await readFile(saved.path))
+      assert.deepEqual([png.width, png.height], [1600, 1000])
+      const offset = 4 * (960 * png.width + 1560)
+      const pixel = [...png.data.subarray(offset, offset + 3)]
+      assert.ok(pixel.every((value, channel) => Math.abs(value - [34, 204, 68][channel]) <= 12), JSON.stringify({ scale, pixel }))
+      assert.equal(await state(), before)
+    }
+  } finally {
+    await desk.evaluate(() => window.nagi.release())
+  }
+  const parked = await call('screenshot', { ...target, name: 'macOS 交还后台' })
+  assert.deepEqual([parked.width, parked.height], [640, 480])
+  console.log('PASS macOS fixed viewport PNG at fit and 150%, off-window pixels, stable scroll, and restored parked viewport')
+}
+
 async function checkWorkspace() {
   await call('set_nagi_window_layout', { layout_mode: 'multi' })
   await desk.locator('.overview:not(.workspace-sidebar)').waitFor()
@@ -83,7 +114,7 @@ async function checkWorkspace() {
   const fixture = await startFixture()
   let slot_id
   try {
-    const slot = await call('start_slot', { profile_id: 'Mac release media', url: fixture.origin, platform: 'web',
+    const slot = await call('start_slot', { profile_id: 'Mac release media', url: fixture.origin + '/fixed-capture', platform: 'web',
       viewport: { width: 640, height: 480 }, ephemeral: true })
     slot_id = slot.slot_id
     let page
@@ -102,6 +133,7 @@ async function checkWorkspace() {
       assert.deepEqual(await readFile(saved.path), Buffer.from(shot.content[1].data, 'base64'))
     }
     await record({ ...target, target: 'page', name: 'macOS 验收.mp4' }, 'macOS 验收 (1).mp4')
+    await checkFixedCapture(target)
     console.log('PASS packaged macOS named PNG and MP4, playable overview and background page recording, and MCP window sizing')
   } finally {
     try { if (slot_id) await call('stop_slot', { slot_id }) }

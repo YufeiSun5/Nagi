@@ -191,6 +191,25 @@ export async function startFixture() {
       return send(data, 200, file.endsWith('.css') ? 'text/css' : file.endsWith('.ttf') ? 'font/ttf' : 'text/javascript')
     }
     switch (url.pathname) {
+      case '/fixed-capture':
+        return send(`<!doctype html><meta charset="utf-8"><title>Fixed capture fixture</title>
+          <style>body{height:3000px;background:#171717} #state{position:fixed;top:0;left:0;color:white}
+          #corner{position:fixed;bottom:0;right:0;width:64px;height:64px;background:#22cc44}</style>
+          <output id="state"></output><div id="corner"></div>
+          <script>
+          const state = document.querySelector('#state')
+          let armed = false, changes = 0
+          function read() {
+            const expected = innerWidth === 1600 && innerHeight === 1000 && scrollY === 480
+            if (armed && !expected) changes++
+            if (expected) armed = true
+            state.textContent = [innerWidth, innerHeight, scrollY, changes].join(',')
+          }
+          addEventListener('resize', read)
+          addEventListener('scroll', read)
+          scrollTo(0, 480)
+          read()
+          </script>`, 200, 'text/html')
       case '/tab-paint-a':
       case '/tab-paint-b': {
         const first = url.pathname.endsWith('-a')

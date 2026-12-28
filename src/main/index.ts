@@ -623,7 +623,10 @@ async function run() {
     mcp: { url: listener?.url }
   })
   const token = await getToken()
-  const port = macPolicy?.port ?? z.coerce.number().int().min(0).max(65535).parse(process.env.NAGI_MCP_PORT ?? (windowsDev ? '47137' : '47136'))
+  // Only Windows defaults may move. A configured port is a caller's contract.
+  const port = macPolicy?.port ?? (process.env.NAGI_MCP_PORT !== undefined
+    ? z.coerce.number().int().min(0).max(65535).parse(process.env.NAGI_MCP_PORT)
+    : process.platform !== 'win32' ? 47136 : windowsDev ? [47137, 15239, 0] : [47136, 15238, 0])
   wosConfigReader.watch(state => service.setWosConfigAccess(state))
   const wosLogin = await trustedWosLoginPath(directory, macPolicy ? undefined : process.env.NAGI_WOS_LOGIN_CONFIG)
   const pendingRecordingCommands = new Map<string, {
@@ -871,6 +874,8 @@ async function run() {
   await productionLink.start()
   app.once('before-quit',() => productionLink.stop())
   if (wosLogin) service.watchWosAssignments(wosAssignmentSource(wosLogin))
+  const actualPort = Number(new URL(listener.url).port)
+  const fallback = Array.isArray(port) && port[0] !== actualPort ? { preferred: port[0], actual: actualPort } : undefined
   const connection = { url: listener.url, token }
 
   function handle(channel: string, action: (host: BrowserWindow, ...args: unknown[]) => unknown) {
@@ -1335,7 +1340,7 @@ async function run() {
   })
   handle('connection', (host) => {
     if (host !== window) throw new Error('Open settings in the seat overview.')
-    return { url: connection.url }
+    return { url: connection.url, fallback }
   })
   handle('copy-connection', (host, rawFormat) => {
     if (host !== window) throw new Error('Open settings in the seat overview.')

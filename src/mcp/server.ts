@@ -1,6 +1,7 @@
 import { FrontendReopenConflict } from '../sites/wos-frontend-editor'
 import { registerDesktopSettingsTools, type DesktopSettingChannel } from './desktop-settings'
 import { timingSafeEqual } from 'node:crypto'
+import { once } from 'node:events'
 import { createServer, type IncomingMessage } from 'node:http'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
@@ -675,7 +676,7 @@ async function jsonBody(req: IncomingMessage) {
   return JSON.parse(Buffer.concat(parts).toString('utf8'))
 }
 
-export async function listenMcp(slots: Slots, harness: Harness, port: number, token: string, settings: SettingsOperations, localWosLogin?: string, recordings?: RecordingOperations, leases = new SlotLeaseRegistry(), packs?: PackRegistry, production?:ProductionAccess) {
+export async function listenMcp(slots: Slots, harness: Harness, port: number | readonly number[], token: string, settings: SettingsOperations, localWosLogin?: string, recordings?: RecordingOperations, leases = new SlotLeaseRegistry(), packs?: PackRegistry, production?:ProductionAccess) {
   const secret = Buffer.from('Bearer ' + token)
   const server = createServer(async (req, res) => {
     const headers = req.headers
@@ -726,11 +727,19 @@ export async function listenMcp(slots: Slots, harness: Harness, port: number, to
       await protocol.close()
     }
   })
-  let boundPort = port
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(port, '127.0.0.1', resolve)
-  })
+  let boundPort = 0
+  const candidates = typeof port === 'number' ? [port] : port
+  // Bind directly to avoid racing another process between a probe and listen().
+  for (const [index, candidate] of candidates.entries()) {
+    try {
+      server.listen(candidate, '127.0.0.1')
+      await once(server, 'listening')
+      break
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (index === candidates.length - 1 || (code !== 'EADDRINUSE' && code !== 'EACCES')) throw error
+    }
+  }
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('Could not determine the MCP listener port.')
   boundPort = address.port

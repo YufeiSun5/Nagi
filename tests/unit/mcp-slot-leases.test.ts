@@ -63,6 +63,38 @@ async function mcpCall(url: string, token: string, name: string, args: Record<st
   }
 }
 
+test('busy MCP ports fall back only when requested and preserve loopback authentication', async t => {
+  const { listenMcp, cleanup } = await loadListenMcp()
+  t.after(cleanup)
+  const start = async (ports: number | number[]) => {
+    const token = randomBytes(32).toString('hex')
+    const listener = await listenMcp({ snapshot: () => ({ slots: [] }) }, {}, ports, token, fakeSettings())
+    let closed = false
+    const close = () => {
+      if (!closed) listener.close()
+      closed = true
+    }
+    t.after(close)
+    return { token, url: listener.url, port: Number(new URL(listener.url).port), close }
+  }
+  const first = await start(0)
+  const second = await start(0)
+  await assert.rejects(start(first.port), { code: 'EADDRINUSE' })
+  const candidates = [first.port, second.port, 0]
+  const fallback = await start(candidates)
+  assert.match(fallback.url, /^http:\/\/127\.0\.0\.1:\d+\/mcp$/)
+  assert.ok(fallback.port !== first.port && fallback.port !== second.port)
+  assert.equal((await mcpCall(fallback.url, first.token, 'list_slots')).httpStatus, 401)
+  assert.equal((await mcpCall(fallback.url, fallback.token, 'list_slots')).isError, false)
+  assert.equal((await mcpCall(first.url, first.token, 'list_slots')).isError, false)
+  second.close()
+  const alternate = await start(candidates)
+  assert.equal(alternate.port, second.port)
+  first.close()
+  const restarted = await start(candidates)
+  assert.equal(restarted.port, first.port)
+})
+
 test('slot-scoped leases isolate subagents to one slot and support atomic handover and master reclaim', async () => {
   const slotA = randomUUID()
   const slotB = randomUUID()

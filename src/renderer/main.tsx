@@ -1048,7 +1048,7 @@ function SettingsDrawer({ slots, profiles, preferences, appVersion, initialSecti
   const [chromeCandidates, setChromeCandidates] = useState<ChromeExtensionCandidate[] | null>(null)
   const [extBusy, setExtBusy] = useState(false)
   const [extNotice, setExtNotice] = useState('')
-  const [connection, setConnection] = useState<{ url: string }>()
+  const [connection, setConnection] = useState<Awaited<ReturnType<typeof window.nagi.connection>>>()
   const [mcpFormat, setMcpFormat] = useState<'json' | 'toml'>('json')
   const [copied, setCopied] = useState(false)
   const [tempStartInput, setTempStartInput] = useState(preferences.temporary_start_url)
@@ -1449,7 +1449,8 @@ function SettingsDrawer({ slots, profiles, preferences, appVersion, initialSecti
             </div>
             <div className="pref-group pref-card">
               <div className="pref-card-actions">
-                <p className="mcp-lead">{t.mcpLead}</p>
+                <p className="mcp-lead">{connection?.fallback
+                  ? t.portFallback(connection.fallback.preferred, connection.fallback.actual) : t.mcpLead}</p>
                 <div className="segmented-control" role="radiogroup" aria-label="MCP format">
                   <button type="button" role="radio" aria-checked={mcpFormat === 'json'}
                     onClick={() => { setMcpFormat('json'); setCopied(false) }}>JSON</button>
@@ -3059,6 +3060,7 @@ function App() {
   const [sidebarWidth, setSidebarWidth] = useState(380)
   const [tempLayoutMode, setTempLayoutMode] = useState<LayoutMode | null>(null)
   const [layoutTransition, setLayoutTransition] = useState<'expanding' | 'collapsing' | null>(null)
+  const [portNotice, setPortNotice] = useState<{ preferred: number; actual: number }>()
   const [error, setError] = useState('')
   const [viewPageId, setViewPageId] = useState('')
   const [actualSize, setActualSize] = useState(false)
@@ -3126,6 +3128,7 @@ function App() {
       unsubscribeDesk = window.nagi.subscribe(setDesk)
       void window.nagi.state().then(setDesk).catch(fail)
       if (value === null) {
+        void window.nagi.connection().then(info => setPortNotice(info.fallback)).catch(fail)
         unsubscribeSettings = window.nagi.subscribeOpenSettings((nextSection) => {
           setError('')
           setSettingsSection(nextSection)
@@ -3759,6 +3762,15 @@ function App() {
         <button type="button" className="icon-button" aria-label={t.closeNotice} onClick={() => setSavedShot(null)}><Icon name="close" /></button>
       </div>
     </div>}
+    {portNotice && !error && !dialog && !pending && !stopId && !active && !savedShot &&
+      <div role="status" className="mcp-port-notice" style={splitMode ? { maxWidth: sidebarWidth - 32 } : undefined}>
+        <div>{t.portFallback(portNotice.preferred, portNotice.actual)}
+          <button type="button" onClick={() => { setPortNotice(undefined); openSettings('mcp') }}>{t.navMcp} ↗</button>
+        </div>
+        <button type="button" className="icon-button" aria-label={t.closeNotice} onClick={() => setPortNotice(undefined)}>
+          <Icon name="close" />
+        </button>
+      </div>}
     {error && !pending && !stopId && <div role="alert"
       className={splitMode ? 'error split-error' : active ? 'error browser-error' : 'error'}
       style={splitMode ? { width: Math.min(520, Math.max(240, sidebarWidth - 24)) } : undefined}><span>{error}</span>

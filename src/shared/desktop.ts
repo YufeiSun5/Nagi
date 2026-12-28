@@ -159,7 +159,7 @@ export interface Desktop {
   subscribePreferences(listener: (preferences: DesktopPreferences) => void): () => void
   resolvedTheme(): Promise<'light' | 'dark'>
   subscribeTheme(listener: (theme: 'light' | 'dark') => void): () => void
-  connection(): Promise<Pick<Connection, 'url'>>
+  connection(): Promise<Pick<Connection, 'url'> & { fallback?: { preferred: number; actual: number } }>
   copyConnection(format?: 'json' | 'toml'): Promise<void>
   extensions(slotId: string): Promise<BrowserExtension[]>
   workflowPlugins(): Promise<WorkflowPlugin[]>

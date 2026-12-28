@@ -191,6 +191,10 @@ export async function startFixture() {
       return send(data, 200, file.endsWith('.css') ? 'text/css' : file.endsWith('.ttf') ? 'font/ttf' : 'text/javascript')
     }
     switch (url.pathname) {
+      case '/slow-personal':
+        requests.set('slow-personal', (requests.get('slow-personal') ?? 0) + 1)
+        setTimeout(() => send('<title>Slow personal page</title>', 200, 'text/html'), 6200)
+        return
       case '/tab-paint-a':
       case '/tab-paint-b': {
         const first = url.pathname.endsWith('-a')

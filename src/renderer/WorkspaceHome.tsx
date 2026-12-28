@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { htmlLang, useI18n } from './i18n'
-import { defaultEngines, searchDestination, validEngine, type SearchEngine } from './search-engine'
+import { addRecentSearch, historyLimit, defaultEngines, searchDestination, validEngine, type SearchEngine } from './search-engine'
 import './WorkspaceHome.css'
 
 const engineKey = 'nagi.home.engines.v1'
@@ -14,17 +14,64 @@ function readEngines(): Engines {
   return { custom: [], selected: defaultEngines[0].name }
 }
 
+const historyKey = 'nagi.home.recent.v1'
+
+function readHistory(): string[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(historyKey) ?? '[]')
+    if (Array.isArray(saved)) return saved.filter(item => typeof item === 'string' && item.trim()).slice(0, historyLimit)
+  } catch { /* History is optional. */ }
+  return []
+}
+
 function HomeSearch({ busy, open }: { busy: boolean; open(url: string): void }) {
   const { t } = useI18n()
   const [engines, setEngines] = useState(readEngines)
-  const [panel, setPanel] = useState<'list' | 'add'>()
+  const [panel, setPanel] = useState<'list' | 'add' | 'recent'>()
+  const [history, setHistory] = useState(readHistory)
+  const [input, setInput] = useState('')
+  const [cursor, setCursor] = useState(-1)
+  const matches = history.filter(term => term.toLowerCase().includes(input.trim().toLowerCase()))
+  const showing = panel === 'recent' && matches.length > 0
   const [issue, setIssue] = useState('')
   const query = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const items = [...defaultEngines, ...engines.custom]
   const current = items.find(item => item.name === engines.selected) ?? defaultEngines[0]
 
+  function updateHistory(next: string[]) {
+    setHistory(next)
+    setCursor(-1)
+    try {
+      if (next.length) localStorage.setItem(historyKey, JSON.stringify(next))
+      else localStorage.removeItem(historyKey)
+    } catch { /* Keep the current session usable even if storage is unavailable. */ }
+  }
+
+  function search(text: string) {
+    if (!text.trim() || busy) return
+    const target = searchDestination(text, current)
+    close()
+    if (!target) return setIssue(t.homeQueryInvalid)
+    const next = addRecentSearch(history, text)
+    if (next !== history) updateHistory(next)
+    open(target)
+  }
+
+  function recent() {
+    setIssue('')
+    setPanel('recent')
+    setCursor(-1)
+  }
+
+  useEffect(() => {
+    if (showing && cursor >= 0) {
+      root.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [showing, cursor])
+
   function close() {
+    setCursor(-1)
     setPanel(undefined)
     setIssue('')
   }
@@ -36,7 +83,7 @@ function HomeSearch({ busy, open }: { busy: boolean; open(url: string): void }) 
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' &&
           !document.querySelector('dialog[open], [role="dialog"]')) {
         event.preventDefault()
-        close()
+        recent()
         query.current?.focus()
         query.current?.select()
       }
@@ -66,33 +113,55 @@ function HomeSearch({ busy, open }: { busy: boolean; open(url: string): void }) 
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) close() }}
     onKeyDown={event => {
       if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
-        close()
         query.current?.focus()
+        close()
       }
     }}>
     <form className="home-field" role="search" onSubmit={event => {
       event.preventDefault()
-      const text = query.current?.value.trim()
-      if (!text || busy) return
-      const target = searchDestination(text, current)
-      if (!target) return setIssue(t.homeQueryInvalid)
-      close()
-      open(target)
+      search(showing && cursor >= 0 ? matches[cursor] : input)
     }}>
       <button className="home-engine" type="button" aria-label={t.homeEngine + ' · ' + current.name}
-        title={t.homeEngine + ' · ' + current.name} aria-expanded={!!panel}
-        onClick={() => { close(); if (!panel) setPanel('list') }}>
+        title={t.homeEngine + ' · ' + current.name} aria-expanded={panel === 'list' || panel === 'add'}
+        onClick={() => { close(); if (!panel || panel === 'recent') setPanel('list') }}>
         <span>{current.name}</span>
       </button>
       <input ref={query} aria-label={t.homeInput} placeholder={t.homeInput} autoComplete="off"
-        spellCheck={false} onFocus={close} onInput={close} />
+        role="combobox" aria-autocomplete="list" aria-expanded={showing}
+        aria-controls={showing ? 'recent-searches' : undefined}
+        aria-activedescendant={showing && cursor >= 0 ? 'recent-' + cursor : undefined}
+        spellCheck={false} value={input} onFocus={recent} onClick={recent}
+        onChange={event => { setInput(event.target.value); recent() }}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing || !matches.length) return
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+          event.preventDefault()
+          setIssue('')
+          setPanel('recent')
+          const step = event.key === 'ArrowDown' ? 1 : -1
+          setCursor(index => index < 0 ? (step === 1 ? 0 : matches.length - 1) :
+            (index + step + matches.length) % matches.length)
+        }} />
       <button type="submit" disabled={busy} title={t.homeSearch} aria-label={t.homeSearch}>
         <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.8" strokeLinecap="round">
           <circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>
         </svg>
       </button>
     </form>
-    {(panel || issue) && <div className="home-options">
+    {showing && <div className="home-history" onMouseDown={event => event.preventDefault()}>
+      <div className="home-history-title">
+        <span>{t.homeRecent}</span>
+        <button onClick={() => updateHistory([])}>{t.homeClear}</button>
+      </div>
+      <div role="listbox" id="recent-searches" aria-label={t.homeRecent}>
+        {matches.map((term, index) =>
+          <button key={term} role="option" id={'recent-' + index} aria-selected={cursor === index}
+            tabIndex={-1} onClick={() => search(term)} title={term}>
+            <span>{term}</span>
+          </button>)}
+      </div>
+    </div>}
+    {((panel && panel !== 'recent') || issue) && <div className="home-options">
       {panel === 'list' && <>
         <small>{t.homeEngine}</small>
         {items.map((item, i) => <div key={item.name}>

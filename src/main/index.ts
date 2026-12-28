@@ -1459,8 +1459,8 @@ async function run() {
   })
   openSeatWindow = async (slot_id, page_id, takeOver, caller, showMode = 'auto') => {
     const target = service.page(slot_id, page_id)
-    if (!target.ready) throw new Error('页面暂不可用')
     const personalTakeover = takeOver && service.isPersonal(slot_id)
+    if (!(personalTakeover ? target.canTakeOver : target.ready)) throw new Error('页面暂不可用')
     let seat = seatWindows.get(slot_id)
     if (!seat) {
       const host = createWindow(true)

@@ -62,7 +62,8 @@
   min-height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 12px 0 clamp(14px, 10vh, 96px);
+  --history-room: clamp(125px, 25vh, 222px);
+  padding: 12px 0 calc(var(--history-room) - 34px);
   gap: 22px;
 }
 .empty h2 { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
@@ -83,6 +84,34 @@
 .home-days [aria-current=date] { border-radius: 50%; color: var(--home-sheet); background: var(--home-ink); font-weight: 600; }
 .home-days [data-outside=true] { opacity: .55; }
 .home-search { position: relative; }
+.home-history {
+  position: absolute;
+  inset: calc(100% + 8px) 0 auto;
+  padding: 6px 8px 8px;
+  border-radius: 17px;
+  color: var(--home-ink);
+  background: var(--home-sheet);
+  box-shadow: 0 6px 24px #001b3214;
+}
+.home-history-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 10px;
+  color: var(--home-quiet);
+  font-size: 12px;
+}
+.home-history-title button { font-size: inherit; padding-block: 6px; }
+.home-history [role=listbox] {
+  max-height: calc(var(--history-room) - 56px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.home-history [role=option] { display: flex; width: 100%; justify-content: flex-start; height: 33px; padding-inline: 10px; }
+.home-history [role=option] span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.home-history [aria-selected=true] { background: var(--home-hover); font-weight: 600; }
+.home-search:has(.home-history) + .home-quick { visibility: hidden; }
 .home-field {
   height: 46px;
   padding-inline: 6px;
@@ -133,7 +162,7 @@
 .home-quick button + button { position: relative; }
 .home-quick button + button::before { content: ""; position: absolute; left: -4px; height: 11px; border-left: 1px solid currentColor; opacity: .22; }
 @media (max-height: 670px) {
-  .empty { padding-bottom: 20px; }
+  .empty { gap: 12px; padding-top: 4px; }
   .home-clock[data-month=true] time { display: none; }
   .home-days { row-gap: 3px; }
   .home-days span { line-height: 27px; width: 27px; }

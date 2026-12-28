@@ -19,11 +19,22 @@ export function validEngine(engine: SearchEngine) {
   return !!url && url.includes('nagi-test')
 }
 
+const hostPattern = /^(localhost|\[[a-f\d:]+\]|[\p{L}\d_-]+(?:\.[\p{L}\d_-]+)+)(:\d+)?([/?#]\S*)?$/iu
+
+export const historyLimit = 10
+
+export function addRecentSearch(previous: string[], input: string) {
+  const text = input.trim()
+  // Do not store direct URLs, including their query strings and fragment tokens.
+  if (!text || /^https?:/i.test(text) || hostPattern.test(text)) return previous
+  return [text, ...previous.filter(item => item.toLowerCase() !== text.toLowerCase())].slice(0, historyLimit)
+}
+
 export function searchDestination(input: string, engine: SearchEngine) {
   const text = input.trim()
   if (!text) return
   if (/^https?:\/\//i.test(text)) return webAddress(text)
-  if (/^(localhost|\[[a-f\d:]+\]|[\p{L}\d_-]+(?:\.[\p{L}\d_-]+)+)(:\d+)?([/?#]\S*)?$/iu.test(text)) {
+  if (hostPattern.test(text)) {
     return webAddress('https://' + text)
   }
   if (/^[a-z][\w+.-]*:\/\//i.test(text)) return

@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { defaultEngines, searchDestination, validEngine } from '../../src/renderer/search-engine.ts'
+import { addRecentSearch, defaultEngines, searchDestination, validEngine } from '../../src/renderer/search-engine.ts'
 
 test('workspace search defaults to Bing, encodes keywords once and honours Google', () => {
   const text = '静航 & C++ #1'
@@ -27,5 +27,18 @@ test('custom search works with fixed web origins and one query placeholder', () 
   for (const template of ['https://example.com/', 'https://{query}.example.com/', 'javascript:{query}',
     'https://x:y@example.com/?q={query}', 'https://example.com/{query}/{query}']) {
     assert.equal(validEngine({ ...engine, template }), false)
+  }
+})
+
+test('recent search is bounded, newest first and excludes address bar URLs', () => {
+  let recent: string[] = []
+  for (let i = 0; i < 12; i++) recent = addRecentSearch(recent, 'search ' + i)
+  assert.equal(recent.length, 10)
+  assert.equal(recent.at(-1), 'search 2')
+  recent = addRecentSearch(recent, ' SEARCH 5 ')
+  assert.deepEqual(recent.slice(0, 2), ['SEARCH 5', 'search 11'])
+  assert.equal(recent.length, 10)
+  for (const input of ['  ', 'https://example.org/?token=x', 'example.org?q=test', 'localhost:9000/#token']) {
+    assert.deepEqual(addRecentSearch(recent, input), recent)
   }
 })

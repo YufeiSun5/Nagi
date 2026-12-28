@@ -3291,18 +3291,14 @@ function App() {
     try {
       const started = await window.nagi.startPersonal(url)
       const first = rootPage(started)
-      if (first) {
-        const ready = first.ready || await waitForReadyPage(started.slot_id, first.page_id)
-        if (ready) {
-          if (splitMode) {
-            if (active) await window.nagi.release()
-            setSplitSlotId(started.slot_id)
-            setViewPageId(first.page_id)
-            await window.nagi.takeover(started.slot_id, first.page_id, area())
-          } else {
-            await window.nagi.openSeat(started.slot_id, first.page_id, true)
-          }
-        }
+      if (!first) return
+      if (splitMode) {
+        if (active) await window.nagi.release()
+        setSplitSlotId(started.slot_id)
+        setViewPageId(first.page_id)
+        await window.nagi.takeover(started.slot_id, first.page_id, area())
+      } else {
+        await window.nagi.openSeat(started.slot_id, first.page_id, true)
       }
     } catch (problem) {
       fail(problem)

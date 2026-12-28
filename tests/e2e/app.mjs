@@ -416,6 +416,36 @@ try {
     mark('帮助文字与复制内容使用实例实际地址、不包含令牌，MCP 工具和能力清单可读取', {
       port: new URL(ready.url).port, tools: tools.length
     })
+  } else if (process.argv.includes('--slow-personal')) {
+    await launch()
+    await (await app.browserWindow(manager)).evaluate(host => host.showInactive())
+    const url = fixture.origin + '/slow-personal'
+    await manager.evaluate(url => window.nagi.savePreferences({temporary_start_url: url}), url)
+    await manager.locator('.home-quick button').first().click()
+    const snapshot = () => manager.evaluate(() => window.nagi.state())
+    const opening = await eventually(snapshot, state => state.takeover && state.slots[0]?.personal, 'personal shell')
+    assert.equal(opening.slots[0].pages[0].ready, false)
+    const ready = await eventually(snapshot, state => state.slots[0]?.pages[0]?.ready && state.slots[0].pages[0].url === url, 'slow page')
+    assert.equal(ready.takeover?.page_id, opening.takeover.page_id)
+    assert.equal(fixture.requests.get('slow-personal'), 1)
+    assert.equal(await manager.getByText(/did not acknowledge/).count(), 0)
+    await manager.evaluate(async id => { await window.nagi.release(); await window.nagi.stop(id) }, ready.slots[0].slot_id)
+    mark('个人浏览先挂载窗口，慢起始页超过 5 秒后原页完成且只请求一次')
+
+    const searchUrl = url + '?q=personal'
+    const personal = await manager.evaluate(url => window.nagi.startPersonal(url), searchUrl)
+    const opened = app.waitForEvent('window')
+    await manager.evaluate(seat => window.nagi.openSeat(seat.slot_id, seat.pages[0].page_id, true), personal)
+    const seatWindow = await opened
+    const attached = await seatWindow.evaluate(() => window.nagi.state())
+    assert.equal(attached.takeover?.page_id, personal.pages[0].page_id)
+    assert.equal(attached.slots[0].pages[0].ready, false)
+    await eventually(snapshot, state => state.slots[0]?.pages[0]?.ready, 'standalone slow page')
+    assert.equal((await readPage('location.href', '/slow-personal?q=personal'))?.value, searchUrl)
+    assert.equal(fixture.requests.get('slow-personal'), 2)
+    await seatWindow.evaluate(() => window.nagi.release())
+    await manager.evaluate(id => window.nagi.stop(id), personal.slot_id)
+    mark('独立个人窗口也能在慢响应期间挂载，搜索参数完整且无重复请求')
   } else if (process.argv.includes('--workspace-launch')) {
     await launch()
     await (await app.browserWindow(manager)).evaluate(host => host.showInactive())
@@ -476,7 +506,7 @@ try {
     const input = manager.locator('.home-field input')
     const keywords = '静航 + 日历 & a#b'
     const verify = async (text, url) => {
-      await input.fill(text)
+      if (text !== null) await input.fill(text)
       await input.press('Enter')
       const desk = await eventually(() => manager.evaluate(() => window.nagi.state()),
         state => state.slots[0]?.personal && state.slots[0].pages[0]?.ready && state.takeover, 'personal search')
@@ -488,6 +518,41 @@ try {
     }
     await verify(keywords, fixture.origin + '/?q=' + encodeURIComponent(keywords))
     await verify(fixture.origin + '/tab-paint-a', fixture.origin + '/tab-paint-a')
+    const history = manager.locator('#recent-searches')
+    await input.click()
+    assert.deepEqual(await history.getByRole('option').allTextContents(), [keywords])
+    await input.press('Escape')
+    await history.waitFor({state:'hidden'})
+    for (const term of ['项目文档', '本地天气', '日历', '浏览器快捷键', '常用工具']) {
+      await verify(term, fixture.origin + '/?q=' + encodeURIComponent(term))
+    }
+    await manager.reload()
+    await manager.locator('.home-field input').waitFor()
+    await manager.keyboard.press('Control+k')
+    await history.waitFor()
+    await input.press('ArrowDown')
+    const active = history.locator('[aria-selected=true]')
+    assert.equal(await active.textContent(), '常用工具')
+    await input.press('ArrowDown')
+    assert.equal(await active.textContent(), '浏览器快捷键')
+    await manager.locator('.workspace-sidebar').screenshot({path:join(evidence,'recent.png')})
+    const bounds = await history.boundingBox()
+    const field = await input.boundingBox()
+    assert.ok(bounds.y > field.y + field.height && bounds.y + bounds.height <= await manager.evaluate(() => innerHeight))
+    await input.press('ArrowUp')
+    assert.equal(await active.textContent(), '常用工具')
+    await input.fill('日历')
+    assert.deepEqual(await history.getByRole('option').allTextContents(), ['日历', keywords])
+    await input.press('ArrowDown')
+    await input.press('ArrowDown')
+    await verify(null, fixture.origin + '/?q=' + encodeURIComponent(keywords))
+    await input.click()
+    assert.equal(await history.getByRole('option').count(), 6)
+    assert.equal(await history.getByRole('option').first().textContent(), keywords)
+    await manager.locator('.home-history-title button').click()
+    await input.click()
+    assert.equal(await history.count(), 0)
+    mark('最近搜索跨刷新保留，网址不入库，方向键选取、过滤、回车重搜、去重、清空与位置正确')
     await restored.click()
     await manager.locator('.home-options button[aria-label]').click()
     assert.equal(await restored.textContent(), 'Bing')

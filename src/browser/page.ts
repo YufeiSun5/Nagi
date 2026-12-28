@@ -83,6 +83,7 @@ export class Page {
   readonly listening: Promise<void>
   ready = false
   private closing = false
+  private pendingPersonalUrl?: string
   private url = ''
   private title = ''
   private readonly update: () => void
@@ -265,7 +266,10 @@ export class Page {
       if (isMainFrame) this.rootNavigationRevision++
       this.update()
     })
-    this.contents.on('did-navigate', this.update)
+    this.contents.on('did-navigate', () => {
+      this.pendingPersonalUrl = undefined
+      this.update()
+    })
     this.contents.on('did-finish-load', () => {
       if (this.closing || this.contents.isDestroyed()) return
       this.ready = (this.personal || this.contents.getURL() !== 'about:blank') && this.contents.debugger.isAttached()
@@ -761,6 +765,32 @@ export class Page {
     this.update()
   }
 
+  // Only interactive personal browsing may mount a loading Chromium view.
+  // Automation and capture still require the document's real ready state.
+  get canTakeOver() {
+    return this.ready || (this.personal && !this.closing &&
+      !this.contents.isDestroyed() && this.contents.debugger.isAttached() && !this.contents.isCrashed() &&
+      (!!this.pendingPersonalUrl || this.contents.isLoadingMainFrame()))
+  }
+
+  async navigatePersonal(url: string) {
+    if (!this.personal || !webUrl.safeParse(url).success) {
+      throw new SlotError('navigation_failed', 'Invalid personal browser destination.')
+    }
+    await this.listening
+    // Prepare the native viewport while the initial blank document is responsive.
+    // A pending navigation can also delay the CDP resize acknowledgment.
+    if (this.viewportMode === 'adaptive') await this.ensureNativeViewport()
+    this.ready = false
+    this.pendingPersonalUrl = this.redact(safeUrl(url))
+    // Waiting for CDP Page.navigate blocks startup on slow response headers.
+    // Chromium owns the single navigation, including its normal network error page.
+    void this.contents.loadURL(url).catch(() => {
+      // did-fail-load already reports failures. Aborts can also mean a newer navigation.
+    })
+    this.update()
+  }
+
   async navigate(url: string) {
     await this.listening
     this.ready = false
@@ -775,7 +805,7 @@ export class Page {
     return {
       page_id: this.id,
       opener_id: this.openerId,
-      url: this.url,
+      url: this.pendingPersonalUrl ?? this.url,
       title: this.title,
       ...(this.faviconDataUrl ? { favicon: this.faviconDataUrl } : {}),
       ready: this.ready,
@@ -902,6 +932,12 @@ export class Page {
     await this.layout(this.lastArea)
   }
 
+  private async ensureNativeViewport() {
+    if (this.nativeViewport) return
+    await this.command('Emulation.clearDeviceMetricsOverride')
+    this.nativeViewport = true
+  }
+
   async layout(area: Area | null) {
     const hostChanged = Boolean(this.lastArea) !== Boolean(area)
     this.lastArea = area
@@ -910,10 +946,7 @@ export class Page {
       const previous = this.view.getBounds()
       this.setSurfaceBounds(area)
       if (previous.width !== area.width || previous.height !== area.height) this.surfaceRevision++
-      if (!this.nativeViewport) {
-        await this.command('Emulation.clearDeviceMetricsOverride')
-        this.nativeViewport = true
-      }
+      await this.ensureNativeViewport()
       if (Math.abs(this.contents.getZoomFactor() - this.adaptiveZoom) > 0.005) {
         this.contents.setZoomFactor(this.adaptiveZoom)
       }

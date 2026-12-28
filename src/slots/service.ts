@@ -326,7 +326,7 @@ export class Slots {
         }
       }
     }
-    if (fallbackUrl) await page.navigate(fallbackUrl)
+    if (fallbackUrl) await page.navigatePersonal(fallbackUrl)
     else if (page.contents.getURL() && page.contents.getURL() !== 'about:blank') await page.navigate('about:blank')
     else await page.prepareBlank()
   }
@@ -823,7 +823,7 @@ export class Slots {
     }
     const slot = this.slot(slotId)
     const page = this.page(slotId, pageId)
-    if (slot.gate.controller !== 'codex' || !page.ready) {
+    if (slot.gate.controller !== 'codex' || !page.canTakeOver) {
       throw new SlotError('control_unavailable', 'The seat or page is unavailable for takeover.')
     }
     slot.gate.controller = 'handover'
@@ -831,7 +831,7 @@ export class Slots {
       try {
         await slot.gate.drain()
         if (slot.profile.platform === 'wos') await this.refreshAssignments()
-        if (this.page(slotId, pageId) !== page || !page.ready || host.isDestroyed()) {
+        if (this.page(slotId, pageId) !== page || !page.canTakeOver || host.isDestroyed()) {
           throw new SlotError('page_unavailable', 'The target page or window ended.')
         }
         await page.prepareForMount(area)
@@ -887,7 +887,8 @@ export class Slots {
     const current = this.humanPresentation(host, slotId, pageId)
     const child = this.makePage(current.slot, current.page)
     try {
-      await child.navigate(url)
+      if (current.slot.personal) await child.navigatePersonal(url)
+      else await child.navigate(url)
     } catch (error) {
       child.close()
       throw error
@@ -1008,7 +1009,9 @@ export class Slots {
   }
 
   async navigateHumanPage(host: BaseWindow, slotId: string, pageId: string, url: string) {
-    await this.humanPresentation(host, slotId, pageId).page.navigate(url)
+    const { slot, page } = this.humanPresentation(host, slotId, pageId)
+    if (slot.personal) await page.navigatePersonal(url)
+    else await page.navigate(url)
   }
 
   actOnHumanPage(host: BaseWindow, slotId: string, pageId: string, action: BrowserAction) {

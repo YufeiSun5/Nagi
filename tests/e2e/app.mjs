@@ -84,6 +84,8 @@ async function invokeAddressMenu(view) {
 
 async function launch() {
   const env = { ...process.env, NAGI_DATA_DIR: userData, NAGI_MCP_PORT: '0', NAGI_FIXTURE_ORIGIN: fixture.origin }
+  if (process.argv.includes('--help-prompt')) env.CODEX_HOME = join(userData, 'empty-codex')
+  if (process.argv.includes('--help-prompt') && process.argv.includes('--default-ports')) delete env.NAGI_MCP_PORT
   if (hdViewOnly && process.platform === 'darwin') {
     env.CFFIXED_USER_HOME = join(userData, 'home')
     await mkdir(env.CFFIXED_USER_HOME)
@@ -374,6 +376,114 @@ try {
     await managerHost.evaluate(win => win.showInactive())
     await seat.evaluate(() => window.nagi.release())
     mark('后台取图跨越接管时改为复制前台画面，不重置网页大小')
+  } else if (process.argv.includes('--help-prompt')) {
+    const ready = await launch()
+    await (await app.browserWindow(manager)).evaluate(host => host.showInactive())
+    // Observe the native write without replacing the user's clipboard.
+    await app.evaluate(({ clipboard }) => {
+      clipboard.writeText = text => { globalThis.copiedHelp = text }
+    })
+    await manager.locator('button.bar-settings[aria-expanded]').click()
+    await manager.locator('.settings-nav button').filter({ hasText: '帮助' }).click()
+    const help = manager.locator('.ai-help')
+    await help.locator('button:enabled').waitFor()
+    const text = await help.locator('p').innerText()
+    assert.ok(text.includes(ready.url))
+    assert.ok(text.includes(join(userData, 'mcp.token')))
+    assert.ok(!text.includes((await readFile(join(userData, 'mcp.token'), 'utf8')).trim()))
+    assert.ok(text.includes('tools/list') && text.includes('Bearer'))
+    await manager.locator('.settings-drawer').screenshot({ path: join(evidence, 'help.png') })
+    await help.locator('button').click()
+    await help.getByText('已复制').waitFor()
+    assert.equal(await app.evaluate(() => globalThis.copiedHelp), text)
+    const { tools } = await mcp.listTools()
+    for (const name of ['list_capability_packs', 'list_workflow_tools']) {
+      assert.ok(text.includes(name) && tools.some(tool => tool.name === name))
+      const { body } = await call(name)
+      if (name === 'list_workflow_tools') assert.deepEqual(body, { installed: false, directory: null, tools: [] })
+      else assert.ok(Array.isArray(body.packs))
+    }
+    await manager.locator('.settings-close').click()
+    for (const [language, label] of [['en', 'Help'], ['ja', 'ヘルプ']]) {
+      await manager.evaluate(language => window.nagi.savePreferences({ language }), language)
+      await manager.locator('button.bar-settings[aria-expanded]').click()
+      await manager.locator('.settings-nav button').filter({ hasText: label }).click()
+      await help.locator('button:enabled').waitFor()
+      const translated = await help.locator('p').innerText()
+      assert.ok(translated !== text && translated.includes(ready.url) && translated.includes('tools/list'))
+      await manager.locator('.settings-close').click()
+    }
+    mark('帮助文字与复制内容使用实例实际地址、不包含令牌，MCP 工具和能力清单可读取', {
+      port: new URL(ready.url).port, tools: tools.length
+    })
+  } else if (process.argv.includes('--wallpaper')) {
+    const openSettings = async () => {
+      await manager.locator('button.bar-settings[aria-expanded]').click()
+      await manager.locator('.settings-nav button').filter({ hasText: /^UI$/ }).click()
+      await manager.locator('.wallpaper-source button:enabled').first().waitFor()
+    }
+    const displayed = match => eventually(() => manager.locator('.workspace-stage-wallpaper').evaluate(
+      img => img.complete && img.naturalWidth ? img.src : ''), match, 'workspace wallpaper')
+    const theme = mode => manager.locator('.segmented-theme button').nth(mode === 'light' ? 1 : 2).click()
+    const orientation = () => manager.locator('.workspace-stage-wallpaper').evaluate(img => {
+      const transform = getComputedStyle(img).transform
+      return transform === 'none' ? 1 : new DOMMatrix(transform).a
+    })
+    const upload = (index, buffer) => manager.locator('.wallpaper-custom input').nth(index)
+      .setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer })
+    await launch()
+    await (await app.browserWindow(manager)).evaluate(host => host.showInactive())
+    await openSettings()
+    await theme('light')
+    await displayed(src => src.includes('coast-light'))
+    assert.equal(await orientation(), 1)
+    await manager.locator('.settings-close').click()
+    await manager.screenshot({ path: join(evidence, 'coast-light.png') })
+    await openSettings()
+    await theme('dark')
+    await displayed(src => src.includes('coast-dark'))
+    assert.equal(await orientation(), 1)
+    assert.deepEqual(await manager.locator('.wallpaper-pair img').evaluateAll(images =>
+      images.map(img => [img.src.includes('coast-light'), getComputedStyle(img).transform])),
+      [[true, 'none'], [false, 'none']])
+    const checkLabels = async () => assert.ok(await manager.locator('.wallpaper-custom label').evaluateAll(
+      labels => labels.length === 2 && labels.every(el => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)))
+    await checkLabels()
+    await manager.locator('.settings-drawer').screenshot({ path: join(evidence, 'settings.png') })
+    await manager.locator('.settings-close').click()
+    await manager.screenshot({ path: join(evidence, 'coast.png') })
+    await openSettings()
+    const photo = new PNG({ width: 32, height: 24 })
+    photo.data.fill(255)
+    await upload(0, PNG.sync.write(photo))
+    const light = await displayed(src => src.startsWith('data:image/webp'))
+    photo.data[0] = 0
+    photo.data[1] = 0
+    await upload(1, PNG.sync.write(photo))
+    const dark = await displayed(src => src.startsWith('data:image/webp') && src !== light)
+    await checkLabels()
+    await upload(1, Buffer.from('invalid'))
+    await manager.locator('.wallpaper-picker [role=alert]').waitFor()
+    await displayed(src => src === dark)
+    await closeMcp()
+    await closeApp()
+    await launch()
+    await (await app.browserWindow(manager)).evaluate(host => host.showInactive())
+    await displayed(src => src === dark)
+    await openSettings()
+    await theme('light')
+    await displayed(src => src === light)
+    assert.equal(await orientation(), 1)
+    await manager.locator('.wallpaper-source button').first().click()
+    await displayed(src => src.includes('coast-light'))
+    await manager.locator('.wallpaper-source button').last().click()
+    await displayed(src => src === light)
+    await manager.locator('.wallpaper-custom > div button').first().click()
+    await displayed(src => src === dark)
+    await manager.locator('.wallpaper-custom > div button').click()
+    await displayed(src => src.includes('coast-light'))
+    await manager.locator('.settings-close').click()
+    mark('分栏首屏背景预设、主题联动、自定义日夜图、无效文件保护、重启和移除')
   } else if (process.argv.includes('--fixed-screenshot')) {
     await launch()
     await (await app.browserWindow(manager)).evaluate(host => host.showInactive())

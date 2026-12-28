@@ -61,7 +61,7 @@ export type WorkflowPlugin = {
   id: string; name: string; number: string; version?: string
   tools: string[]; status: 'ready' | 'previous_version_active' | 'unavailable'
 }
-export type SettingsSection = 'plugins' | 'extensions' | 'mcp' | 'production' | 'connectors' | 'workspace' | 'ui' | 'media' | 'about'
+export type SettingsSection = 'plugins' | 'extensions' | 'mcp' | 'production' | 'connectors' | 'workspace' | 'ui' | 'media' | 'help' | 'about'
 export type ProductionUser = {id:string;username:string;enabled:boolean}
 export type ProductionUserAction = {op:'list'} | {op:'create';username:string;password:string} | {op:'enable'|'disable'|'revoke'|'sessions';id:string} | {op:'revoke-session';id:string;session:string}
 export type ProductionStatus = {origin:string;mcpUrl:string;online:boolean;lastConnected?:string;issue:string;
@@ -161,6 +161,7 @@ export interface Desktop {
   subscribeTheme(listener: (theme: 'light' | 'dark') => void): () => void
   connection(): Promise<Pick<Connection, 'url'> & { fallback?: { preferred: number; actual: number } }>
   copyConnection(format?: 'json' | 'toml'): Promise<void>
+  aiHelp(copy?: boolean): Promise<string>
   extensions(slotId: string): Promise<BrowserExtension[]>
   workflowPlugins(): Promise<WorkflowPlugin[]>
   openWorkflowDirectory(): Promise<void>

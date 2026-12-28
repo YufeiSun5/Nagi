@@ -16,10 +16,13 @@ const entries = z.object({ plugins: z.array(z.object({
 async function bridge() {
   // 从 Codex 已安装插件的启动配置定位同一份热更新目录，保留机器自己的 Node 路径。
   const root = join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'plugins/cache/nagi-local/nagi')
-  const names = await readdir(root).catch(() => [])
+  const names = await readdir(root).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return []
+    throw error
+  })
   const version = names.filter(name => /^\d+\.\d+\.\d+$/.test(name))
     .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0]
-  if (!version) throw new Error('本机尚未安装静航工作流插件。')
+  if (!version) return undefined
   const config = JSON.parse(await readFile(join(root, version, '.mcp.json'), 'utf8'))
   const result = launch.parse(config.mcpServers?.nagi_browser)
   if (basename(result.command) !== 'node' || basename(result.args[0]) !== 'nagi-mcp-stdio.mjs')
@@ -31,11 +34,28 @@ async function bridge() {
 }
 
 export async function workflowDirectory() {
-  return join(dirname((await bridge()).args[0]), 'workflow-plugins')
+  const config = await bridge()
+  if (!config) throw new Error('本机尚未安装静航工作流插件。')
+  return join(dirname(config.args[0]), 'workflow-plugins')
+}
+
+export async function workflowInventory(dataDirectory: string) {
+  const config = await bridge()
+  if (!config) return { installed: false, directory: null, tools: [] }
+  return {
+    installed: true,
+    directory: join(dirname(config.args[0]), 'workflow-plugins'),
+    tools: await readPlugins(dataDirectory, config)
+  }
 }
 
 export async function listWorkflowPlugins(dataDirectory: string): Promise<WorkflowPlugin[]> {
   const config = await bridge()
+  if (!config) throw new Error('本机尚未安装静航工作流插件。')
+  return readPlugins(dataDirectory, config)
+}
+
+async function readPlugins(dataDirectory: string, config: z.infer<typeof launch>): Promise<WorkflowPlugin[]> {
   const client = new Client({ name: 'nagi-plugin-settings', version: '1' })
   // 通过已有插件加载器读取清单，设置页和 Electron 主进程都不直接执行插件代码。
   const transport = new StdioClientTransport({ ...config, env: { NAGI_DATA_DIR: dataDirectory }, stderr: 'ignore' })

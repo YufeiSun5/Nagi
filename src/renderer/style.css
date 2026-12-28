@@ -4197,6 +4197,54 @@ button.project-task-chip.is-clickable:hover {
 
 .settings-section > .pref-heading:first-child { margin-top: 0; }
 
+.wallpaper-picker { padding: 4px 2px; }
+.wallpaper-source.segmented-control { margin: 0; }
+.wallpaper-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--hairline);
+}
+.wallpaper-pair img {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+}
+.wallpaper-custom, .wallpaper-custom > div, .dialog .wallpaper-custom label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wallpaper-custom { flex-wrap: wrap; margin-top: 16px; }
+.wallpaper-custom > div {
+  height: 36px;
+  border-radius: 9px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface);
+  font-size: 12px;
+}
+.wallpaper-custom > div { flex: 1; gap: 0; }
+.dialog .wallpaper-custom label {
+  flex: 1;
+  margin: 0;
+  justify-content: center;
+  position: relative;
+  padding: 0 9px;
+  height: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.wallpaper-custom label:focus-within { outline: 2px solid var(--accent); border-radius: 9px; }
+.wallpaper-custom label input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.wallpaper-custom label img { width: 30px; height: 22px; object-fit: cover; border-radius: 4px; }
+.wallpaper-custom > div button { border: none; padding: 0 9px; background: transparent; color: var(--muted); }
+.wallpaper-custom > div:hover { background: var(--surface-hover); }
+.wallpaper-picker p { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.wallpaper-picker [role=alert] { color: var(--danger); }
+
+
 .pref-meta-text {
   font-size: 11.5px;
   font-weight: 500;
@@ -4330,6 +4378,9 @@ button.project-task-chip.is-clickable:hover {
 }
 
 .pref-card p { font-size: 12.5px; line-height: 1.5; }
+.pref-card.ai-help { padding: 18px; gap: 16px; }
+.pref-card.ai-help p { margin: 0; user-select: text; overflow-wrap: anywhere; font-size: 14px; line-height: 1.8; }
+.ai-help button { justify-self: end; }
 
 /* Theme Segmented Switcher — sleek single-row control */
 
@@ -8348,8 +8399,9 @@ details[open] > summary .summary-chevron {
   object-fit: cover;
   user-select: none;
   pointer-events: none;
-  opacity: 0.94;
 }
+
+.workspace-stage-wallpaper[data-source="coast"] { object-position: 44% 40%; }
 
 .workspace-stage-drag {
   position: absolute;
@@ -8377,6 +8429,10 @@ details[open] > summary .summary-chevron {
 .workspace-stage-win-controls .window-controls {
   height: 44px;
   margin-left: 0;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  backdrop-filter: blur(18px);
+  border-bottom-left-radius: 12px;
+  overflow: hidden;
 }
 
 .workspace-stage-glass {

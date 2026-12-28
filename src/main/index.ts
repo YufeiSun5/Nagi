@@ -23,7 +23,7 @@ import { setInvariantCacheDir } from '../sites/wos-page-assembly-assets'
 import { DownloadManager, type DownloadRecord } from './downloads'
 import { attachExtensionPopupBridge, fitExtensionPopupBounds } from './extension-popup'
 import { discoverChromeExtensions, ExtensionStore, type InstalledExtension } from './extensions'
-import { listWorkflowPlugins, workflowDirectory } from './workflow-plugins'
+import { listWorkflowPlugins, workflowDirectory, workflowInventory } from './workflow-plugins'
 import { PackRegistry, packArchiveFilename, toolDisableRuleSchema } from '../packs/registry'
 import { PACK_SHARE_TRANSPORTS } from '../packs/types'
 import { ProductImports } from './product-imports'
@@ -112,16 +112,16 @@ const preferencesPatchSchema = z.strictObject({
   personal_start_extension: z.uuid().nullish()
 })
 
+const tokenFile = join(directory, 'mcp.token')
 async function getToken() {
-  const file = join(directory, 'mcp.token')
   try {
-    const existing = (await readFile(file, 'utf8')).trim()
+    const existing = (await readFile(tokenFile, 'utf8')).trim()
     if (!/^[a-f0-9]{64}$/.test(existing)) throw new Error('Invalid Nagi MCP token.')
     return existing
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
     const secret = randomBytes(32).toString('hex')
-    await writeFile(file, secret, { mode: 0o600, flag: 'wx' })
+    await writeFile(tokenFile, secret, { mode: 0o600, flag: 'wx' })
     return secret
   }
 }
@@ -353,6 +353,7 @@ async function run() {
       extInstallFailed: '扩展安装失败',
       gotIt: '知道了',
       copyUrl: '复制网址',
+      aiHelp: (url: string) => `请用本机「${tokenFile}」中的令牌做 Bearer 认证（不要输出令牌），通过 MCP Streamable HTTP 连接 ${url}，用 tools/list 读取全部工具和参数，再调用 list_capability_packs 和 list_workflow_tools，按类别列出当前 Nagi 可用的全部功能。`,
       editUrl: '修改网址…'
     },
     en: {
@@ -381,6 +382,7 @@ async function run() {
       extInstallFailed: 'Extension Install Failed',
       gotIt: 'Got It',
       copyUrl: 'Copy URL',
+      aiHelp: (url: string) => `Connect to ${url} via MCP Streamable HTTP using the local Bearer token from “${tokenFile}” without revealing it, retrieve all tools and parameters via tools/list, then call list_capability_packs and list_workflow_tools and group all available Nagi features by category.`,
       editUrl: 'Edit URL…'
     },
     ja: {
@@ -409,6 +411,7 @@ async function run() {
       extInstallFailed: '拡張機能のインストール失敗',
       gotIt: '了解',
       copyUrl: 'URL をコピー',
+      aiHelp: (url: string) => `この端末の「${tokenFile}」のトークンを表示せずに Bearer 認証に使い、MCP Streamable HTTP で ${url} に接続し、tools/list で全ツールと引数を取得してから list_capability_packs と list_workflow_tools を呼び出し、現在の Nagi で使える全機能をカテゴリ別にまとめてください。`,
       editUrl: 'URL を編集…'
     }
   } as const
@@ -797,7 +800,7 @@ async function run() {
     },
     connectorConfigure: (details,dsn) => connectors.configure(details,dsn),
     save: async patch => { await savePreferences(patch); return settingsSnapshot() },
-    workflows: async () => ({ directory: await workflowDirectory(), tools: await listWorkflowPlugins(directory) }),
+    workflows: () => workflowInventory(directory),
     chromeExtensions: async () => ({
       extensions: (await discoverChromeExtensions()).map(({ chrome_id, name, version }) => ({ chrome_id, name, version }))
     }),
@@ -1340,6 +1343,12 @@ async function run() {
   handle('connection', (host) => {
     if (host !== window) throw new Error('Open settings in the seat overview.')
     return { url: connection.url, fallback }
+  })
+  handle('ai-help', (host, copy) => {
+    if (host !== window) throw new Error('Open settings in the seat overview.')
+    const prompt = mt().aiHelp(connection.url)
+    if (copy === true) clipboard.writeText(prompt)
+    return prompt
   })
   handle('copy-connection', (host, rawFormat) => {
     if (host !== window) throw new Error('Open settings in the seat overview.')
@@ -1990,7 +1999,7 @@ async function run() {
   handle('open-settings-from-popover', (host, rawSection) => {
     const popover = popoverByWindow.get(host)
     if (popover) closeToolbarPopover(popover.parent)
-    const section = z.enum(['extensions', 'plugins', 'mcp', 'production', 'workspace', 'ui', 'media', 'about']).optional().parse(rawSection) ?? 'extensions'
+    const section = z.enum(['extensions', 'plugins', 'mcp', 'production', 'workspace', 'ui', 'media', 'help', 'about']).optional().parse(rawSection) ?? 'extensions'
     if (!window.isDestroyed()) {
       window.show()
       window.focus()

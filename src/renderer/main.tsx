@@ -17,8 +17,7 @@ import { InstalledPackGroups } from './InstalledPackGroups'
 import { SoftwareUpdate, UpdateCheck, useSoftwareUpdate } from './SoftwareUpdate'
 import { activityForSlot, ProjectTaskDrawer, ProjectTaskList, useProjectTasks, type SlotTaskActivity } from './ProjectTasks'
 import { overviewProjectTasks } from '../shared/project-tasks'
-import workspaceArtDark from './assets/workspace-art-dark.svg'
-import workspaceArtLight from './assets/workspace-art-light.svg'
+import { WallpaperPicker, useWallpaper } from './WallpaperPicker'
 
 const blank: DeskState = { slots: [], profiles: [], takeover: null }
 const windowsDesktop = window.nagi.windows
@@ -362,6 +361,7 @@ const icons = {
   record: <><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/></>,
   camera: <><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.4-2h5.2L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5Z"/><circle cx="12" cy="12.5" r="3"/></>,
   database: <><ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v13c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-13M4.5 12c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3"/></>,
+  help: <><circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.8 2.8 0 1 1 4.1 2.5Q12 12.2 12 14m0 3h.01"/></>,
   info: <><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></>
 }
 
@@ -1023,7 +1023,8 @@ function MediaFilesSection({ onError }: { onError(msg: string): void }) {
   </>
 }
 
-function SettingsDrawer({ slots, profiles, preferences, appVersion, initialSection = 'extensions', initialSlotId = '', beside, drawerWidth, onSavePreferences, openUpdates, close }: {
+function SettingsDrawer({ wallpaper, slots, profiles, preferences, appVersion, initialSection = 'extensions', initialSlotId = '', beside, drawerWidth, onSavePreferences, openUpdates, close }: {
+  wallpaper: ReturnType<typeof useWallpaper>
   slots: SlotState[]; profiles: DeskState['profiles']; preferences: DesktopPreferences; appVersion?: string;
   initialSection?: SettingsSection; initialSlotId?: string; beside: boolean; drawerWidth: number;
   onSavePreferences(next: DesktopPreferencesPatch): Promise<void>; openUpdates(): void; close(): void
@@ -1050,6 +1051,7 @@ function SettingsDrawer({ slots, profiles, preferences, appVersion, initialSecti
   const [extNotice, setExtNotice] = useState('')
   const [connection, setConnection] = useState<Awaited<ReturnType<typeof window.nagi.connection>>>()
   const [mcpFormat, setMcpFormat] = useState<'json' | 'toml'>('json')
+  const [helpPrompt, setHelpPrompt] = useState('')
   const [copied, setCopied] = useState(false)
   const [tempStartInput, setTempStartInput] = useState(preferences.temporary_start_url)
   const [savingPref, setSavingPref] = useState(false)
@@ -1064,6 +1066,16 @@ function SettingsDrawer({ slots, profiles, preferences, appVersion, initialSecti
     return () => panel.close()
   }, [beside])
   useEffect(() => { setTempStartInput(preferences.temporary_start_url) }, [preferences.temporary_start_url])
+  useEffect(() => {
+    setCopied(false)
+    if (section !== 'help') return
+    let active = true
+    setHelpPrompt('')
+    void window.nagi.aiHelp().then(prompt => {
+      if (active) setHelpPrompt(prompt)
+    }).catch(() => { if (active) setIssue(t.mcpUnavailable) })
+    return () => { active = false }
+  }, [section, lang])
   useEffect(() => {
     if (!copied) return
     const timer = setTimeout(() => setCopied(false), 1800)
@@ -1275,6 +1287,7 @@ function SettingsDrawer({ slots, profiles, preferences, appVersion, initialSecti
     workspace: { id: 'workspace-settings', title: t.navWorkspace, desc: t.descWorkspace },
     ui: { id: 'ui-settings', title: t.navUi, desc: t.descUi },
     media: { id: 'media-settings', title: t.navMedia, desc: t.descMedia },
+    help: { id: 'help-settings', title: t.navHelp, desc: '' },
     about: { id: 'about-settings', title: t.navAbout, desc: '' }
   }[section]
 
@@ -1319,7 +1332,10 @@ function SettingsDrawer({ slots, profiles, preferences, appVersion, initialSecti
           <button aria-pressed={section === 'connectors'} onClick={() => setSection('connectors')}>
             <Icon name="database" /><span>{t.navConnectors}</span>
           </button>
-          <button className="settings-group-gap" aria-pressed={section === 'about'} onClick={() => setSection('about')}>
+          <button className="settings-group-gap" aria-pressed={section === 'help'} onClick={() => setSection('help')}>
+            <Icon name="help" /><span>{t.navHelp}</span>
+          </button>
+          <button aria-pressed={section === 'about'} onClick={() => setSection('about')}>
             <Icon name="info" /><span>{t.navAbout}</span>
           </button>
         </nav>
@@ -1543,9 +1559,22 @@ function SettingsDrawer({ slots, profiles, preferences, appVersion, initialSecti
                 </div>
               </div>
             </div>
+            <WallpaperPicker wallpaper={wallpaper} />
           </section>}
           {section === 'media' && <section className="settings-section" aria-labelledby="media-settings">
             <MediaFilesSection onError={setIssue} />
+          </section>}
+          {section === 'help' && <section className="settings-section" aria-labelledby="help-settings">
+            <div className="pref-group pref-card ai-help">
+              <p>{helpPrompt || (!issue && t.readingEndpoint)}</p>
+              <button className="primary compact-primary" disabled={!helpPrompt} onClick={() => {
+                setIssue('')
+                void window.nagi.aiHelp(true).then(prompt => {
+                  setHelpPrompt(prompt)
+                  setCopied(true)
+                }).catch(() => setIssue(t.helpCopyFailed))
+              }}><Icon name={copied ? 'check' : 'copy'} />{copied ? t.copied : t.copyForAI}</button>
+            </div>
           </section>}
           {section === 'about' && <section className="settings-section" aria-labelledby="about-settings">
             <div className="pref-group">
@@ -3029,6 +3058,7 @@ function App() {
   const [desk, setDesk] = useState<DeskState>(blank)
   const [context, setContext] = useState<DesktopContext | undefined>(undefined)
   const update = useSoftwareUpdate(context === null)
+  const wallpaper = useWallpaper(context === null)
   const projectTasks = useProjectTasks(context === null)
   const overviewTasks = overviewProjectTasks(projectTasks, Date.now())
   const [projectRunId, setProjectRunId] = useState<string>()
@@ -3614,7 +3644,7 @@ function App() {
               })} />
             {!splitActive && <ReadOnlyFrame key={`${splitSlot.slot_id}:${splitPage.page_id}`} slotId={splitSlot.slot_id} page={splitPage} actualSize={actualSize} recording={recorder.recording} />}
           </> : <div className="workspace-stage-empty">
-            <img className="workspace-stage-wallpaper" src={isDark ? workspaceArtDark : workspaceArtLight} alt="" draggable={false} />
+            {wallpaper.pair && <img className="workspace-stage-wallpaper" data-source={wallpaper.value.selected} src={wallpaper.pair[isDark ? 'dark' : 'light']} alt="" draggable={false} />}
             {!drawerOpen && <div className="workspace-stage-drag drag-region" aria-hidden="true" />}
             {windowsDesktop && <div className="workspace-stage-win-controls"><WindowControls overview /></div>}
             {(desk.slots.length > 0 || overviewTasks.length === 0) && <div className="workspace-stage-glass">
@@ -3657,7 +3687,7 @@ function App() {
       task={projectTasks.find(task => task.id === projectRunId)} slots={desk.slots} slotTitle={(item) => slotTitle(item, language)}
       onFocusSeat={focusSeatCard}
       beside={settingsBeside} width={drawerWidth} close={() => setDialog(null)} />}
-    {settingsOpen && settingsReady && settingsOverviewWidth !== undefined && <SettingsDrawer slots={desk.slots} profiles={desk.profiles} beside={settingsBeside} drawerWidth={drawerWidth}
+    {settingsOpen && settingsReady && settingsOverviewWidth !== undefined && <SettingsDrawer wallpaper={wallpaper} slots={desk.slots} profiles={desk.profiles} beside={settingsBeside} drawerWidth={drawerWidth}
       appVersion={update?.current}
       openUpdates={() => { setDialog(null); setUpdatesOpen(true) }}
       preferences={preferences} initialSection={settingsSection} initialSlotId={settingsSlotId}

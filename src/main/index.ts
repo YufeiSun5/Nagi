@@ -38,10 +38,10 @@ import { mediaNameParts, saveScreenshot } from './media-files'
 import { listProjectTasks } from './project-tasks'
 import { planSeatWindow } from './seat-window-bounds'
 
-import { macStartupPolicy } from './startup-policy'
+import { defaultMcpPorts, macStartupPolicy } from './startup-policy'
 
 const macPolicy = process.platform === 'darwin'
-  ? macStartupPolicy(userInfo().homedir, process.env, app.commandLine.hasSwitch('user-data-dir'))
+  ? macStartupPolicy(userInfo().homedir, process.env, app.commandLine.hasSwitch('user-data-dir'), app.isPackaged)
   : undefined
 const isolated = !macPolicy && process.env.NAGI_DATA_DIR ? resolve(process.env.NAGI_DATA_DIR) : undefined
 const windowsDev = process.platform === 'win32' && !app.isPackaged
@@ -623,10 +623,9 @@ async function run() {
     mcp: { url: listener?.url }
   })
   const token = await getToken()
-  // Only Windows defaults may move. A configured port is a caller's contract.
-  const port = macPolicy?.port ?? (process.env.NAGI_MCP_PORT !== undefined
-    ? z.coerce.number().int().min(0).max(65535).parse(process.env.NAGI_MCP_PORT)
-    : process.platform !== 'win32' ? 47136 : windowsDev ? [47137, 15239, 0] : [47136, 15238, 0])
+  const port = process.env.NAGI_MCP_PORT === undefined
+    ? defaultMcpPorts(app.isPackaged)
+    : z.coerce.number().int().min(0).max(65535).parse(process.env.NAGI_MCP_PORT)
   wosConfigReader.watch(state => service.setWosConfigAccess(state))
   const wosLogin = await trustedWosLoginPath(directory, macPolicy ? undefined : process.env.NAGI_WOS_LOGIN_CONFIG)
   const pendingRecordingCommands = new Map<string, {

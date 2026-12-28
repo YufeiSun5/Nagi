@@ -81,11 +81,11 @@
     const tabs = [...snippetBox.querySelectorAll('[data-snippet-format]')]
     const copyBtn = snippetBox.querySelector('[data-snippet-copy]')
     const snippets = {
-      toml: `[mcp_servers.nagi]\nurl = "http://127.0.0.1:47136/mcp"\nhttp_headers = { Authorization = "Bearer <token-from-nagi-settings>" }`,
+      toml: `[mcp_servers.nagi]\nurl = "http://127.0.0.1:15238/mcp"\nhttp_headers = { Authorization = "Bearer <token-from-nagi-settings>" }`,
       json: JSON.stringify({
         mcpServers: {
           nagi: {
-            url: 'http://127.0.0.1:47136/mcp',
+            url: 'http://127.0.0.1:15238/mcp',
             headers: { Authorization: 'Bearer <token-from-nagi-settings>' }
           }
         }

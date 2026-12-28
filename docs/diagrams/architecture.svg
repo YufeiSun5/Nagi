@@ -89,7 +89,7 @@
   <!-- Connector Arrows Row 1 -> Row 2 -->
   <line x1="290" y1="174" x2="290" y2="218" stroke="#4F46E5" stroke-width="2" marker-end="url(#arrowIndigo)" />
   <rect x="195" y="185" width="190" height="20" rx="10" fill="#FFFFFF" stroke="#C7D2FE" />
-  <text x="290" y="199" text-anchor="middle" class="font-mono edge-label" fill="#4338CA">127.0.0.1:47136 · Host/Origin</text>
+  <text x="290" y="199" text-anchor="middle" class="font-mono edge-label" fill="#4338CA">127.0.0.1:15238 · Host/Origin</text>
 
   <line x1="830" y1="174" x2="830" y2="218" stroke="#059669" stroke-width="2" marker-end="url(#arrowEmerald)" />
   <rect x="735" y="185" width="190" height="20" rx="10" fill="#FFFFFF" stroke="#A7F3D0" />

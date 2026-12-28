@@ -98,8 +98,8 @@
 - **从源码运行 / 打包（Windows）**：
   ```sh
   npm ci
-  npm run dev          # 开发热重载版（独立数据目录 %APPDATA%\Nagi Dev，MCP 端口 47137）
-  npm run package:win  # 打包正式安装包至 dist/Nagi-Setup-<version>-x64.exe（MCP 端口 47136）
+  npm run dev          # 开发热重载版（独立数据目录 %APPDATA%\Nagi Dev，MCP 默认端口 15239）
+  npm run package:win  # 打包正式安装包至 dist/Nagi-Setup-<version>-x64.exe（MCP 默认端口 15238）
   ```
 - **macOS（Apple Silicon `arm64`）**：在 [GitHub Releases](https://github.com/YufeiSun5/Nagi/releases) 下载 `Nagi-<version>-arm64-mac.zip`。ZIP 使用 ad-hoc 签名，未经 Apple 公证。
 - **从源码运行 / 打包（macOS，需要 Node.js 26）**：
@@ -117,11 +117,18 @@
 
 ```toml
 [mcp_servers.nagi]
-url = "http://127.0.0.1:47136/mcp"
+url = "http://127.0.0.1:15238/mcp"
 http_headers = { Authorization = "Bearer <从静航设置复制的本机令牌>" }
 ```
 
-Windows 正式版默认使用 47136，开发版默认使用 47137。若端口被占用或系统拒绝绑定，两者分别尝试 15238 和 15239，再由系统分配可用端口。实际地址见 **设置 → MCP 本机接入**，也可读取正式版的 `%APPDATA%\Nagi\nagi-ready.json`。使用固定地址的客户端需要同步更新。显式指定 `NAGI_MCP_PORT` 时不会自动切换。
+自 v0.1.43 起，Windows、Linux 和 macOS 使用相同的本机 MCP 端口规则。
+
+| 版本 | 首选端口 | 备用端口 |
+| --- | ---: | ---: |
+| 正式版 | 15238 | 26238 |
+| 开发版 | 15239 | 26239 |
+
+若两个端口都不可用，Nagi 会让系统分配可用端口。每次启动都会重新尝试首选端口。实际地址见 **设置 → MCP 本机接入**，也可读取应用数据目录下的 `nagi-ready.json`。升级后，仍指向 47136 或 47137 的客户端需要重新复制配置。显式指定 `NAGI_MCP_PORT` 时不自动切换，macOS 仅允许显式指定对应版本的首选端口。
 
 ### 3️⃣ 第一次让 AI 出海
 

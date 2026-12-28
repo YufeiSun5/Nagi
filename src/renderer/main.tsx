@@ -1459,11 +1459,11 @@ function SettingsDrawer({ slots, profiles, preferences, appVersion, initialSecti
                 </div>
               </div>
               <pre className="config-preview" aria-hidden="true"><code>{mcpFormat === 'toml'
-                ? `[mcp_servers.nagi]\nurl = "${connection?.url ?? 'http://127.0.0.1:47136/mcp'}"\nhttp_headers = { Authorization = "Bearer ••••••••••••" }`
+                ? `[mcp_servers.nagi]\nurl = "${connection?.url ?? t.readingEndpoint}"\nhttp_headers = { Authorization = "Bearer ••••••••••••" }`
                 : JSON.stringify({
                     mcpServers: {
                       nagi: {
-                        url: connection?.url ?? 'http://127.0.0.1:47136/mcp',
+                        url: connection?.url ?? t.readingEndpoint,
                         headers: { Authorization: 'Bearer ••••••••••••' }
                       }
                     }

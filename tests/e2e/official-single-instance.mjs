@@ -26,7 +26,7 @@ const launch = (binary, argv, changes = {}) => execFile(binary, argv, {
 })
 const sockets = async () => {
   try {
-    const result = await execFile('/usr/sbin/lsof', ['-nP', '-iTCP:47136', '-sTCP:LISTEN', '-Fpn'])
+    const result = await execFile('/usr/sbin/lsof', ['-nP', '-iTCP:15238', '-sTCP:LISTEN', '-Fpn'])
     return result.stdout.trim().split('\n').filter(line => line.startsWith('p') || line.startsWith('n'))
   } catch (error) {
     if (error.code === 1 && !error.stdout) return []
@@ -75,8 +75,8 @@ if (phase === 'cold') {
   }
 } else {
   const initial = await ready()
-  assert.equal(initial.url, 'http://127.0.0.1:47136/mcp')
-  assert.deepEqual(await sockets(), ['p' + initial.pid, 'n127.0.0.1:47136'])
+  assert.equal(initial.url, 'http://127.0.0.1:15238/mcp')
+  assert.deepEqual(await sockets(), ['p' + initial.pid, 'n127.0.0.1:15238'])
   let baseline = await windowState(initial.pid)
   if (baseline.front === initial.pid) {
     await execFile('/usr/bin/swift', ['-e', 'import AppKit; import Foundation; _ = NSRunningApplication(processIdentifier: Int32(CommandLine.arguments[1])!)?.hide()', String(initial.pid)])
@@ -103,7 +103,7 @@ if (phase === 'cold') {
     assert.deepEqual(after.windows, [window])
     assert.deepEqual(after.visible, baseline.visible)
     assert.deepEqual(await ready(), initial)
-    assert.deepEqual(await sockets(), ['p' + initial.pid, 'n127.0.0.1:47136'])
+    assert.deepEqual(await sockets(), ['p' + initial.pid, 'n127.0.0.1:15238'])
     await checkNoAlteredProfile()
     checked.push(name)
   }
@@ -119,7 +119,7 @@ if (phase === 'cold') {
   assert.ok(latest.visible.includes(window))
   assert.equal(latest.front, initial.pid)
   assert.deepEqual(await ready(), initial)
-  assert.deepEqual(await sockets(), ['p' + initial.pid, 'n127.0.0.1:47136'])
+  assert.deepEqual(await sockets(), ['p' + initial.pid, 'n127.0.0.1:15238'])
   checked.push('主动双启显示原管理窗口')
   await writeFile(join(evidence, 'single-instance-runtime.json'),
     JSON.stringify({ pid: initial.pid, version: initial.version, window, checked }, null, 2) + '\n', { flag: 'wx' })

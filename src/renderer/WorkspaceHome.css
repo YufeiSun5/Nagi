@@ -1,14 +1,3 @@
-/* Keep the resize target over the sidebar instead of reserving a visible gutter. */
-.workspace-sidebar:has(.empty) {
-  position: relative;
-  grid-area: 1 / 1 / 2 / 3;
-  border-right: none;
-  isolation: isolate;
-}
-.workspace-sidebar:has(.empty) + .workspace-splitter {
-  grid-area: 1 / 2;
-  background: transparent;
-}
 .home-backdrop {
   position: absolute;
   inset: var(--bar-height) 0 0;

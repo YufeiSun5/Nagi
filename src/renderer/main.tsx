@@ -3357,7 +3357,7 @@ function App() {
       <button onClick={() => run(window.nagi.closeSeat)}>{t.closeWindowBtn}</button>
     </div> : <div className={splitMode ? 'workspace-split' : undefined} data-layout-transition={layoutTransition ?? undefined} style={splitMode ? { gridTemplateColumns: `${sidebarWidth}px 4px minmax(0, 1fr)` } : undefined}>
       <div className={splitMode ? 'overview workspace-sidebar' : 'overview'} style={overviewWidthExpr ? { width: overviewWidthExpr } : undefined}>
-      {splitMode && !desk.slots.length && !overviewTasks.length && wallpaper.pair &&
+      {splitMode && wallpaper.pair &&
         <div className="home-backdrop" aria-hidden="true">
           <img className="home-mirror" data-source={wallpaper.value.selected}
             src={wallpaper.pair[isDark ? 'dark' : 'light']} alt="" draggable={false} />

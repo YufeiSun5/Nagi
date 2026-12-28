@@ -8037,11 +8037,14 @@ details[open] > summary .summary-chevron {
 }
 
 .workspace-sidebar {
+  /* Cover the resize track so the wallpaper stays aligned when a seat opens. */
+  grid-area: 1 / 1 / 2 / 3;
+  position: relative;
+  isolation: isolate;
   width: 100% !important;
   height: 100vh;
   min-width: 0;
   overflow-y: auto;
-  border-right: 1px solid var(--hairline);
 }
 
 .workspace-sidebar .bar {
@@ -8069,17 +8072,12 @@ details[open] > summary .summary-chevron {
 }
 
 .workspace-splitter {
+  grid-area: 1 / 2;
   width: 4px;
   height: 100vh;
   cursor: col-resize;
   background: transparent;
-  transition: background-color 140ms ease;
   z-index: 10;
-}
-
-.workspace-splitter:hover,
-.workspace-splitter:active {
-  background: var(--accent-soft);
 }
 
 .workspace-stage {

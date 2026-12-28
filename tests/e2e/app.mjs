@@ -91,7 +91,7 @@ async function launch() {
   env.NAGI_DOWNLOADS_DIR = join(userData, 'downloads')
   delete env.NAGI_WOS_LOGIN_CONFIG
   app = await _electron.launch({
-    args: packaged ? ['--background'] : [resolve('.'), '--background'], executablePath: packaged || undefined,
+    args: [...(packaged ? [] : [resolve('.')]), '--background', ...(process.argv.includes('--seat-surface') ? ['--force-device-scale-factor=1.25'] : [])], executablePath: packaged || undefined,
     env
   })
   appProcess = app.process()
@@ -297,6 +297,83 @@ try {
     }
     assert.equal(front(), foreground)
     mark('隔离应用通过真实窗口交互，前台应用保持不变')
+  } else if (process.argv.includes('--seat-surface')) {
+    await launch()
+    const managerHost = await app.browserWindow(manager)
+    await managerHost.evaluate(host => host.showInactive())
+    const a = target(await readySlot((await call('start_slot', {
+      profile_id: 'Surface', platform: 'web', url: fixture.origin + '/tab-paint-a', viewport: { width: 1920, height: 1080 }
+    })).body.slot_id))
+    await click(a, 'a')
+    const slot = await eventually(() => readySlot(a.slot_id), s => s.pages[1]?.ready, 'popup')
+    const opened = app.waitForEvent('window')
+    await manager.evaluate(a => window.nagi.openSeat(a.slot_id, a.page_id, true), a)
+    const seat = await opened
+    const host = await app.browserWindow(seat)
+    const id = await host.evaluate(win => win.id)
+    await host.evaluate(win => win.setContentSize(1932, 1176))
+    // Check native window pixels. A renderer-only screenshot misses WebContentsView.
+    const check = async (label, tab) => {
+      await delay(350)
+      const frame = await app.evaluate(async ({ BrowserWindow, desktopCapturer }, id) => {
+        const win = BrowserWindow.fromId(id)
+        const key = win.getMediaSourceId().split(':')[1]
+        const sources = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 970, height: 600 } })
+        const src = sources.find(s => s.id.split(':')[1] === key)
+        return { png: src?.thumbnail.toPNG().toString('base64'), bounds: win.contentView.children[0].getBounds() }
+      }, id)
+      assert.ok(frame.png, 'seat window capture')
+      const bytes = Buffer.from(frame.png, 'base64')
+      await writeFile(join(evidence, label + '.png'), bytes)
+      const image = PNG.sync.read(bytes)
+      const matchesPage = (x, y) => rgb(image, Math.round(image.width*x), Math.round(image.height*y))
+        .every((v, i) => Math.abs(v - (tab ? [145,100,61] : [84,120,150])[i]) < 10)
+      assert.deepEqual(frame.bounds, { x: 6, y: 90, width: 1920, height: 1080 }, label)
+      assert.ok(!matchesPage(.5, .02) && !matchesPage(.5, .055), 'toolbar visible')
+      assert.ok(matchesPage(.05, .12) && matchesPage(.95, .93), 'both page corners visible')
+    }
+    await check('mounted', 0)
+    // Inject the observed 80% native bounds reset without resizing the host.
+    await host.evaluate(win => win.contentView.children[0].setBounds({ x: 0, y: 0, width: 1536, height: 864 }))
+    await check('corrected', 0)
+    mark('接管窗口自动纠正左上角偏移，工具栏及网页两角可见')
+    const select = async i => {
+      await seat.locator('.tab-label').nth(i).click()
+      await eventually(() => seat.evaluate(() => window.nagi.state()),
+        s => s.takeover?.page_id === slot.pages[i].page_id, 'active tab')
+    }
+    await select(1)
+    await shot({ slot_id: a.slot_id, page_id: slot.pages[1].page_id }, 'popup.png')
+    await check('popup-after-shot', 1)
+    mark('125% 缩放时新标签截图保留 1920×1080 视口')
+    // Stop automatic overview reads and delay one parked native read until after takeover.
+    await managerHost.evaluate(win => win.hide())
+    await app.evaluate(({ webContents }, url) => {
+      const w = webContents.getAllWebContents().find(w => w.getURL() === url)
+      const original = w.capturePage.bind(w)
+      w.capturePage = () => new Promise(resolve => {
+        w.capturePage = original
+        globalThis.completeRead = () => resolve(null)
+      })
+    }, fixture.origin + '/tab-paint-a')
+    const pending = manager.evaluate(a => window.nagi.captureScreenshot(a.slot_id, a.page_id), a)
+    await eventually(() => app.evaluate(() => !!globalThis.completeRead), Boolean, 'pending read')
+    await select(0)
+    await app.evaluate(({ webContents }, url) => {
+      const api = webContents.getAllWebContents().find(w => w.getURL() === url).debugger
+      const send = api.sendCommand.bind(api)
+      api.sendCommand = (method, ...args) => {
+        if (method === 'Page.captureScreenshot') throw Error('Unexpected mounted CDP capture')
+        return send(method, ...args)
+      }
+      globalThis.completeRead()
+    }, fixture.origin + '/tab-paint-a')
+    const saved = await pending
+    assert.deepEqual([saved.width, saved.height], [1920, 1080])
+    await check('after-late-read', 0)
+    await managerHost.evaluate(win => win.showInactive())
+    await seat.evaluate(() => window.nagi.release())
+    mark('后台取图跨越接管时改为复制前台画面，不重置网页大小')
   } else if (process.argv.includes('--fixed-screenshot')) {
     await launch()
     await (await app.browserWindow(manager)).evaluate(host => host.showInactive())

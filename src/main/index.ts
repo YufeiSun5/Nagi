@@ -917,6 +917,13 @@ async function run() {
     const { width, height } = host.getContentBounds()
     return browserPageBounds(width, height)
   }
+  if (process.platform === 'win32') {
+    screen.on('display-metrics-changed', () => {
+      for (const { host } of seatWindows.values()) {
+        if (!host.isDestroyed() && !host.isMinimized()) void service.resize(windowArea(host), host).catch(logError)
+      }
+    })
+  }
 
   function fitSeatWindow(host: BrowserWindow, frame: Electron.Size, overview?: BrowserWindow) {
     if (host.isFullScreen() || host.isMaximized()) return
@@ -1471,6 +1478,7 @@ async function run() {
       host.on('unmaximize', syncSeatBounds)
       host.on('enter-full-screen', syncSeatBounds)
       host.on('leave-full-screen', syncSeatBounds)
+      if (process.platform === 'win32') host.on('restore', syncSeatBounds)
       seat = { host, loaded: loadWindow(host), attachToOverview: !personalTakeover }
       seatWindows.set(slot_id, seat)
     }

@@ -9,7 +9,7 @@ const bundle = await rolldown({ input: fileURLToPath(new URL('../../src/sites/wo
     name: 'unit-electron-stub',
     resolveId: id => id === 'electron' ? '\0fixture-electron' : null,
     load: id => id === '\0fixture-electron'
-      ? 'export class BaseWindow {}; export class WebContentsView {}; export const nativeImage = {};'
+      ? 'export class BaseWindow {}; export class View {}; export class WebContentsView {}; export const nativeImage = {};'
       : null
   }] })
 const { output } = await bundle.generate({ format: 'es' })

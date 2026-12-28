@@ -19,7 +19,7 @@ const bundle = await rolldown({
     },
     load(id) {
       if (id === '\0nagi-input-surface-fixture') return 'export { Page } from ' + JSON.stringify(pageFile)
-      if (id === '\0electron') return 'export const BaseWindow = {}, WebContentsView = {}, nativeImage = {}'
+      if (id === '\0electron') return 'export const BaseWindow = {}, View = {}, WebContentsView = {}, nativeImage = {}'
     },
   }],
 })
@@ -39,12 +39,14 @@ function fixture({ effect, mounted = false, initiallyVisible = false } = {}) {
   const page = {
     ready: true,
     inputSurfaceRevision: -1,
-    parkedCaptures: 0,
+    parkingUsers: 0,
+    presentationView: {},
     surfaceRevision: 7,
     rootNavigationRevision: 11,
     privateRevision: 0,
     lastArea: mounted ? {} : null,
     parking: {
+      contentView: { children: { includes: () => !mounted } },
       isVisible: () => visible,
       getOpacity: () => opacity,
       isDestroyed: () => destroyed,
@@ -53,6 +55,7 @@ function fixture({ effect, mounted = false, initiallyVisible = false } = {}) {
       hide() { calls.push('hide'); visible = false },
     },
     rejectPrivateObservation: Page.prototype.rejectPrivateObservation,
+    withDrawableParking: Page.prototype.withDrawableParking,
     screenshot: Page.prototype.screenshot,
     async captureFrame() {
       calls.push('screenshot')

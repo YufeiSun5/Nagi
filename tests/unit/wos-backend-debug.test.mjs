@@ -75,7 +75,7 @@ test('私密节点摘要只对当前实际私密日志开放，公开观察与�
     name: 'unit-electron-stub',
     resolveId: id => id === 'electron' ? '\0fixture-electron' : null,
     load: id => id === '\0fixture-electron'
-      ? 'export class BaseWindow {}; export class WebContentsView {}; export const nativeImage = {};'
+      ? 'export class BaseWindow {}; export class View {}; export class WebContentsView {}; export const nativeImage = {};'
       : null
   }] })
   const pageOutput = await pageBundle.generate({ format: 'es' })

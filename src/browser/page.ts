@@ -97,8 +97,11 @@ export class Page {
   private lastArea: Area | null = null
   private nativeViewport = false
   private surfaceRevision = 0
+  private expectedBounds?: Area
+  private preparingMount = false
   private inputSurfaceRevision = -1
   private parkingUsers = 0
+  private readonly parkedCaptures = new Set<Promise<unknown>>()
   private parkedOpacity = 1
   private faviconUrl?: string
   private faviconDataUrl?: string
@@ -183,6 +186,13 @@ export class Page {
       onClose(this)
     }
     this.view.setBounds({ x: 0, y: 0, ...viewport })
+    if (process.platform === 'win32') {
+      // A native resize can arrive after a DPI or host change, without a window resize.
+      // Reconcile against the latest layout, never a stale rectangle from the event.
+      this.view.on('bounds-changed', () => {
+        if (this.desktopHost) queueMicrotask(() => this.restoreSurfaceBounds())
+      })
+    }
     this.contents.setWindowOpenHandler(({ url }) => {
       if (url !== 'about:blank' && !allowedUrl(url)) return { action: 'deny' }
       return {
@@ -781,6 +791,15 @@ export class Page {
     this.view.setBorderRadius(10)
     this.desktopHost = desk
     desk.contentView.addChildView(this.presentationView)
+    this.restoreSurfaceBounds()
+  }
+
+  private restoreSurfaceBounds() {
+    const expected = this.expectedBounds
+    if (!expected || !this.desktopHost || this.desktopHost.isDestroyed() || this.closing || this.contents.isDestroyed()) return
+    const actual = this.view.getBounds()
+    if (actual.x !== expected.x || actual.y !== expected.y ||
+      actual.width !== expected.width || actual.height !== expected.height) this.view.setBounds(expected)
   }
 
   async park(desk: BaseWindow) {
@@ -805,20 +824,28 @@ export class Page {
         parent.addChildView(this.viewportClip)
       }
       this.viewportClip.setBounds(bounds)
-      this.view.setBounds({ x: 0, y: 0, width, height })
+      this.expectedBounds = { x: 0, y: 0, width, height }
     } else {
       if (this.viewportClip) {
         parent.removeChildView(this.viewportClip)
         parent.addChildView(this.view)
         this.viewportClip = undefined
       }
-      this.view.setBounds(bounds)
+      this.expectedBounds = bounds
     }
+    this.view.setBounds(this.expectedBounds)
   }
 
   async prepareForMount(area: Area) {
     await this.withDrawableParking(async () => {
+      this.preparingMount = true
       try {
+        // A captureBeyondViewport command may restore the old surface on completion.
+        // Finish it before moving the view, and invalidate reads still waiting for pixels.
+        this.surfaceRevision++
+        if (this.parkedCaptures.size) await Promise.allSettled(this.parkedCaptures)
+        // Clear an inherited monitor DPR while the popup is still off screen.
+        if (process.platform === 'win32' && this.openerId && this.viewportMode === 'fixed') await this.verifiedViewport()
         await this.layout(area)
       } catch (error) {
         // The renderer may have resized even if its acknowledgment was lost.
@@ -827,6 +854,8 @@ export class Page {
           await this.layout(null)
         }
         throw error
+      } finally {
+        this.preparingMount = false
       }
     })
   }
@@ -874,6 +903,7 @@ export class Page {
   }
 
   async layout(area: Area | null) {
+    const hostChanged = Boolean(this.lastArea) !== Boolean(area)
     this.lastArea = area
     if (area && this.viewportMode === 'adaptive') {
       await this.listening
@@ -909,7 +939,8 @@ export class Page {
       y: area.y + Math.floor((area.height - height) / 2), width, height
     } : { x: 0, y: 0, width, height }, scaledWidth, scaledHeight)
     const sizeChanged = this.metricsViewport?.width !== target.width || this.metricsViewport.height !== target.height
-    if (this.nativeViewport || this.surfaceScale !== ratio || sizeChanged) {
+    // Even a 1:1 takeover changes who owns the visible size (Electron vs CDP).
+    if (hostChanged || this.nativeViewport || this.surfaceScale !== ratio || sizeChanged) {
       this.surfaceScale = ratio
       this.metricsViewport = { ...target }
       try {
@@ -1331,7 +1362,8 @@ export class Page {
       Math.abs(geometry.dpr - 1) > 1e-6 || geometry.scale !== 1)) {
       throw new SlotError('viewport_mismatch', 'The live content viewport does not match the configured geometry.')
     }
-    return geometry
+    // Chromium can report 1.0000000149 for an emulated 1x viewport at 125% DPI.
+    return this.nativeViewport ? geometry : { ...geometry, dpr: 1 }
   }
 
   async controlHit(selector: string) {
@@ -1544,14 +1576,14 @@ export class Page {
     return resized.toJPEG(80)
   }
 
-  private async captureFrame() {
+  private async captureFrame(retryMounted = true): Promise<{ data: string; geometry: Awaited<ReturnType<Page['verifiedViewport']>> }> {
     const privateRevision = this.privateRevision
     const surfaceRevision = this.surfaceRevision
     const geometry = await this.verifiedViewport()
     const assertPublic = () => {
       if (this.privateRevision !== privateRevision) this.rejectPrivateObservation(true)
     }
-    if (this.nativeViewport || this.desktopHost) {
+    if (this.nativeViewport || this.lastArea || this.desktopHost) {
       const host = this.desktopHost
       const scale = this.surfaceScale
       const bounds = this.view.getBounds()
@@ -1580,10 +1612,21 @@ export class Page {
         return { data: native.toString('base64'), geometry }
       }
     }
-    const { data } = await this.command<{ data: string }>('Page.captureScreenshot', {
+    if (retryMounted && this.desktopHost) {
+      // The same page was taken over while the parked read was pending. Copy
+      // its live surface instead of asking CDP to resize it for a screenshot.
+      assertPublic()
+      return this.captureFrame(false)
+    }
+    if (this.preparingMount || this.lastArea || this.desktopHost || this.surfaceRevision !== surfaceRevision) {
+      throw new SlotError('viewport_mismatch', 'The browser window changed during capture.')
+    }
+    const capture = this.command<{ data: string }>('Page.captureScreenshot', {
       format: 'png', fromSurface: true, captureBeyondViewport: hiddenWindowsView || this.surfaceScale !== 1,
       clip: { x: 0, y: 0, width: geometry.width, height: geometry.height, scale: 1 }
     })
+    this.parkedCaptures.add(capture)
+    const { data } = await capture.finally(() => this.parkedCaptures.delete(capture))
     if (!exact(Buffer.from(data, 'base64'))) {
       throw new SlotError('viewport_mismatch', 'The browser returned a PNG with unexpected dimensions.')
     }

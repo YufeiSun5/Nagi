@@ -23,6 +23,40 @@ const blank: DeskState = { slots: [], profiles: [], takeover: null }
 const windowsDesktop = window.nagi.windows
 document.documentElement.classList.toggle('windows', windowsDesktop)
 
+// Sample the visible crop under each caption glyph, including after resizing the split view.
+function matchCaptionContrast(image: HTMLImageElement | null) {
+  if (!image) return
+  const buttons = image.parentElement?.querySelectorAll<HTMLButtonElement>('.workspace-stage-win-controls button')
+  if (!buttons?.length) return
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 1
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return
+  const update = () => {
+    const rect = image.getBoundingClientRect()
+    if (!image.naturalWidth || !rect.width || !rect.height) return
+    const scale = Math.max(rect.width / image.naturalWidth, rect.height / image.naturalHeight)
+    buttons.forEach(button => {
+      const box = button.getBoundingClientRect()
+      const x = image.naturalWidth / 2 + (box.left + box.width / 2 - rect.left - rect.width / 2) / scale
+      const y = image.naturalHeight / 2 + (box.top + box.height / 2 - rect.top - rect.height / 2) / scale
+      ctx.fillStyle = getComputedStyle(image.parentElement!).backgroundColor
+      ctx.fillRect(0, 0, 1, 1)
+      ctx.drawImage(image, x - 8 / scale, y - 8 / scale, 16 / scale, 16 / scale, 0, 0, 1, 1)
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+      button.style.setProperty('--caption-ink', 0.299 * r + 0.587 * g + 0.114 * b > 130 ? '#111215' : '#fff')
+    })
+  }
+  const observer = new ResizeObserver(update)
+  observer.observe(image)
+  image.addEventListener('load', update)
+  return () => {
+    observer.disconnect()
+    image.removeEventListener('load', update)
+    buttons.forEach(button => button.style.removeProperty('--caption-ink'))
+  }
+}
+
 function WindowControls({ overview = false, onMaximize }: { overview?: boolean; onMaximize?: () => void }) {
   const { t } = useI18n()
   const [maximized, setMaximized] = useState(false)
@@ -3644,7 +3678,9 @@ function App() {
               })} />
             {!splitActive && <ReadOnlyFrame key={`${splitSlot.slot_id}:${splitPage.page_id}`} slotId={splitSlot.slot_id} page={splitPage} actualSize={actualSize} recording={recorder.recording} />}
           </> : <div className="workspace-stage-empty">
-            {wallpaper.pair && <img className="workspace-stage-wallpaper" data-source={wallpaper.value.selected} src={wallpaper.pair[isDark ? 'dark' : 'light']} alt="" draggable={false} />}
+            {wallpaper.pair && <img className="workspace-stage-wallpaper" data-source={wallpaper.value.selected}
+              ref={windowsDesktop && wallpaper.value.selected === 'custom' ? matchCaptionContrast : undefined}
+              src={wallpaper.pair[isDark ? 'dark' : 'light']} alt="" draggable={false} />}
             {!drawerOpen && <div className="workspace-stage-drag drag-region" aria-hidden="true" />}
             {windowsDesktop && <div className="workspace-stage-win-controls"><WindowControls overview /></div>}
             {(desk.slots.length > 0 || overviewTasks.length === 0) && <div className="workspace-stage-glass">

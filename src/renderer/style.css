@@ -8429,10 +8429,20 @@ details[open] > summary .summary-chevron {
 .workspace-stage-win-controls .window-controls {
   height: 44px;
   margin-left: 0;
-  background: color-mix(in srgb, var(--surface) 70%, transparent);
-  backdrop-filter: blur(18px);
-  border-bottom-left-radius: 12px;
-  overflow: hidden;
+}
+
+.windows .workspace-stage-win-controls .window-controls svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.15;
+}
+
+.windows .workspace-stage-win-controls .window-controls button {
+  color: var(--caption-ink, var(--text));
+}
+
+.windows .workspace-stage-win-controls .window-controls button:hover:not(:last-child) {
+  background: color-mix(in srgb, currentColor 12%, transparent);
 }
 
 .workspace-stage-glass {

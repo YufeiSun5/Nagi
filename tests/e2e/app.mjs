@@ -425,6 +425,22 @@ try {
     const displayed = match => eventually(() => manager.locator('.workspace-stage-wallpaper').evaluate(
       img => img.complete && img.naturalWidth ? img.src : ''), match, 'workspace wallpaper')
     const theme = mode => manager.locator('.segmented-theme button').nth(mode === 'light' ? 1 : 2).click()
+    const checkControls = async name => {
+      if (process.platform !== 'win32') return
+      const controls = manager.locator('.workspace-stage-win-controls')
+      await manager.mouse.move(10, 100)
+      assert.equal(await controls.locator('button').count(), 3)
+      await eventually(() => controls.evaluate(group => [group, ...group.querySelectorAll('.window-controls, button')].every(el => {
+        const style = getComputedStyle(el)
+        return style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.backdropFilter === 'none'
+      })), Boolean, 'transparent idle controls')
+      if (name === 'white' || name === 'black') {
+        const expected = name === 'white' ? 'rgb(17, 18, 21)' : 'rgb(255, 255, 255)'
+        await eventually(() => controls.locator('svg').evaluateAll(icons => icons.map(icon => getComputedStyle(icon).stroke)),
+          colors => colors.length === 3 && colors.every(color => color === expected), 'caption contrast on ' + name)
+      }
+      await controls.screenshot({ path: join(evidence, name + '-controls.png') })
+    }
     const orientation = () => manager.locator('.workspace-stage-wallpaper').evaluate(img => {
       const transform = getComputedStyle(img).transform
       return transform === 'none' ? 1 : new DOMMatrix(transform).a
@@ -438,6 +454,7 @@ try {
     await displayed(src => src.includes('coast-light'))
     assert.equal(await orientation(), 1)
     await manager.locator('.settings-close').click()
+    await checkControls('light')
     await manager.screenshot({ path: join(evidence, 'coast-light.png') })
     await openSettings()
     await theme('dark')
@@ -451,14 +468,23 @@ try {
     await checkLabels()
     await manager.locator('.settings-drawer').screenshot({ path: join(evidence, 'settings.png') })
     await manager.locator('.settings-close').click()
+    await checkControls('dark')
     await manager.screenshot({ path: join(evidence, 'coast.png') })
+    if (process.platform === 'win32') {
+      const close = manager.locator('.workspace-stage-win-controls button').last()
+      await close.hover()
+      await eventually(() => close.evaluate(el => getComputedStyle(el).backgroundColor),
+        color => color === 'rgb(196, 43, 28)', 'close hover')
+    }
     await openSettings()
     const photo = new PNG({ width: 32, height: 24 })
     photo.data.fill(255)
     await upload(0, PNG.sync.write(photo))
     const light = await displayed(src => src.startsWith('data:image/webp'))
-    photo.data[0] = 0
-    photo.data[1] = 0
+    await manager.locator('.settings-close').click()
+    await checkControls('white')
+    await openSettings()
+    for (let i = 0; i < photo.data.length; i += 4) photo.data.fill(0, i, i + 3)
     await upload(1, PNG.sync.write(photo))
     const dark = await displayed(src => src.startsWith('data:image/webp') && src !== light)
     await checkLabels()
@@ -470,6 +496,7 @@ try {
     await launch()
     await (await app.browserWindow(manager)).evaluate(host => host.showInactive())
     await displayed(src => src === dark)
+    await checkControls('black')
     await openSettings()
     await theme('light')
     await displayed(src => src === light)

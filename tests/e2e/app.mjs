@@ -416,6 +416,86 @@ try {
     mark('帮助文字与复制内容使用实例实际地址、不包含令牌，MCP 工具和能力清单可读取', {
       port: new URL(ready.url).port, tools: tools.length
     })
+  } else if (process.argv.includes('--workspace-launch')) {
+    await launch()
+    await (await app.browserWindow(manager)).evaluate(host => host.showInactive())
+    const launchers = manager.locator('.home-quick button')
+    const sidebar = manager.locator('.workspace-sidebar')
+    await launchers.first().waitFor()
+    await manager.getByRole('heading', { name: '暂无运行中的席位' }).waitFor()
+    await manager.locator('.home-field input').waitFor()
+    const resize = async width => {
+      const divider = await manager.locator('.workspace-splitter').boundingBox()
+      await manager.mouse.move(divider.x + 2, 200)
+      await manager.mouse.down()
+      await manager.mouse.move(width + 2, 200)
+      await manager.mouse.up()
+      await eventually(async () => (await sidebar.boundingBox()).width, size => size === width + 4, 'sidebar width')
+    }
+    for (const [language, width] of [['zh', 320], ['en', 290], ['ja', 290]]) {
+      await resize(width)
+      for (const theme of ['light', 'dark']) {
+        await manager.evaluate(patch => window.nagi.savePreferences(patch), { theme, language })
+        await manager.locator('html[data-theme="' + theme + '"][lang^="' + language + '"]').waitFor()
+        await manager.locator('.workspace-stage-wallpaper').evaluate(img => img.decode())
+        const [left, right] = await Promise.all(['.home-backdrop img', '.workspace-stage-wallpaper'].map(
+          selector => manager.locator(selector).last().boundingBox()))
+        assert.deepEqual(left, { ...right, x: right.x - right.width })
+        assert.equal(await launchers.count(), 2)
+        assert.ok(await launchers.evaluateAll(items => items.every(item => item.scrollWidth <= item.clientWidth)))
+        assert.ok(await manager.locator('.desk').evaluate(el => el.scrollHeight <= el.clientHeight))
+        await sidebar.screenshot({ path: join(evidence, language + '-' + theme + '.png') })
+        if (language === 'zh') await manager.screenshot({ path: join(evidence, theme + '.png') })
+      }
+    }
+    await launchers.last().click()
+    await manager.locator('.create-dialog').waitFor()
+    await manager.locator('.create-dialog .btn-ghost').last().click()
+    await manager.evaluate(() => window.nagi.savePreferences({ theme: 'light', language: 'zh' }))
+    const engine = manager.locator('.home-engine')
+    assert.equal(await engine.textContent(), 'Bing')
+    await engine.click()
+    await manager.locator('.workspace-sidebar').screenshot({path:join(evidence,'engines.png')})
+    await manager.locator('.home-options button').filter({hasText: 'Google'}).click()
+    assert.equal(await engine.textContent(), 'Google')
+    await engine.click()
+    await manager.locator('.home-options > button').click()
+    await manager.locator('input[name=name]').fill('Local')
+    await manager.locator('input[name=template]').fill('javascript:alert("{query}")')
+    await manager.locator('.home-options button[type=submit]').click()
+    await manager.locator('.home-options [role=alert]').waitFor()
+    await manager.locator('input[name=template]').fill(fixture.origin + '/?q={query}')
+    await manager.locator('.home-options button[type=submit]').click()
+    assert.equal(await engine.textContent(), 'Local')
+    await closeMcp()
+    await closeApp()
+    await launch()
+    await (await app.browserWindow(manager)).evaluate(host => host.showInactive())
+    const restored = manager.locator('.home-engine')
+    assert.equal(await restored.textContent(), 'Local')
+    const input = manager.locator('.home-field input')
+    const keywords = '静航 + 日历 & a#b'
+    const verify = async (text, url) => {
+      await input.fill(text)
+      await input.press('Enter')
+      const desk = await eventually(() => manager.evaluate(() => window.nagi.state()),
+        state => state.slots[0]?.personal && state.slots[0].pages[0]?.ready && state.takeover, 'personal search')
+      // Public slot URLs intentionally omit queries. Verify the actual loaded page.
+      assert.equal((await readPage('location.href', url.slice(fixture.origin.length)))?.value, url)
+      assert.equal(desk.slots.length, 1)
+      await manager.evaluate(async id => { await window.nagi.release(); await window.nagi.stop(id) }, desk.slots[0].slot_id)
+      await input.waitFor()
+    }
+    await verify(keywords, fixture.origin + '/?q=' + encodeURIComponent(keywords))
+    await verify(fixture.origin + '/tab-paint-a', fixture.origin + '/tab-paint-a')
+    await restored.click()
+    await manager.locator('.home-options button[aria-label]').click()
+    assert.equal(await restored.textContent(), 'Bing')
+    await manager.locator('.home-quick button').first().click()
+    await manager.locator('.slot').first().waitFor()
+    assert.equal(await manager.locator('.home-actions').count(), 0)
+    mark('自定义引擎跨重启保留，中文搜索和直接地址进入个人浏览器，删除后回退 Bing')
+    mark('窄栏中英日启动入口、明暗主题、AI 席位弹窗和个人浏览启动')
   } else if (process.argv.includes('--wallpaper')) {
     const openSettings = async () => {
       await manager.locator('button.bar-settings[aria-expanded]').click()

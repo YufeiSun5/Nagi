@@ -5,6 +5,7 @@ import type { DeskState, PageState, Platform, SlotState } from '../shared/contra
 import { browserFrameInset, browserToolbarHeight, type BrowserAction, type BrowserExtension, type ChromeExtensionCandidate, type DesktopContext, type DesktopPreferences, type DesktopPreferencesPatch, type DownloadInfo, type InstalledExtensionInfo, type LayoutMode, type MediaFileInfo, type MediaKind, type PackShareTransportStatus, type PackSummary, type PromptDialogContext, type RecordingSavedInfo, type RecordingTarget, type ScreenshotSavedInfo, type SettingsSection, type ThemeMode, type ToolDisableRule, type UiLanguage, type WorkflowPlugin } from '../shared/desktop'
 import { clampSplitSidebarWidth, overviewSettingsMinBesideWidth, overviewSettingsWidth } from '../shared/overview-layout'
 import './style.css'
+import { WorkspaceHome } from './WorkspaceHome'
 import { ProductionSettings } from './ProductionSettings'
 import { ConnectorSettings } from './ConnectorSettings'
 import { dictionaries, htmlLang, LanguageContext, useI18n } from './i18n'
@@ -1823,12 +1824,11 @@ function SlotCard({ slot, preview, recordingSlotId, recordingElapsed, taskActivi
 function Gallery({ slots, projectTasks, taskActivityForSlot, linkedSlotIds, focusedSlotId, onOpenTask, launchingTemp, recordingSlotId, recordingElapsed, recordingActive, onLaunchTemp, onOpenProfile, onOpen, onTakeover, onToggleRecordSlot, onInspectExtensions, onStop }: {
   slots: SlotState[]; projectTasks: ReactNode; taskActivityForSlot(slotId: string): SlotTaskActivity | undefined; linkedSlotIds: Set<string>; focusedSlotId?: string; onOpenTask(taskId: string): void;
   launchingTemp: boolean; recordingSlotId?: string; recordingElapsed?: string; recordingActive?: boolean;
-  onLaunchTemp(): void; onOpenProfile(): void;
+  onLaunchTemp(url?: string): void; onOpenProfile(): void;
   onOpen(slot: SlotState, page: PageState): void; onTakeover(slot: SlotState, page: PageState, anchor?: AnchorRect): void;
   onToggleRecordSlot(slot: SlotState, page: PageState): void;
   onInspectExtensions(slot: SlotState): void; onStop(slot: SlotState): void
 }) {
-  const { t } = useI18n()
   const [previews, setPreviews] = useState<Record<string, string>>({})
   const targets = useRef<{ slotId: string; page: PageState }[]>([])
   useEffect(() => {
@@ -1883,50 +1883,7 @@ function Gallery({ slots, projectTasks, taskActivityForSlot, linkedSlotIds, focu
           onInspectExtensions={() => onInspectExtensions(slot)}
           onStop={() => onStop(slot)} />
       })}
-    </div> : !projectTasks && <div className="empty">
-      <div className="empty-aura" aria-hidden="true" />
-      <div className="empty-stage">
-        <div className="empty-emblem" aria-hidden="true">
-          <div className="empty-ring" />
-          <div className="empty-orb">
-            <BrandMark size={36} />
-          </div>
-        </div>
-        <div className="empty-copy">
-          <span className="empty-eyebrow">NAGI WORKSPACE</span>
-          <h2>{t.emptyNoSlots}</h2>
-          <p>{t.emptySubtitle}</p>
-        </div>
-        <div className="empty-deck">
-          <button type="button" className="launch-card launch-card-personal" disabled={launchingTemp} onClick={onLaunchTemp}>
-            <div className="launch-card-head">
-              <span className="launch-card-icon" data-owner="personal"><Icon name="user" /></span>
-              <span className="launch-card-right">
-                <span className="launch-card-tag" data-owner="personal">{t.personal}</span>
-                <span className="launch-card-arrow" aria-hidden="true"><Icon name="arrowUpRight" /></span>
-              </span>
-            </div>
-            <div className="launch-card-body">
-              <strong>{launchingTemp ? t.openingBrowser : t.openBrowser}</strong>
-              <span>{t.emptyPersonalDesc}</span>
-            </div>
-          </button>
-          <button type="button" className="launch-card launch-card-ai" onClick={onOpenProfile}>
-            <div className="launch-card-head">
-              <span className="launch-card-icon" data-owner="ai"><Icon name="spark" /></span>
-              <span className="launch-card-right">
-                <span className="launch-card-tag" data-owner="ai">{t.aiCollabTag}</span>
-                <span className="launch-card-arrow" aria-hidden="true"><Icon name="arrowUpRight" /></span>
-              </span>
-            </div>
-            <div className="launch-card-body">
-              <strong>{t.newAiSlot}</strong>
-              <span>{t.emptyAiDesc}</span>
-            </div>
-          </button>
-        </div>
-      </div>
-    </div>}
+    </div> : !projectTasks && <WorkspaceHome busy={launchingTemp} open={onLaunchTemp} create={onOpenProfile} />}
   </main>
 }
 
@@ -3327,12 +3284,12 @@ function App() {
     })
   }
 
-  async function launchTemporary() {
+  async function launchTemporary(url?: string) {
     if (launchingTemp) return
     setLaunchingTemp(true)
     setError('')
     try {
-      const started = await window.nagi.startPersonal()
+      const started = await window.nagi.startPersonal(url)
       const first = rootPage(started)
       if (first) {
         const ready = first.ready || await waitForReadyPage(started.slot_id, first.page_id)
@@ -3404,6 +3361,11 @@ function App() {
       <button onClick={() => run(window.nagi.closeSeat)}>{t.closeWindowBtn}</button>
     </div> : <div className={splitMode ? 'workspace-split' : undefined} data-layout-transition={layoutTransition ?? undefined} style={splitMode ? { gridTemplateColumns: `${sidebarWidth}px 4px minmax(0, 1fr)` } : undefined}>
       <div className={splitMode ? 'overview workspace-sidebar' : 'overview'} style={overviewWidthExpr ? { width: overviewWidthExpr } : undefined}>
+      {splitMode && !desk.slots.length && !overviewTasks.length && wallpaper.pair &&
+        <div className="home-backdrop" aria-hidden="true">
+          <img className="home-mirror" data-source={wallpaper.value.selected}
+            src={wallpaper.pair[isDark ? 'dark' : 'light']} alt="" draggable={false} />
+        </div>}
       <header className="bar drag-region">
         <div className="brand">
           <BrandMark />
@@ -3592,7 +3554,7 @@ function App() {
         recordingSlotId={recorder.recordingSlotId}
         recordingElapsed={recorder.elapsed}
         recordingActive={recorder.recording}
-        onLaunchTemp={() => void launchTemporary()}
+        onLaunchTemp={url => void launchTemporary(url)}
         onOpenProfile={() => { setError(''); setDialog('create') }}
         onOpen={(targetSlot, targetPage) => {
           if (splitMode) {

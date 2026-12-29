@@ -96,6 +96,8 @@ const desktop: Desktop = {
   },
   start: (request) => ipcRenderer.invoke('desk:start', request),
   startPersonal: (url) => ipcRenderer.invoke('desk:start-personal', url),
+  prepareSearch: (origin) => ipcRenderer.invoke('desk:prepare-search', origin),
+  openPersonalTab: (slotId, pageId, area, url) => ipcRenderer.invoke('desk:open-personal-tab', slotId, pageId, area, url),
   stop: (slotId) => ipcRenderer.invoke('desk:stop', slotId),
   viewFrame: (slotId, pageId, thumbnail) => ipcRenderer.invoke('desk:view-frame', slotId, pageId, thumbnail),
   openSeat: (slotId, pageId, takeover) => ipcRenderer.invoke('desk:open-seat', slotId, pageId, takeover),

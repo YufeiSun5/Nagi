@@ -1421,6 +1421,17 @@ async function run() {
     if (host !== window) throw new Error('Open the seat overview to start a seat.')
     return service.start(startSchema.parse(request))
   })
+  handle('prepare-search', (host, origin) => {
+    if (host !== window) return
+    if (origin === 'https://www.bing.com' || origin === 'https://cn.bing.com' || origin === 'https://www.google.com') {
+      service.prepareSearch(host, origin)
+    }
+  })
+  handle('open-personal-tab', (host, slot, page, region, rawUrl) => {
+    const target = targetFor(host, slot, page)
+    if (host !== window || !service.isPersonal(target.slot_id)) throw new Error('Search requires a personal browser.')
+    return service.openHumanTab(host, target.slot_id, target.page_id, webUrl.parse(rawUrl), area(host, region))
+  })
   handle('start-personal', (host, rawUrl) => {
     if (host !== window) throw new Error('Open the seat overview to open a browser.')
     const parsedUrl = rawUrl === undefined || rawUrl === '' ? undefined : webUrl.parse(rawUrl)

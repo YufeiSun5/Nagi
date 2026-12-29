@@ -1,6 +1,16 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { addRecentSearch, defaultEngines, searchDestination, validEngine } from '../../src/renderer/search-engine.ts'
+import { addRecentSearch, builtInEngines, searchDestination, validEngine } from '../../src/renderer/search-engine.ts'
+
+const defaultEngines = builtInEngines()
+
+test('only the built-in Bing template uses the regional endpoint for CN', () => {
+  const [bing, google] = builtInEngines('CN')
+  assert.equal(searchDestination('a & b', bing), 'https://cn.bing.com/search?q=a%20%26%20b')
+  assert.equal(searchDestination('https://www.bing.com/', bing), 'https://www.bing.com/')
+  assert.deepEqual(google, defaultEngines[1])
+  assert.deepEqual(builtInEngines('JP'), defaultEngines)
+})
 
 test('workspace search defaults to Bing, encodes keywords once and honours Google', () => {
   const text = '静航 & C++ #1'

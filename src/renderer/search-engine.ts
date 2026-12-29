@@ -1,9 +1,12 @@
 export type SearchEngine = { name: string; template: string }
 
-export const defaultEngines: SearchEngine[] = [
-  { name: 'Bing', template: 'https://www.bing.com/search?q={query}' },
-  { name: 'Google', template: 'https://www.google.com/search?q={query}' }
-]
+export function builtInEngines(region?: string): SearchEngine[] {
+  const bing = region === 'CN' ? 'cn.bing.com' : 'www.bing.com'
+  return [
+    { name: 'Bing', template: 'https://' + bing + '/search?q={query}' },
+    { name: 'Google', template: 'https://www.google.com/search?q={query}' }
+  ]
+}
 
 function webAddress(value: string) {
   const url = URL.parse(value)

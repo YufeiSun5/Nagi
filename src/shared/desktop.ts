@@ -218,6 +218,8 @@ export interface Desktop {
   subscribeExtensions(listener: () => void): () => void
   start(request: StartRequest): Promise<SlotState>
   startPersonal(url?: string): Promise<SlotState>
+  prepareSearch(origin: string): Promise<void>
+  openPersonalTab(slotId: string, pageId: string, area: Area, url: string): Promise<void>
   stop(slotId: string): Promise<void>
   viewFrame(slotId: string, pageId: string, thumbnail?: boolean): Promise<string | null>
   openSeat(slotId: string, pageId: string, takeover: boolean): Promise<void>

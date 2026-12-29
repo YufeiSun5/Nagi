@@ -533,6 +533,7 @@ const zh = {
   readOnlyRegionAria: '只读页面画面',
   liveFrameAlt: '当前页面实时画面',
   loadingFrame: '正在读取页面画面',
+  connectingPage: (host: string) => `正在连接 ${host}`,
   pageUnavailable: '页面暂不可用',
   frameNotUpdated: '画面暂未更新',
 
@@ -1103,6 +1104,7 @@ const en: Messages = {
   readOnlyRegionAria: 'Read-Only Page Preview',
   liveFrameAlt: 'Live page preview',
   loadingFrame: 'Loading page preview…',
+  connectingPage: (host) => `Connecting to ${host}`,
   pageUnavailable: 'Page unavailable',
   frameNotUpdated: 'Preview not updated',
 
@@ -1669,6 +1671,7 @@ const ja: Messages = {
   readOnlyRegionAria: '閲覧用ページプレビュー',
   liveFrameAlt: '現在のページプレビュー',
   loadingFrame: 'ページ画面を読み込み中…',
+  connectingPage: (host) => `${host} に接続中`,
   pageUnavailable: 'ページを利用できません',
   frameNotUpdated: '画面が更新されていません',
 

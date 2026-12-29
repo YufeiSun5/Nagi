@@ -31,6 +31,7 @@ export type PageState = {
   url: string
   title: string
   favicon?: string
+  loading?: boolean
   ready: boolean
 }
 export type WosAuthenticationIssue = 'password_expired' | 'account_locked' | 'account_disabled' | 'invalid_credentials' | 'duplicate_login'

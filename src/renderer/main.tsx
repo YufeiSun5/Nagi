@@ -5,7 +5,7 @@ import type { DeskState, PageState, Platform, SlotState } from '../shared/contra
 import { browserFrameInset, browserToolbarHeight, type BrowserAction, type BrowserExtension, type ChromeExtensionCandidate, type DesktopContext, type DesktopPreferences, type DesktopPreferencesPatch, type DownloadInfo, type InstalledExtensionInfo, type LayoutMode, type MediaFileInfo, type MediaKind, type PackShareTransportStatus, type PackSummary, type PromptDialogContext, type RecordingSavedInfo, type RecordingTarget, type ScreenshotSavedInfo, type SettingsSection, type ThemeMode, type ToolDisableRule, type UiLanguage, type WorkflowPlugin } from '../shared/desktop'
 import { clampSplitSidebarWidth, overviewSettingsMinBesideWidth, overviewSettingsWidth } from '../shared/overview-layout'
 import './style.css'
-import { WorkspaceHome } from './WorkspaceHome'
+import { HomeSearch, WorkspaceHome } from './WorkspaceHome'
 import { ProductionSettings } from './ProductionSettings'
 import { ConnectorSettings } from './ConnectorSettings'
 import { dictionaries, htmlLang, LanguageContext, useI18n } from './i18n'
@@ -1887,6 +1887,15 @@ function Gallery({ slots, projectTasks, taskActivityForSlot, linkedSlotIds, focu
   </main>
 }
 
+function PendingNavigation({ page }: { page?: PageState }) {
+  const { t } = useI18n()
+  if (!page?.loading) return null
+  return <div className="frame-loading" role="status">
+    <span className="frame-spinner" aria-hidden="true" />
+    <span>{t.connectingPage(hostLabel(page.url))}</span>
+  </div>
+}
+
 function ReadOnlyFrame({ slotId, page, actualSize, recording }: { slotId: string; page: PageState; actualSize: boolean; recording?: boolean }) {
   const { t } = useI18n()
   const [frame, setFrame] = useState('')
@@ -2276,12 +2285,12 @@ function BrowserToolbar({ slot, page, active, actualSize, onToggleSize, editing,
                 <span className="flame-orb o5" /><span className="flame-orb o4" /><span className="flame-orb o3" />
                 <span className="flame-orb o2" /><span className="flame-orb o1" /><span className="flame-orb o0" />
               </span>}
-            <button type="button" className="tab-label" aria-pressed={selected} disabled={!item.ready}
+            <button type="button" className="tab-label" aria-pressed={selected} aria-busy={item.loading} disabled={!item.ready && !(active && item.loading)}
               title={aiActive ? t.aiAutomatingParen(title) : title} onClick={() => {
                 if (suppressTabClickRef.current) return
                 onChoose(item.page_id)
               }}>
-              {item.favicon ? <img className="tab-favicon" src={item.favicon} alt="" draggable={false} /> : <Icon name="globe" />}
+              {item.loading ? <Icon name="reload" /> : item.favicon ? <img className="tab-favicon" src={item.favicon} alt="" draggable={false} /> : <Icon name="globe" />}
               <span>{title}</span>
             </button>
             <button type="button" className="tab-close" title={t.closeTabTitle} aria-label={t.closeTabAria(title)}
@@ -3289,6 +3298,10 @@ function App() {
     setLaunchingTemp(true)
     setError('')
     try {
+      if (url && splitActive && splitSlot?.personal) {
+        await window.nagi.openPersonalTab(splitSlot.slot_id, splitActive.page_id, area(), url)
+        return
+      }
       const started = await window.nagi.startPersonal(url)
       const first = rootPage(started)
       if (!first) return
@@ -3321,7 +3334,9 @@ function App() {
   }
   return <LanguageContext.Provider value={language}>
     <DirectShareProvider overview={context === null}>
-    {!splitMode && <div ref={surface} className={active ? 'browser-body page-surface visible' : 'browser-body page-surface'} />}
+    {!splitMode && <div ref={surface} className={active ? 'browser-body page-surface visible' : 'browser-body page-surface'}>
+      {active && <PendingNavigation page={page} />}
+    </div>}
     {!splitMode && slot && page && (seatContext || active) ? <>
       <ControlLighting key={slot.slot_id} busy={Boolean(slot.automation_active)} />
       <BrowserToolbar key={'toolbar-' + slot.slot_id} slot={slot} page={page} active={active}
@@ -3531,6 +3546,7 @@ function App() {
           ? '正在等待读取 WOS 项目配置。如 macOS 弹出文件访问提示，请先处理，再重试 WOS 操作。'
           : 'macOS 拒绝了读取 WOS 项目配置。请在系统设置中检查静航的文件访问权限，再重试 WOS 操作。'}
       </p>}
+      <HomeSearch busy={launchingTemp} open={url => void launchTemporary(url)} />
       <Gallery slots={desk.slots}
         taskActivityForSlot={(slotId) => activityForSlot(overviewTasks, slotId, language)}
         linkedSlotIds={new Set(projectTaskOpen ? (projectTasks.find(task => task.id === projectRunId)?.slotIds ?? []) : [])}
@@ -3595,7 +3611,9 @@ function App() {
             window.addEventListener('pointerup', onUp)
           }} />
         <section className="workspace-stage" aria-label={t.stageAria}>
-          <div ref={surface} className={splitActive ? 'browser-body page-surface visible' : 'browser-body page-surface'} />
+          <div ref={surface} className={splitActive ? 'browser-body page-surface visible' : 'browser-body page-surface'}>
+            {splitActive && <PendingNavigation page={splitPage} />}
+          </div>
           {splitSlot && splitPage ? <>
             <ControlLighting key={splitSlot.slot_id} busy={Boolean(splitSlot.automation_active)} />
             <BrowserToolbar key={'split-toolbar-' + splitSlot.slot_id} slot={splitSlot} page={splitPage} active={splitActive}

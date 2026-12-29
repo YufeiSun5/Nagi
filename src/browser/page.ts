@@ -266,9 +266,20 @@ export class Page {
       if (isMainFrame) this.rootNavigationRevision++
       this.update()
     })
-    this.contents.on('did-navigate', () => {
+    const finishPendingNavigation = () => {
+      if (!this.pendingPersonalUrl || this.closing || this.contents.isDestroyed()) return
       this.pendingPersonalUrl = undefined
+      this.view.setVisible(true)
+    }
+    this.contents.on('did-navigate', () => {
+      finishPendingNavigation()
       this.update()
+    })
+    this.contents.on('did-stop-loading', () => {
+      if (this.pendingPersonalUrl && !this.contents.isDestroyed() && !this.contents.isLoadingMainFrame()) {
+        finishPendingNavigation()
+        this.update()
+      }
     })
     this.contents.on('did-finish-load', () => {
       if (this.closing || this.contents.isDestroyed()) return
@@ -277,12 +288,14 @@ export class Page {
     })
     this.contents.on('did-fail-load', (_event, code, _description, url, mainFrame) => {
       if (this.closing || !mainFrame || code === -3) return
+      finishPendingNavigation()
       this.ready = false
       this.record({ kind: 'lifecycle', url: safeUrl(url), message: 'Navigation failed (' + code + ')' })
       this.update()
     })
     this.contents.on('render-process-gone', () => {
       if (this.closing) return
+      finishPendingNavigation()
       this.ready = false
       this.record({ kind: 'lifecycle', message: 'Renderer ended' })
       onChange()
@@ -783,6 +796,9 @@ export class Page {
     if (this.viewportMode === 'adaptive') await this.ensureNativeViewport()
     this.ready = false
     this.pendingPersonalUrl = this.redact(safeUrl(url))
+    // Leave the shell's loading indicator visible until the first page commits.
+    // Keep an existing document visible when navigating away from it.
+    if (this.contents.getURL() === 'about:blank') this.view.setVisible(false)
     // Waiting for CDP Page.navigate blocks startup on slow response headers.
     // Chromium owns the single navigation, including its normal network error page.
     void this.contents.loadURL(url).catch(() => {
@@ -806,7 +822,8 @@ export class Page {
       page_id: this.id,
       opener_id: this.openerId,
       url: this.pendingPersonalUrl ?? this.url,
-      title: this.title,
+      title: this.pendingPersonalUrl ? URL.parse(this.pendingPersonalUrl)?.host ?? '' : this.title,
+      ...(this.pendingPersonalUrl ? { loading: true } : {}),
       ...(this.faviconDataUrl ? { favicon: this.faviconDataUrl } : {}),
       ready: this.ready,
       site_notice: this.siteNotice
@@ -956,6 +973,13 @@ export class Page {
       this.contents.setZoomFactor(1)
     }
     const target = this.effectiveViewport()
+    // A pending personal navigation can block CDP until the server responds.
+    // Park it at the background size natively so the next tab can mount now.
+    if (!area && this.personal && this.nativeViewport && this.viewportMode === 'adaptive' &&
+        (this.pendingPersonalUrl || this.contents.isLoadingMainFrame())) {
+      this.setSurfaceBounds({ x: 0, y: 0, ...target })
+      return
+    }
     const rawFit = area ? Math.min(area.width / target.width, area.height / target.height) : 1
     const fillRatio = Math.max(0.25, Math.min(3, rawFit))
     const fitRatio = Math.min(1, rawFit)

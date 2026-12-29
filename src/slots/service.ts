@@ -331,7 +331,7 @@ export class Slots {
     else await page.prepareBlank()
   }
 
-  async startPersonal(url?: string, extensionDirs: string[] = [], startExtension?: string) {
+  private nextPersonalPartition() {
     const usedPartitions = new Set([...this.active.values()].map((slot) => slot.personalPartition).filter(Boolean))
     let index = 1
     let partition = 'persist:nagi-personal'
@@ -339,6 +339,17 @@ export class Slots {
       index++
       partition = `persist:nagi-personal-${index}`
     }
+    return { index, partition }
+  }
+
+  prepareSearch(host: BaseWindow, origin: string) {
+    const current = this.presented.get(host)?.slot
+    const browser = current?.personal ? current.browserSession : session.fromPartition(this.nextPersonalPartition().partition)
+    browser.preconnect({ url: origin, numSockets: 1 })
+  }
+
+  async startPersonal(url?: string, extensionDirs: string[] = [], startExtension?: string) {
+    const { index, partition } = this.nextPersonalPartition()
     const profile: Profile = {
       profile_id: index === 1 ? '个人浏览' : `个人浏览 ${index}`,
       platform: 'web',

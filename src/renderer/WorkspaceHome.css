@@ -29,6 +29,8 @@
 .overview .desk:has(> .empty) {
   padding: 0;
   display: flex;
+}
+.overview :is(.empty, .home-search) {
   --home-ink: #091d2c;
   --home-quiet: #233c49;
   --home-field: #ffffff73;
@@ -37,7 +39,7 @@
   --home-sheet: #f3f7fbf7;
   color: var(--home-ink);
 }
-:root[data-theme=dark] .desk:has(> .empty) {
+:root[data-theme=dark] .overview :is(.empty, .home-search) {
   --home-ink: #f3f8ff;
   --home-quiet: #ccdeed;
   --home-field: #edf7ff17;
@@ -51,13 +53,12 @@
   min-height: 100%;
   display: flex;
   flex-direction: column;
-  --history-room: clamp(125px, 25vh, 222px);
-  padding: 12px 0 calc(var(--history-room) - 34px);
+  padding: 12px 0 clamp(24px, 9vh, 88px);
   gap: 22px;
 }
 .empty h2 { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
-.empty button { color: inherit; padding: 8px; border: none; background: transparent; font-weight: 400; }
-.empty button:hover:not(:disabled) { color: inherit; background: var(--home-hover); }
+:is(.empty, .home-search) button { color: inherit; padding: 8px; border: none; background: transparent; font-weight: 400; }
+:is(.empty, .home-search) button:hover:not(:disabled) { color: inherit; background: var(--home-hover); }
 .home-clock {
   margin: auto 0;
   text-align: center;
@@ -72,7 +73,17 @@
 .home-days span { width: 31px; line-height: 31px; font-size: 15px; }
 .home-days [aria-current=date] { border-radius: 50%; color: var(--home-sheet); background: var(--home-ink); font-weight: 600; }
 .home-days [data-outside=true] { opacity: .55; }
-.home-search { position: relative; }
+.overview > .home-search {
+  position: relative;
+  flex: none;
+  z-index: 3;
+  margin: 16px 28px 0;
+}
+@container (max-width: 430px) {
+  .overview > .home-search { margin-inline: 16px; }
+}
+.overview > .home-search + .desk { isolation: isolate; }
+.overview > .home-search + .desk:not(:has(> .empty)) { padding-top: 14px; }
 .home-history {
   position: absolute;
   inset: calc(100% + 8px) 0 auto;
@@ -92,7 +103,7 @@
 }
 .home-history-title button { font-size: inherit; padding-block: 6px; }
 .home-history [role=listbox] {
-  max-height: calc(var(--history-room) - 56px);
+  max-height: min(330px, 50vh);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -100,9 +111,8 @@
 .home-history [role=option] { display: flex; width: 100%; justify-content: flex-start; height: 33px; padding-inline: 10px; }
 .home-history [role=option] span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .home-history [aria-selected=true] { background: var(--home-hover); font-weight: 600; }
-.home-search:has(.home-history) + .home-quick { visibility: hidden; }
 .home-field {
-  height: 46px;
+  height: 40px;
   padding-inline: 6px;
   border-radius: 24px;
   display: flex;
@@ -127,7 +137,7 @@
 .home-field input::placeholder { color: var(--home-quiet); }
 .home-options {
   position: absolute;
-  bottom: calc(100% + 8px);
+  top: calc(100% + 8px);
   left: 0;
   right: 0;
   padding: 9px;

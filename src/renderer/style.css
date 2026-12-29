@@ -1806,6 +1806,8 @@ button.danger-button:hover:not(:disabled) {
   opacity: 0.62;
 }
 
+.tab-label[aria-busy=true] svg { animation: nagi-spin 1s linear infinite; }
+
 .tab-favicon {
   width: 15px;
   height: 15px;
@@ -2560,7 +2562,8 @@ dialog.confirm-popover::backdrop {
 }
 
 .page-surface { visibility: hidden; }
-.page-surface.visible { visibility: visible; }
+.page-surface.visible { visibility: visible; display: grid; place-items: center; }
+.page-surface .frame-loading { max-width: 85%; overflow-wrap: anywhere; text-align: center; }
 
 .view-frame, .missing-window {
   display: grid;

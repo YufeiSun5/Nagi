@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { htmlLang, useI18n } from './i18n'
-import { addRecentSearch, historyLimit, defaultEngines, searchDestination, validEngine, type SearchEngine } from './search-engine'
+import { addRecentSearch, historyLimit, builtInEngines, searchDestination, validEngine, type SearchEngine } from './search-engine'
 import './WorkspaceHome.css'
 
 const engineKey = 'nagi.home.engines.v1'
+const defaultEngines = builtInEngines(new Intl.Locale(navigator.language).region)
 type Engines = { custom: SearchEngine[]; selected: string }
 
 function readEngines(): Engines {
@@ -24,7 +25,7 @@ function readHistory(): string[] {
   return []
 }
 
-function HomeSearch({ busy, open }: { busy: boolean; open(url: string): void }) {
+export function HomeSearch({ busy, open }: { busy: boolean; open(url: string): void }) {
   const { t } = useI18n()
   const [engines, setEngines] = useState(readEngines)
   const [panel, setPanel] = useState<'list' | 'add' | 'recent'>()
@@ -55,6 +56,8 @@ function HomeSearch({ busy, open }: { busy: boolean; open(url: string): void }) 
     if (!target) return setIssue(t.homeQueryInvalid)
     const next = addRecentSearch(history, text)
     if (next !== history) updateHistory(next)
+    setInput('')
+    query.current?.blur()
     open(target)
   }
 
@@ -130,7 +133,11 @@ function HomeSearch({ busy, open }: { busy: boolean; open(url: string): void }) 
         role="combobox" aria-autocomplete="list" aria-expanded={showing}
         aria-controls={showing ? 'recent-searches' : undefined}
         aria-activedescendant={showing && cursor >= 0 ? 'recent-' + cursor : undefined}
-        spellCheck={false} value={input} onFocus={recent} onClick={recent}
+        spellCheck={false} value={input} onFocus={() => {
+          recent()
+          // Only warm a built-in origin on user intent. Never send keystrokes.
+          if (defaultEngines.includes(current)) void window.nagi.prepareSearch(new URL(current.template).origin).catch(() => {})
+        }} onClick={recent}
         onChange={event => { setInput(event.target.value); recent() }}
         onKeyDown={event => {
           if (event.nativeEvent.isComposing || !matches.length) return
@@ -261,7 +268,6 @@ export function WorkspaceHome({ busy, open, create }: { busy: boolean; open(url?
     <h2>{t.emptyNoSlots}</h2>
     <HomeClock />
     <div className="home-actions">
-      <HomeSearch busy={busy} open={open} />
       <div className="home-quick">
         <button disabled={busy} onClick={() => open()}>{busy ? t.openingBrowser : t.openBrowser}</button>
         <button onClick={create}>{t.newAiSlot}</button>
